@@ -19,7 +19,6 @@ const AGENT_NAV_ITEMS = [
   { id: "conversation",      label: "Conversation", icon: MessageSquare },
   { id: "workflow-builder",  label: "Workflows", icon: Workflow },
   { id: "agent-health",      label: "Health", icon: Heart },
-  { id: "linkedin-recruiter", label: "LinkedIn Recruiting", icon: Users },
 ]
 
 export function Sidebar() {
