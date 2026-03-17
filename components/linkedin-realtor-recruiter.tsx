@@ -34,6 +34,33 @@ interface AnalysisResult {
   }
 }
 
+function generateApproachStrategy(
+  dissatisfaction: string[],
+  growth: string[],
+  tech: string[],
+  production: string[],
+  independence: string[]
+): string {
+  // Prioritize approach based on strongest signals
+  if (dissatisfaction.length > 0) {
+    return 'Lead with solutions to their current frustrations. Highlight eXp\'s support, technology, and commission structure that addresses pain points.'
+  }
+  if (growth.length > 0) {
+    return 'Focus on eXp\'s growth opportunities, revenue share, and scalability for ambitious agents building long-term wealth.'
+  }
+  if (production.length > 0) {
+    return 'Discuss income potential with eXp\'s cap structure and equity opportunities. Show ROI analysis for top producers.'
+  }
+  if (tech.length > 0) {
+    return 'Emphasize eXp\'s cloud-based platform, cutting-edge tools, and tech-forward culture that reduces admin burden.'
+  }
+  if (independence.length > 0) {
+    return 'Highlight ownership mentality, no office politics, and pure entrepreneurial model where they control their brand.'
+  }
+
+  return 'Start with value-add conversation about market trends and build relationship first. No pitch on first contact.'
+}
+
 export function LinkedInRealtorRecruiter() {
   const [input, setInput] = useState('')
   const [inputType, setInputType] = useState<'url' | 'text' | 'csv'>('text')
@@ -69,81 +96,86 @@ export function LinkedInRealtorRecruiter() {
   function analyzeRealtorProfile(text: string): RealtorProfile {
     const lowercaseText = text.toLowerCase()
 
-    // Detect dissatisfaction signals
-    const dissatisfactionKeywords = ['looking for change', 'exploring options', 'seeking better', 'frustrated', 'limited support', 'ready for next step']
-    const dissatisfaction = dissatisfactionKeywords.filter(k => lowercaseText.includes(k))
+    // Import scoring rubric dynamically
+    const { RECRUITING_SCORE_RUBRIC, calculateRecruitingScore } = require('@/lib/recruiting-score-rubric')
 
-    // Detect growth mindset signals
-    const growthKeywords = ['scaling', 'growing', 'building team', 'expanding', 'leveling up', 'ambitious']
-    const growthMindset = growthKeywords.filter(k => lowercaseText.includes(k))
+    // Collect all detected keywords from text
+    const detectedKeywords: string[] = []
 
-    // Detect tech-savvy signals
-    const techKeywords = ['crm', 'automation', 'ai', 'technology', 'digital', 'tech stack', 'tools', 'systems']
-    const techSavvy = techKeywords.filter(k => lowercaseText.includes(k))
+    RECRUITING_SCORE_RUBRIC.forEach((category: any) => {
+      category.signals.forEach((signal: any) => {
+        if (lowercaseText.includes(signal.keyword.toLowerCase())) {
+          detectedKeywords.push(signal.keyword)
+        }
+      })
+    })
 
-    // Detect production signals
-    const productionKeywords = ['million', 'transactions', 'closed', 'volume', 'top producer', 'award', 'chairman', 'platinum']
-    const production = productionKeywords.filter(k => lowercaseText.includes(k))
+    // Calculate score using legitimate rubric
+    const scoreResult = calculateRecruitingScore(detectedKeywords)
+    const score = scoreResult.score
+    const classification = scoreResult.classification
 
-    // Detect independence signals
-    const independenceKeywords = ['independent', 'own business', 'entrepreneur', 'build my brand', 'autonomy', 'freedom']
-    const independence = independenceKeywords.filter(k => lowercaseText.includes(k))
+    // Extract signals by category for display
+    const dissatisfaction = detectedKeywords.filter((k: string) =>
+      ['looking for change', 'exploring options', 'frustrated', 'limited support', 'seeking better', 'ready for next step', 'high fees', 'traditional brokerage'].includes(k.toLowerCase())
+    )
+    const growthMindset = detectedKeywords.filter((k: string) =>
+      ['building team', 'scaling', 'passive income', 'growing', 'expanding', 'ambitious', 'leveling up'].includes(k.toLowerCase())
+    )
+    const techSavvy = detectedKeywords.filter((k: string) =>
+      ['automation', 'crm', 'ai', 'technology', 'digital', 'tech stack', 'systems', 'tools'].includes(k.toLowerCase())
+    )
+    const production = detectedKeywords.filter((k: string) =>
+      ['top producer', 'million', 'award', 'platinum', 'chairman', 'volume', 'transactions', 'closed'].includes(k.toLowerCase())
+    )
+    const independence = detectedKeywords.filter((k: string) =>
+      ['entrepreneur', 'own business', 'independent', 'build my brand', 'autonomy', 'freedom'].includes(k.toLowerCase())
+    )
 
-    // Calculate recruiting score
-    let score = 50 // Base score
+    // Generate recommended approach using rubric guidance
+    const approach = scoreResult.recommended_action + '. ' + generateApproachStrategy(dissatisfaction, growthMindset, techSavvy, production, independence)
 
-    // Dissatisfaction is a strong signal
-    score += dissatisfaction.length * 10
-
-    // Growth mindset indicates ambition
-    score += growthMindset.length * 8
-
-    // Tech-savvy fits eXp's model
-    score += techSavvy.length * 7
-
-    // Production level matters
-    score += production.length * 6
-
-    // Independence aligns with eXp
-    score += independence.length * 8
-
-    // Cap at 100
-    score = Math.min(100, score)
-
-    // Classify prospect
-    let classification: 'hot_prospect' | 'warm_prospect' | 'cold_prospect'
-    if (score >= 75) classification = 'hot_prospect'
-    else if (score >= 55) classification = 'warm_prospect'
-    else classification = 'cold_prospect'
-
-    // Generate recommended approach
-    let approach = ''
-    if (dissatisfaction.length > 0) {
-      approach = 'Lead with solutions to their current frustrations. Highlight eXp\'s support, technology, and commission structure.'
-    } else if (growthMindset.length > 0) {
-      approach = 'Focus on eXp\'s growth opportunities, revenue share, and scalability for ambitious agents.'
-    } else if (techSavvy.length > 0) {
-      approach = 'Emphasize eXp\'s cloud-based platform, cutting-edge tools, and tech-forward culture.'
-    } else if (production.length > 0) {
-      approach = 'Discuss income potential with eXp\'s cap structure and equity opportunities for top producers.'
-    } else {
-      approach = 'Start with a value-add conversation about market trends and build relationship first.'
-    }
-
-    // Generate talking points
+    // Generate talking points based on detected signals (prioritized by strength)
     const talkingPoints: string[] = []
-    if (dissatisfaction.length > 0) talkingPoints.push('eXp\'s 80/20 split and $16K cap vs. traditional splits')
-    if (growthMindset.length > 0) talkingPoints.push('Revenue share program - build passive income')
-    if (techSavvy.length > 0) talkingPoints.push('Cloud-based platform - work from anywhere')
-    if (production.length > 0) talkingPoints.push('Stock awards and equity for production')
-    if (independence.length > 0) talkingPoints.push('Own your brand, no desk fees or office politics')
 
-    // Default talking points if none detected
-    if (talkingPoints.length === 0) {
-      talkingPoints.push('Cloud brokerage model - future of real estate')
-      talkingPoints.push('NH market insights and collaboration')
-      talkingPoints.push('Free training and support')
+    if (dissatisfaction.length > 0) {
+      talkingPoints.push('eXp\'s 80/20 split and $16K cap (vs traditional 70/30 or 60/40 splits)')
+      talkingPoints.push('$400/year total fees - no desk fees, franchise fees, or E&O')
     }
+    if (growthMindset.length > 0) {
+      talkingPoints.push('Revenue share program - 7 levels deep, potential for $50K-$100K+ passive income')
+      talkingPoints.push('Build a team with no splits - keep 100% of your production')
+    }
+    if (techSavvy.length > 0) {
+      talkingPoints.push('Cloud-based platform - work from anywhere, no physical office')
+      talkingPoints.push('Integrated tech stack: CRM, transaction management, AI tools included')
+    }
+    if (production.length > 0) {
+      talkingPoints.push('Stock awards (EXPI on Nasdaq) - equity participation for production')
+      talkingPoints.push('Cap reached = 100% commission for rest of year')
+    }
+    if (independence.length > 0) {
+      talkingPoints.push('Own your brand - no office politics, control your business')
+      talkingPoints.push('No traditional brokerage overhead - pure entrepreneurship')
+    }
+
+    // Add eXp awareness points if detected
+    const expAwareness = detectedKeywords.filter((k: string) =>
+      ['exp realty', 'cloud brokerage', 'virtual brokerage', 'revenue share'].includes(k.toLowerCase())
+    )
+    if (expAwareness.length > 0) {
+      talkingPoints.push('Happy to answer specific questions about eXp model')
+    }
+
+    // Default talking points if none detected (cold prospect)
+    if (talkingPoints.length === 0) {
+      talkingPoints.push('NH/New England market collaboration opportunities')
+      talkingPoints.push('Free training and support resources')
+      talkingPoints.push('Agent success stories and case studies')
+    }
+
+    // Limit to top 5 most relevant points
+    const finalTalkingPoints = talkingPoints.slice(0, 5)
 
     return {
       id: `agent-${Date.now()}`,
@@ -163,7 +195,7 @@ export function LinkedInRealtorRecruiter() {
       recruiting_score: score,
       classification,
       recommended_approach: approach,
-      talking_points: talkingPoints,
+      talking_points: finalTalkingPoints,
     }
   }
 
