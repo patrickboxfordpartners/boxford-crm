@@ -9,6 +9,11 @@ import { TasksView } from "@/components/tasks-view"
 import { InboxView } from "@/components/inbox-view"
 import { AnalyticsView } from "@/components/analytics-view"
 import { SettingsView } from "@/components/settings-view"
+import { AgentPerformanceAnalytics } from "@/components/agent-performance-analytics"
+import { AgentActivityFeed } from "@/components/agent-activity-feed"
+import { ConversationAnalyzer } from "@/components/conversation-analyzer"
+import { WorkflowBuilder } from "@/components/workflow-builder"
+import { AgentHealthDashboard } from "@/components/agent-health-dashboard"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -26,6 +31,16 @@ function MainContent() {
       return <AnalyticsView />
     case "settings":
       return <SettingsView />
+    case "agent-performance":
+      return <AgentPerformanceAnalytics />
+    case "agent-activity":
+      return <AgentActivityFeed />
+    case "conversation":
+      return <ConversationAnalyzer />
+    case "workflow-builder":
+      return <WorkflowBuilder />
+    case "agent-health":
+      return <AgentHealthDashboard />
     default:
       return <ContactsView />
   }
