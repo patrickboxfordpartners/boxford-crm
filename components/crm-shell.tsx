@@ -14,6 +14,7 @@ import { AgentActivityFeed } from "@/components/agent-activity-feed"
 import { ConversationAnalyzer } from "@/components/conversation-analyzer"
 import { WorkflowBuilder } from "@/components/workflow-builder"
 import { AgentHealthDashboard } from "@/components/agent-health-dashboard"
+import { LinkedInRealtorRecruiter } from "@/components/linkedin-realtor-recruiter"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -41,6 +42,8 @@ function MainContent() {
       return <WorkflowBuilder />
     case "agent-health":
       return <AgentHealthDashboard />
+    case "linkedin-recruiter":
+      return <LinkedInRealtorRecruiter />
     default:
       return <ContactsView />
   }
