@@ -1,5 +1,5 @@
 {
-  "name": "boxford-crm",
+  "name": "realty-crm",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -66,8 +66,10 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv": "^17.3.1",
     "postcss": "^8.5",
     "tailwindcss": "^3.4.17",
     "typescript": "5.7.3"
-  }
+  },
+  "description": "White-label CRM for real estate agents by Boxford Partners"
 }

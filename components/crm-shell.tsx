@@ -1,6 +1,6 @@
 "use client"
 
-import { useWorkspace } from "@/lib/workspace-context"
+import { useCRM } from "@/lib/crm-context"
 import { TopBar } from "@/components/top-bar"
 import { Sidebar } from "@/components/sidebar"
 import { ContactsView } from "@/components/contacts-view"
@@ -11,7 +11,7 @@ import { AnalyticsView } from "@/components/analytics-view"
 import { SettingsView } from "@/components/settings-view"
 
 function MainContent() {
-  const { activePage } = useWorkspace()
+  const { activePage } = useCRM()
 
   switch (activePage) {
     case "contacts":

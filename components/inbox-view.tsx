@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useWorkspace, type InboxItem } from "@/lib/workspace-context"
+import { useCRM, type InboxItem } from "@/lib/crm-context"
 import { Inbox, Check, UserPlus, AlertTriangle, Sparkles, Shield, Volume2, ExternalLink, ChevronDown, ChevronUp } from "lucide-react"
 
 const CLASSIFICATION_CONFIG: Record<string, { label: string; color: string; bgColor: string; icon: typeof AlertTriangle }> = {
@@ -46,13 +46,13 @@ function SignalPanel({ item }: { item: InboxItem }) {
         <div>
           <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Signal Analysis</p>
           <ul className="space-y-3">
-            {signals.timelineClarity && (
+            {!!signals.timelineClarity && (
               <SignalItem label="Timeline Clarity" value={signals.timelineClarity as string} />
             )}
-            {signals.locationSpecificity && (
+            {!!signals.locationSpecificity && (
               <SignalItem label="Location Specificity" value={signals.locationSpecificity as string} />
             )}
-            {signals.propertyClarity && (
+            {!!signals.propertyClarity && (
               <SignalItem label="Property Clarity" value={signals.propertyClarity as string} />
             )}
             {(signals.readinessIndicators as string[] | undefined)?.length ? (
@@ -97,16 +97,13 @@ function SignalPanel({ item }: { item: InboxItem }) {
 }
 
 export function InboxView() {
-  const { inbox, handleInboxItem, currentWorkspace } = useWorkspace()
+  const { inbox, handleInboxItem } = useCRM()
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
-  const wsInbox = inbox.filter((item) => item.workspaceId === currentWorkspace?.id)
-  const unhandled = wsInbox.filter((item) => !item.handled)
-  const handled = wsInbox.filter((item) => item.handled)
+  const unhandled = inbox.filter((item) => !item.handled)
+  const handled = inbox.filter((item) => item.handled)
 
-  if (!currentWorkspace) return null
-
-  if (wsInbox.length === 0) {
+  if (inbox.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
         <div className="relative">
@@ -172,7 +169,7 @@ export function InboxView() {
                       </div>
                       <div>
                         <p className="text-sm font-semibold text-foreground mb-1">{item.subject}</p>
-                        <p className="text-xs text-muted-foreground">From: <span className="text-foreground/80">{item.from}</span></p>
+                        <p className="text-xs text-muted-foreground">From: <span className="text-foreground/80">{item.fromName || item.fromEmail}</span></p>
                       </div>
                       <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">{item.preview}</p>
                       <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
@@ -239,7 +236,7 @@ export function InboxView() {
                         <span className="text-xs text-muted-foreground">{item.date}</span>
                       </div>
                       <p className="text-sm text-foreground line-through">{item.subject}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">From: {item.from}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">From: {item.fromName || item.fromEmail}</p>
                       {expandable && isExpanded && <SignalPanel item={item} />}
                     </div>
                     {expandable && (

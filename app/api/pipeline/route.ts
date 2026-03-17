@@ -3,71 +3,93 @@ import { sql } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
-// GET /api/pipeline?workspace_id=<uuid>
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
-  const workspaceId = searchParams.get('workspace_id')
-  if (!workspaceId) return NextResponse.json({ error: 'workspace_id required' }, { status: 400 })
-
+export async function GET() {
   try {
     const items = await sql`
-      SELECT p.id, p.workspace_id, p.contact_id, p.stage, p.last_touch, p.next_action,
-        c.name AS contact_name, c.credibility_score
+      SELECT p.*, c.name AS contact_name, c.gravitas_score
       FROM pipeline_items p
       JOIN contacts c ON c.id = p.contact_id
-      WHERE p.workspace_id = ${workspaceId}
-      ORDER BY p.created_at DESC
-    `
+      ORDER BY p.created_at DESC`
     return NextResponse.json({ items })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to fetch pipeline' }, { status: 500 })
   }
 }
 
-// POST /api/pipeline - add contact to pipeline
 export async function POST(request: NextRequest) {
   try {
-    const { workspace_id, contact_id, stage, next_action } = await request.json()
-    if (!workspace_id || !contact_id) return NextResponse.json({ error: 'workspace_id, contact_id required' }, { status: 400 })
-    // Check if already in pipeline
-    const existing = await sql`SELECT id FROM pipeline_items WHERE contact_id = ${contact_id}`
-    if (existing.length > 0) {
-      return NextResponse.json({ item: existing[0] })
-    }
+    const { contact_id, pipeline_type, stage, next_action, listing_address } = await request.json()
+    if (!contact_id || !pipeline_type) return NextResponse.json({ error: 'contact_id and pipeline_type required' }, { status: 400 })
+    const existing = await sql`SELECT id FROM pipeline_items WHERE contact_id = ${contact_id} AND pipeline_type = ${pipeline_type}`
+    if (existing.length > 0) return NextResponse.json({ item: existing[0] })
     const today = new Date().toISOString().split('T')[0]
     const result = await sql`
-      INSERT INTO pipeline_items (workspace_id, contact_id, stage, last_touch, next_action)
-      VALUES (${workspace_id}, ${contact_id}, ${stage || 'new'}, ${today}, ${next_action || 'Follow up'})
-      RETURNING *
-    `
+      INSERT INTO pipeline_items (contact_id, pipeline_type, stage, last_touch, next_action, listing_address)
+      VALUES (${contact_id}, ${pipeline_type}, ${stage||'prospect'}, ${today}, ${next_action||'Follow up'}, ${listing_address||null})
+      RETURNING *`
     return NextResponse.json({ item: result[0] })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to add to pipeline' }, { status: 500 })
   }
 }
 
-// PATCH /api/pipeline?id=<uuid> - move stage
 export async function PATCH(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
-  const id = searchParams.get('id')
+  const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-
   try {
-    const { stage } = await request.json()
+    const body = await request.json()
     const today = new Date().toISOString().split('T')[0]
-    await sql`UPDATE pipeline_items SET stage = ${stage}, last_touch = ${today}, updated_at = NOW() WHERE id = ${id}`
+    await sql`
+      UPDATE pipeline_items SET
+        stage           = COALESCE(${body.stage??null}, stage),
+        next_action     = COALESCE(${body.nextAction??null}, next_action),
+        listing_address = COALESCE(${body.listingAddress??null}, listing_address),
+        offer_amount    = COALESCE(${body.offerAmount??null}, offer_amount),
+        close_date      = COALESCE(${body.closeDate??null}, close_date),
+        commission_pct  = COALESCE(${body.commissionPct??null}, commission_pct),
+        last_touch      = ${today},
+        updated_at      = NOW()
+      WHERE id = ${id}`
+
+    // If moving to closed, trigger ReviewSniper if not already done
+    if (body.stage === 'closed') {
+      const item = await sql`SELECT * FROM pipeline_items WHERE id = ${id}`
+      if (item.length > 0 && !item[0].reviewsniper_triggered) {
+        const contact = await sql`SELECT name, email, phone FROM contacts WHERE id = ${item[0].contact_id}`
+        if (contact.length > 0) {
+          try {
+            const rsKey = process.env.REVIEWSNIPER_API_KEY
+            const rsUrl = process.env.REVIEWSNIPER_WEBHOOK_URL
+            if (rsKey && rsUrl) {
+              await fetch(rsUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-api-key': rsKey },
+                body: JSON.stringify({
+                  customer_name: contact[0].name,
+                  customer_phone: contact[0].phone,
+                  customer_email: contact[0].email,
+                  listing_address: item[0].listing_address,
+                  pipeline_type: item[0].pipeline_type,
+                  resolution_type: 'positive',
+                }),
+              })
+              await sql`UPDATE pipeline_items SET reviewsniper_triggered = true WHERE id = ${id}`
+            }
+          } catch (rsErr) {
+            console.error('ReviewSniper trigger failed:', rsErr)
+          }
+        }
+      }
+    }
     return NextResponse.json({ success: true })
   } catch (error) {
-    return NextResponse.json({ error: 'Failed to update stage' }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to update pipeline item' }, { status: 500 })
   }
 }
 
-// DELETE /api/pipeline?id=<uuid>
 export async function DELETE(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
-  const id = searchParams.get('id')
+  const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-
   try {
     await sql`DELETE FROM pipeline_items WHERE id = ${id}`
     return NextResponse.json({ success: true })

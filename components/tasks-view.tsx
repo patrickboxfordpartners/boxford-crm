@@ -1,28 +1,26 @@
 "use client"
 
 import { useState } from "react"
-import { useWorkspace } from "@/lib/workspace-context"
+import { useCRM } from "@/lib/crm-context"
 import { CheckSquare, Plus, Calendar, User, Check } from "lucide-react"
 
 export function TasksView() {
-  const { tasks, toggleTask, currentWorkspace } = useWorkspace()
+  const { tasks, toggleTask } = useCRM()
   const [filter, setFilter] = useState<"all" | "today" | "overdue" | "completed">("all")
 
-  const wsTasks = tasks.filter((t) => t.workspaceId === currentWorkspace?.id)
-  const now = new Date("2026-02-05")
+  const today = new Date().toISOString().split("T")[0]
+  const now = new Date()
 
-  const filtered = wsTasks.filter((t) => {
+  const filtered = tasks.filter((t) => {
     if (filter === "completed") return t.completed
-    if (filter === "today") return !t.completed && t.dueDate === "2026-02-05"
+    if (filter === "today") return !t.completed && t.dueDate === today
     if (filter === "overdue") return !t.completed && new Date(t.dueDate) < now
     return true
   })
 
-  const overdueCount = wsTasks.filter((t) => !t.completed && new Date(t.dueDate) < now).length
+  const overdueCount = tasks.filter((t) => !t.completed && new Date(t.dueDate) < now).length
 
-  if (!currentWorkspace) return null
-
-  if (wsTasks.length === 0) {
+  if (tasks.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
         <div className="relative">

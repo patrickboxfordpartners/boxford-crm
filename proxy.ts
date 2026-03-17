@@ -5,6 +5,8 @@ const isPublicRoute = createRouteMatcher([
   '/sign-up(.*)',
   '/api/leads(.*)',      // called externally with x-api-key
   '/api/workspaces(.*)', // called from the app before auth session is established
+  '/api/agents(.*)',     // agent orchestration APIs with x-api-key auth
+  '/api/webhooks(.*)',   // webhook endpoints with x-api-key auth
 ])
 
 export default clerkMiddleware(async (auth, request) => {

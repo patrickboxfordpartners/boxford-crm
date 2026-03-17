@@ -1,10 +1,10 @@
-import { WorkspaceProvider } from "@/lib/workspace-context"
+import { CRMProvider } from "@/lib/crm-context"
 import { CrmShell } from "@/components/crm-shell"
 
 export default function Home() {
   return (
-    <WorkspaceProvider>
+    <CRMProvider>
       <CrmShell />
-    </WorkspaceProvider>
+    </CRMProvider>
   )
 }

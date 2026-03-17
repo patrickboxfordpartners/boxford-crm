@@ -1,42 +1,47 @@
 "use client"
 
 import { useState, useRef } from "react"
-import { useWorkspace, type Contact, type Activity } from "@/lib/workspace-context"
+import { useCRM, type Contact, type Activity, type GravitasScore } from "@/lib/crm-context"
 import {
   Search, Plus, User, Phone, Mail, Tag, ChevronRight, X, Calendar, Shield,
   Trash2, Pencil, Check, Download, GitBranch, MessageSquare, AlertCircle,
-  Globe
 } from "lucide-react"
 
+const GRAVITAS_BADGE: Record<GravitasScore, string> = {
+  opportunity: "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30",
+  reputation:  "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
+  risk:        "bg-red-500/15 text-red-400 ring-1 ring-red-500/30",
+  noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
+}
+
 // ─── Add Contact Modal ────────────────────────────────────────────────────────
-function AddContactModal({ workspaceId, onClose, onCreate }: {
-  workspaceId: string
+function AddContactModal({ onClose, onCreate }: {
   onClose: () => void
   onCreate: (contact: Contact) => void
 }) {
-  const { createContact } = useWorkspace()
+  const { createContact } = useCRM()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
-    name: "", email: "", phone: "", status: "lead" as Contact["status"],
-    source: "Manual entry", nextAction: "", nextActionDate: "", tags: "",
+    name: "", email: "", phone: "",
+    contactType: "inquiry" as Contact["contactType"],
+    status: "active" as Contact["status"],
+    source: "manual" as Contact["source"],
+    nextAction: "", nextActionDate: "", tags: "",
   })
 
   const submit = async () => {
     if (!form.name.trim() || !form.email.trim()) return
     setSaving(true)
     const result = await createContact({
-      workspaceId,
       name: form.name.trim(),
       email: form.email.trim(),
       phone: form.phone.trim(),
+      contactType: form.contactType,
       status: form.status,
-      source: form.source.trim() || "Manual entry",
+      source: form.source,
       nextAction: form.nextAction.trim(),
       nextActionDate: form.nextActionDate || "",
       tags: form.tags ? form.tags.split(",").map(t => t.trim()).filter(Boolean) : [],
-      trustSignals: [],
-      lastActivity: new Date().toISOString().split("T")[0],
-      credibilityScore: 50,
     })
     setSaving(false)
     if (result) { onCreate(result); onClose() }
@@ -84,25 +89,44 @@ function AddContactModal({ workspaceId, onClose, onCreate }: {
               />
             </div>
             <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Type</label>
+              <select
+                value={form.contactType}
+                onChange={e => setForm(f => ({ ...f, contactType: e.target.value as Contact["contactType"] }))}
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+              >
+                <option value="inquiry">Inquiry</option>
+                <option value="buyer">Buyer</option>
+                <option value="seller">Seller</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Status</label>
               <select
                 value={form.status}
                 onChange={e => setForm(f => ({ ...f, status: e.target.value as Contact["status"] }))}
                 className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               >
-                <option value="lead">Lead</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+                <option value="closed">Closed</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Source</label>
-              <input
+              <select
                 value={form.source}
-                onChange={e => setForm(f => ({ ...f, source: e.target.value }))}
-                placeholder="Manual entry"
-                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-              />
+                onChange={e => setForm(f => ({ ...f, source: e.target.value as Contact["source"] }))}
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+              >
+                <option value="manual">Manual</option>
+                <option value="website">Website</option>
+                <option value="valuation">Valuation</option>
+                <option value="fin_ai">Fin AI</option>
+                <option value="referral">Referral</option>
+                <option value="other">Other</option>
+              </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Next Action Date</label>
@@ -118,7 +142,7 @@ function AddContactModal({ workspaceId, onClose, onCreate }: {
               <input
                 value={form.nextAction}
                 onChange={e => setForm(f => ({ ...f, nextAction: e.target.value }))}
-                placeholder="e.g. Send proposal"
+                placeholder="e.g. Schedule showing"
                 className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               />
             </div>
@@ -152,7 +176,7 @@ function AddContactModal({ workspaceId, onClose, onCreate }: {
 
 // ─── Log Activity Modal ───────────────────────────────────────────────────────
 function LogActivityModal({ contact, onClose }: { contact: Contact; onClose: () => void }) {
-  const { logActivity } = useWorkspace()
+  const { logActivity } = useCRM()
   const [type, setType] = useState<Activity["type"]>("call")
   const [description, setDescription] = useState("")
   const [saving, setSaving] = useState(false)
@@ -179,7 +203,7 @@ function LogActivityModal({ contact, onClose }: { contact: Contact; onClose: () 
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1.5">Type</label>
             <div className="flex gap-2 flex-wrap">
-              {(["call", "email", "text", "note"] as Activity["type"][]).map(t => (
+              {(["call", "email", "text", "showing", "note"] as Activity["type"][]).map(t => (
                 <button
                   key={t}
                   onClick={() => setType(t)}
@@ -230,7 +254,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   onDelete: (id: string) => void
   onLogActivity: (contact: Contact) => void
 }) {
-  const { updateContact, addToPipeline, pipeline } = useWorkspace()
+  const { updateContact, addToPipeline, buyerPipeline, sellerPipeline } = useCRM()
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [editValues, setEditValues] = useState({
@@ -244,7 +268,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   })
   const [addingToPipeline, setAddingToPipeline] = useState(false)
 
-  const inPipeline = pipeline.some(p => p.contactId === contact.id)
+  const inPipeline = [...buyerPipeline, ...sellerPipeline].some(p => p.contactId === contact.id)
   const today = new Date().toISOString().split("T")[0]
   const isOverdue = contact.nextActionDate && contact.nextActionDate < today
 
@@ -264,12 +288,10 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   const handleAddToPipeline = async () => {
     if (inPipeline || addingToPipeline) return
     setAddingToPipeline(true)
-    await addToPipeline(contact.id)
+    const pipelineType = contact.contactType === 'seller' ? 'seller' : 'buyer'
+    await addToPipeline(contact.id, pipelineType)
     setAddingToPipeline(false)
   }
-
-  const getScoreColor = (score: number) => score >= 80 ? "text-emerald-400" : score >= 50 ? "text-amber-400" : "text-red-400"
-  const getScoreBg = (score: number) => score >= 80 ? "from-emerald-500/20 to-emerald-500/0" : score >= 50 ? "from-amber-500/20 to-amber-500/0" : "from-red-500/20 to-red-500/0"
 
   const EditableField = ({ field, label, icon: Icon, type = "text", children }: {
     field: string; label: string; icon: React.ElementType; type?: string; children: React.ReactNode
@@ -284,20 +306,20 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           type === "select" ? (
             <select
               autoFocus
-              value={(editValues as any)[field]}
+              value={(editValues as Record<string, string>)[field]}
               onChange={e => setEditValues(v => ({ ...v, [field]: e.target.value }))}
               onBlur={() => save(field)}
               className="w-full bg-transparent text-foreground focus:outline-none text-sm"
             >
-              <option value="lead">Lead</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
+              <option value="closed">Closed</option>
             </select>
           ) : (
             <input
               autoFocus
               type={type}
-              value={(editValues as any)[field]}
+              value={(editValues as Record<string, string>)[field]}
               onChange={e => setEditValues(v => ({ ...v, [field]: e.target.value }))}
               onKeyDown={e => { if (e.key === "Enter") save(field); if (e.key === "Escape") setEditing(null) }}
               onBlur={() => save(field)}
@@ -327,13 +349,18 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
               </span>
             )}
           </div>
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider mt-1 ${
-            contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
-            contact.status === "lead" ? "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30" :
-            "bg-secondary text-muted-foreground ring-1 ring-border"
-          }`}>
-            {contact.status}
-          </span>
+          <div className="flex items-center gap-2 mt-1">
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
+              contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
+              contact.status === "inactive" ? "bg-secondary text-muted-foreground ring-1 ring-border" :
+              "bg-secondary text-muted-foreground ring-1 ring-border"
+            }`}>
+              {contact.status}
+            </span>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/20">
+              {contact.contactType}
+            </span>
+          </div>
         </div>
         <div className="flex items-center gap-1">
           {confirming ? (
@@ -373,39 +400,24 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
       </div>
 
       <div className="flex-1 overflow-y-auto p-5 space-y-6">
-        {/* Credibility Score */}
-        <section className={`p-4 rounded-xl bg-gradient-to-br ${getScoreBg(contact.credibilityScore)} border border-border/50`}>
-          <div className="flex items-center justify-between mb-3">
-            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">
-              <Shield className="h-3.5 w-3.5" />
-              Credibility Score
+        {/* GravitasIndex */}
+        {contact.gravitasScore && (
+          <section className="p-4 rounded-xl border border-border/50 bg-secondary/30">
+            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-2 mb-3">
+              <Shield className="h-3.5 w-3.5 text-primary" />
+              GravitasIndex
             </h4>
-            <span className={`text-2xl font-bold ${getScoreColor(contact.credibilityScore)}`}>{contact.credibilityScore}</span>
-          </div>
-          <div className="w-full h-2 bg-secondary/50 rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${contact.credibilityScore}%`,
-                backgroundImage: contact.credibilityScore >= 80
-                  ? "linear-gradient(to right, rgb(52,211,153), rgb(16,185,129))"
-                  : contact.credibilityScore >= 50
-                  ? "linear-gradient(to right, rgb(251,191,36), rgb(245,158,11))"
-                  : "linear-gradient(to right, rgb(248,113,113), rgb(239,68,68))",
-              }}
-            />
-          </div>
-          {contact.trustSignals.length > 0 && (
-            <div className="mt-3 space-y-1.5">
-              {contact.trustSignals.map(s => (
-                <div key={s} className="text-xs text-foreground/80 flex items-center gap-2 bg-background/50 rounded-md px-2 py-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                  {s}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+            <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-semibold capitalize ${GRAVITAS_BADGE[contact.gravitasScore]}`}>
+              {contact.gravitasScore}
+            </span>
+            {contact.gravitasRationale && (
+              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">{contact.gravitasRationale}</p>
+            )}
+            {contact.gravitasScoredAt && (
+              <p className="mt-1 text-[10px] text-muted-foreground/60">Scored {contact.gravitasScoredAt}</p>
+            )}
+          </section>
+        )}
 
         {/* Editable Contact Info */}
         <section className="space-y-3">
@@ -422,8 +434,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
             </EditableField>
             <EditableField field="status" label="Status" icon={Shield} type="select">
               <span className={`capitalize font-medium ${
-                contact.status === "active" ? "text-emerald-400" :
-                contact.status === "lead" ? "text-blue-400" : "text-muted-foreground"
+                contact.status === "active" ? "text-emerald-400" : "text-muted-foreground"
               }`}>{contact.status}</span>
             </EditableField>
             <EditableField field="tags" label="Tags (comma-separated)" icon={Tag}>
@@ -530,66 +541,45 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
 }
 
 // ─── CSV Export ───────────────────────────────────────────────────────────────
-function exportCSV(contacts: Contact[], filename: string) {
-  const headers = ["Name", "Email", "Phone", "Status", "Source", "Tags", "Next Action", "Next Action Date", "Last Activity", "Credibility Score"]
+function exportCSV(contacts: Contact[]) {
+  const headers = ["Name", "Email", "Phone", "Type", "Status", "Source", "Tags", "Next Action", "Next Action Date", "Last Activity", "GravitasIndex"]
   const rows = contacts.map(c => [
-    c.name, c.email, c.phone, c.status, c.source,
-    c.tags.join("; "), c.nextAction, c.nextActionDate, c.lastActivity, String(c.credibilityScore)
+    c.name, c.email, c.phone, c.contactType, c.status, c.source,
+    c.tags.join("; "), c.nextAction, c.nextActionDate, c.lastActivityAt, c.gravitasScore || "",
   ])
   const csv = [headers, ...rows].map(r => r.map(v => `"${(v || "").replace(/"/g, '""')}"`).join(",")).join("\n")
   const blob = new Blob([csv], { type: "text/csv" })
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
-  a.href = url; a.download = filename; a.click()
+  a.href = url; a.download = "contacts.csv"; a.click()
   URL.revokeObjectURL(url)
 }
 
 // ─── Main ContactsView ────────────────────────────────────────────────────────
 export function ContactsView() {
-  const { contacts, currentWorkspace, deleteContact } = useWorkspace()
+  const { contacts, deleteContact } = useCRM()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
   const [logActivityContact, setLogActivityContact] = useState<Contact | null>(null)
-  const [globalSearch, setGlobalSearch] = useState(false)
-  const [globalResults, setGlobalResults] = useState<Contact[]>([])
-  const [globalSearching, setGlobalSearching] = useState(false)
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const today = new Date().toISOString().split("T")[0]
 
-  const wsContacts = contacts.filter(c => c.workspaceId === currentWorkspace?.id)
-  const filtered = wsContacts.filter(c => {
+  const filtered = contacts.filter(c => {
     const q = search.toLowerCase()
     const matchesSearch = !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
     const matchesStatus = statusFilter === "all" || c.status === statusFilter
     return matchesSearch && matchesStatus
   })
-  const overdueCount = wsContacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
-
-  const handleSearch = (val: string) => {
-    setSearch(val)
-    if (!globalSearch || !val.trim()) { setGlobalResults([]); return }
-    if (searchTimeout.current) clearTimeout(searchTimeout.current)
-    searchTimeout.current = setTimeout(async () => {
-      setGlobalSearching(true)
-      const res = await fetch(`/api/contacts?all=true&q=${encodeURIComponent(val.trim())}`)
-      const { contacts: rows } = await res.json()
-      setGlobalResults(rows || [])
-      setGlobalSearching(false)
-    }, 400)
-  }
+  const overdueCount = contacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
 
   // Keep selectedContact in sync when contacts update
   const displayedContact = selectedContact
     ? contacts.find(c => c.id === selectedContact.id) ?? selectedContact
     : null
 
-  if (!currentWorkspace) return null
-
-  const displayList = globalSearch && search.trim() ? globalResults : filtered
-
-  if (wsContacts.length === 0 && !showAddModal) {
+  if (contacts.length === 0 && !showAddModal) {
     return (
       <>
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
@@ -615,7 +605,7 @@ export function ContactsView() {
             Add First Contact
           </button>
         </div>
-        <AddContactModal workspaceId={currentWorkspace.id} onClose={() => setShowAddModal(false)} onCreate={c => setSelectedContact(c)} />
+        {showAddModal && <AddContactModal onClose={() => setShowAddModal(false)} onCreate={c => setSelectedContact(c)} />}
       </>
     )
   }
@@ -624,7 +614,6 @@ export function ContactsView() {
     <>
       {showAddModal && (
         <AddContactModal
-          workspaceId={currentWorkspace.id}
           onClose={() => setShowAddModal(false)}
           onCreate={c => setSelectedContact(c)}
         />
@@ -646,23 +635,12 @@ export function ContactsView() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <input
                   type="text"
-                  placeholder={globalSearch ? "Search all workspaces..." : "Search contacts..."}
+                  placeholder="Search contacts..."
                   value={search}
-                  onChange={e => handleSearch(e.target.value)}
+                  onChange={e => setSearch(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
                 />
-                {globalSearching && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 border-2 border-primary/50 border-t-primary rounded-full animate-spin" />
-                )}
               </div>
-              {/* Global search toggle */}
-              <button
-                onClick={() => { setGlobalSearch(g => !g); setGlobalResults([]); setSearch("") }}
-                className={`shrink-0 p-2 rounded-lg border transition-all ${globalSearch ? "bg-primary/10 text-primary border-primary/30 ring-1 ring-primary/20" : "bg-secondary/80 text-muted-foreground border-border/50 hover:text-foreground"}`}
-                title="Search all workspaces"
-              >
-                <Globe className="h-4 w-4" />
-              </button>
               {/* Status filter */}
               <select
                 value={statusFilter}
@@ -671,12 +649,12 @@ export function ContactsView() {
               >
                 <option value="all">All</option>
                 <option value="active">Active</option>
-                <option value="lead">Lead</option>
                 <option value="inactive">Inactive</option>
+                <option value="closed">Closed</option>
               </select>
               {/* CSV export */}
               <button
-                onClick={() => exportCSV(filtered, `${currentWorkspace.name}-contacts.csv`)}
+                onClick={() => exportCSV(filtered)}
                 className="shrink-0 p-2 rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
                 title="Export CSV"
               >
@@ -691,7 +669,7 @@ export function ContactsView() {
                 Add
               </button>
             </div>
-            {overdueCount > 0 && !globalSearch && (
+            {overdueCount > 0 && (
               <div
                 className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 cursor-pointer hover:bg-red-500/15 transition-colors"
                 onClick={() => { setStatusFilter("all"); setSearch("") }}
@@ -708,15 +686,15 @@ export function ContactsView() {
               <thead className="sticky top-0 bg-card/50 backdrop-blur-sm z-10">
                 <tr className="border-b border-border/50">
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Name</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Status</th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Type / Status</th>
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Tags</th>
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Next Action</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Credibility</th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Gravitas</th>
                   <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
-                {displayList.map(contact => {
+                {filtered.map(contact => {
                   const overdue = contact.nextActionDate && contact.nextActionDate < today
                   return (
                     <tr
@@ -736,13 +714,18 @@ export function ContactsView() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
-                          contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
-                          contact.status === "lead" ? "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30" :
-                          "bg-secondary text-muted-foreground ring-1 ring-border"
-                        }`}>
-                          {contact.status}
-                        </span>
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/20">
+                            {contact.contactType}
+                          </span>
+                          <br />
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
+                            contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
+                            "bg-secondary text-muted-foreground ring-1 ring-border"
+                          }`}>
+                            {contact.status}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex gap-1.5 flex-wrap">
@@ -765,18 +748,13 @@ export function ContactsView() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <div className={`inline-flex items-center justify-center w-8 h-8 rounded-lg ${
-                          contact.credibilityScore >= 80 ? "bg-emerald-500/15 ring-1 ring-emerald-500/30" :
-                          contact.credibilityScore >= 50 ? "bg-amber-500/15 ring-1 ring-amber-500/30" :
-                          "bg-red-500/15 ring-1 ring-red-500/30"
-                        }`}>
-                          <span className={`text-xs font-bold ${
-                            contact.credibilityScore >= 80 ? "text-emerald-400" :
-                            contact.credibilityScore >= 50 ? "text-amber-400" : "text-red-400"
-                          }`}>
-                            {contact.credibilityScore}
+                        {contact.gravitasScore ? (
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider ${GRAVITAS_BADGE[contact.gravitasScore]}`}>
+                            {contact.gravitasScore}
                           </span>
-                        </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground/40">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -784,10 +762,10 @@ export function ContactsView() {
                     </tr>
                   )
                 })}
-                {displayList.length === 0 && (
+                {filtered.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-6 py-12 text-center text-sm text-muted-foreground">
-                      {globalSearch ? "No results across workspaces" : "No contacts match your filters"}
+                      No contacts match your filters
                     </td>
                   </tr>
                 )}
