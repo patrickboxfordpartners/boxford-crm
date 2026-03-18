@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 60" fill="none">
+  <!-- Boxford Partners logo — light version (for dark backgrounds) -->
+  <rect x="0" y="8" width="4" height="36" rx="2" fill="#1a9a6c"/>
+  <text x="16" y="40" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="34" font-weight="800" letter-spacing="-0.02em" fill="#f8fafc">BOXFORD</text>
+  <text x="178" y="40" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="34" font-weight="300" letter-spacing="0.08em" fill="#94a3b8">partners</text>
+</svg>
