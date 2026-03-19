@@ -1,43 +1,35 @@
 /**
  * agent.config.ts
- * White-label configuration for this CRM deployment.
- * One file per client. Everything else in the codebase is generic.
+ * Configuration for Boxford Partners Multi-Workspace CRM
  */
 
 const agentConfig = {
-  // Agent identity
-  name: 'Anne Metthe',
-  title: 'REALTOR®',
-  brokerage: 'eXp Realty',
-  phone: '(603) 929-3329',
-  email: 'anne@annemetthe.com',
+  // Company identity
+  name: 'Boxford Partners',
+  title: 'Multi-Workspace CRM',
+  brokerage: '', // Not applicable for multi-workspace
+  phone: '',
+  email: 'crm@boxfordpartners.com',
 
   // Brand
-  accentColor: '#2a5e45',       // deep forest green
+  accentColor: '#1a1a1a',       // dark gray/black
   accentForeground: '#ffffff',
 
   // Site
-  domain: 'crm.annemetthe.com',
-  publicSite: 'annemetthe.com',
+  domain: 'crm.boxfordpartners.com',
+  publicSite: 'boxfordpartners.com',
 
-  // Markets (NH + MA)
-  states: ['NH', 'MA'],
-  markets: [
-    'Portsmouth',
-    'Rye',
-    'New Castle',
-    'Exeter',
-    'Bedford',
-    'Meredith',
-    'Newburyport',
-    'Andover',
-    'North Shore',
-    'Lakes Region',
-  ],
+  // Multi-workspace mode
+  multiWorkspace: true,
+  workspaces: ['Real Estate', 'Consulting', 'Product', 'GravitasIndex'],
+
+  // Markets (not applicable in multi-workspace mode)
+  states: [],
+  markets: [],
 
   // Integrations
   gravitasIndexEnabled: true,
-  reviewSniperEnabled: true,
+  reviewSniperEnabled: false, // Only for real estate workspace
 } as const;
 
 export default agentConfig;
