@@ -4,17 +4,15 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 import { useUser } from "@clerk/nextjs"
 
 // ── Pipeline stage constants ───────────────────────────────────
-export const BUYER_STAGES = ['prospect', 'showing', 'offer', 'under_contract', 'closed'] as const
-export const SELLER_STAGES = ['prospect', 'listed', 'offer', 'under_contract', 'closed'] as const
+export const PIPELINE_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'closed'] as const
 
-export type BuyerStage = typeof BUYER_STAGES[number]
-export type SellerStage = typeof SELLER_STAGES[number]
-export type PipelineType = 'buyer' | 'seller'
-export type ContactType = 'buyer' | 'seller' | 'inquiry' | 'other'
+export type PipelineStage = typeof PIPELINE_STAGES[number]
+export type Workspace = 'Real Estate' | 'Consulting' | 'Product' | 'GravitasIndex'
+export type ContactType = 'lead' | 'client' | 'partner' | 'vendor' | 'other'
 export type GravitasScore = 'opportunity' | 'noise' | 'reputation' | 'risk'
 export type ContactStatus = 'active' | 'inactive' | 'closed'
-export type ContactSource = 'website' | 'valuation' | 'fin_ai' | 'referral' | 'manual' | 'other'
-export type ActivityType = 'call' | 'email' | 'text' | 'showing' | 'note' | 'valuation' | 'gravitas' | 'system'
+export type ContactSource = 'website' | 'referral' | 'manual' | 'mailboxford' | 'import' | 'other'
+export type ActivityType = 'call' | 'email' | 'meeting' | 'note' | 'system'
 
 export interface Activity {
   id: string
@@ -28,11 +26,15 @@ export interface Contact {
   name: string
   email: string
   phone: string
+  company: string
+  title: string
+  workspace: Workspace
   contactType: ContactType
   status: ContactStatus
   source: ContactSource
   tags: string[]
   notes: string
+  metadata: Record<string, unknown>
 
   // GravitasIndex
   gravitasScore: GravitasScore | null
@@ -40,27 +42,7 @@ export interface Contact {
   gravitasRationale: string
   gravitasScoredAt: string
 
-  // Buyer fields
-  budgetMin: number | null
-  budgetMax: number | null
-  preApprovalStatus: 'approved' | 'in_progress' | 'not_started' | 'not_applicable' | null
-  timeline: string
-  bedroomsNeeded: number | null
-  bathroomsNeeded: number | null
-  needsToSellFirst: boolean
-  preferredTowns: string[]
-
-  // Seller fields
-  propertyAddress: string
-  propertyCity: string
-  propertyState: string
-  propertyZip: string
-  estimatedValue: number | null
-  listTimeline: string
-  motivation: string
-
-  // Shared
-  listingId: string
+  // Workflow
   nextAction: string
   nextActionDate: string
   lastActivityAt: string
@@ -72,16 +54,16 @@ export interface PipelineItem {
   id: string
   contactId: string
   contactName: string
-  pipelineType: PipelineType
+  workspace: Workspace
   stage: string
-  listingAddress: string
-  offerAmount: number | null
+  dealName: string
+  dealValue: number | null
   closeDate: string
-  commissionPct: number | null
+  probability: number | null
   lastTouch: string
   nextAction: string
   gravitasScore: GravitasScore | null
-  reviewsniperTriggered: boolean
+  metadata: Record<string, unknown>
 }
 
 export interface Task {
@@ -117,31 +99,19 @@ function mapContact(c: any): Contact {
     name: c.name,
     email: c.email,
     phone: c.phone || '',
-    contactType: c.contact_type || 'inquiry',
-    status: c.status,
+    company: c.company || '',
+    title: c.title || '',
+    workspace: c.workspace || 'Real Estate',
+    contactType: c.contact_type || 'lead',
+    status: c.status || 'active',
     source: c.source || 'manual',
     tags: c.tags || [],
     notes: c.notes || '',
+    metadata: c.metadata || {},
     gravitasScore: c.gravitas_score || null,
     gravitasSignals: c.gravitas_signals || {},
     gravitasRationale: c.gravitas_rationale || '',
     gravitasScoredAt: c.gravitas_scored_at || '',
-    budgetMin: c.budget_min || null,
-    budgetMax: c.budget_max || null,
-    preApprovalStatus: c.pre_approval_status || null,
-    timeline: c.timeline || '',
-    bedroomsNeeded: c.bedrooms_needed || null,
-    bathroomsNeeded: c.bathrooms_needed || null,
-    needsToSellFirst: c.needs_to_sell_first || false,
-    preferredTowns: c.preferred_towns || [],
-    propertyAddress: c.property_address || '',
-    propertyCity: c.property_city || '',
-    propertyState: c.property_state || '',
-    propertyZip: c.property_zip || '',
-    estimatedValue: c.estimated_value || null,
-    listTimeline: c.list_timeline || '',
-    motivation: c.motivation || '',
-    listingId: c.listing_id || '',
     nextAction: c.next_action || '',
     nextActionDate: c.next_action_date ? String(c.next_action_date).split('T')[0] : '',
     lastActivityAt: c.last_activity_at ? String(c.last_activity_at).split('T')[0] : '',
@@ -159,16 +129,16 @@ function mapPipelineItem(p: any): PipelineItem {
     id: p.id,
     contactId: p.contact_id,
     contactName: p.contact_name || '',
-    pipelineType: p.pipeline_type,
+    workspace: p.workspace || 'Real Estate',
     stage: p.stage,
-    listingAddress: p.listing_address || '',
-    offerAmount: p.offer_amount || null,
+    dealName: p.deal_name || '',
+    dealValue: p.deal_value || null,
     closeDate: p.close_date ? String(p.close_date).split('T')[0] : '',
-    commissionPct: p.commission_pct || null,
+    probability: p.probability || null,
     lastTouch: p.last_touch ? String(p.last_touch).split('T')[0] : '',
     nextAction: p.next_action || '',
     gravitasScore: p.gravitas_score || null,
-    reviewsniperTriggered: p.reviewsniper_triggered || false,
+    metadata: p.metadata || {},
   }
 }
 
@@ -200,9 +170,8 @@ interface CRMContextType {
   deleteContact: (id: string) => Promise<void>
   logActivity: (contactId: string, type: ActivityType, description: string) => Promise<void>
 
-  buyerPipeline: PipelineItem[]
-  sellerPipeline: PipelineItem[]
-  addToPipeline: (contactId: string, pipelineType: PipelineType) => Promise<void>
+  pipeline: PipelineItem[]
+  addToPipeline: (contactId: string, workspace: Workspace) => Promise<void>
   movePipelineItem: (id: string, stage: string) => Promise<void>
   removePipelineItem: (id: string) => Promise<void>
 
@@ -223,8 +192,7 @@ const CRMContext = createContext<CRMContextType | null>(null)
 export function CRMProvider({ children }: { children: ReactNode }) {
   const { user, isLoaded } = useUser()
   const [contacts, setContacts] = useState<Contact[]>([])
-  const [buyerPipeline, setBuyerPipeline] = useState<PipelineItem[]>([])
-  const [sellerPipeline, setSellerPipeline] = useState<PipelineItem[]>([])
+  const [pipeline, setPipeline] = useState<PipelineItem[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [inbox, setInbox] = useState<InboxItem[]>([])
   const [activePage, setActivePage] = useState('contacts')
@@ -242,9 +210,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       .then(r => r.json())
       .then(({ items }) => {
         if (!items) return
-        const mapped: PipelineItem[] = items.map(mapPipelineItem)
-        setBuyerPipeline(mapped.filter(p => p.pipelineType === 'buyer'))
-        setSellerPipeline(mapped.filter(p => p.pipelineType === 'seller'))
+        setPipeline(items.map(mapPipelineItem))
       })
       .catch(err => console.error('Failed to load pipeline:', err))
   }, [])
@@ -265,11 +231,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       fetch('/api/inbox').then(r => r.json()),
     ]).then(([c, p, i]) => {
       if (c.contacts) setContacts(c.contacts.map(mapContact))
-      if (p.items) {
-        const mapped: PipelineItem[] = p.items.map(mapPipelineItem)
-        setBuyerPipeline(mapped.filter(x => x.pipelineType === 'buyer'))
-        setSellerPipeline(mapped.filter(x => x.pipelineType === 'seller'))
-      }
+      if (p.items) setPipeline(p.items.map(mapPipelineItem))
       if (i.items) setInbox(i.items.map(mapInboxItem))
     }).catch(console.error).finally(() => setLoading(false))
   }, [user, isLoaded])
@@ -317,8 +279,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   const deleteContact = useCallback(async (id: string) => {
     await fetch(`/api/contacts?id=${id}`, { method: 'DELETE' })
     setContacts(prev => prev.filter(c => c.id !== id))
-    setBuyerPipeline(prev => prev.filter(p => p.contactId !== id))
-    setSellerPipeline(prev => prev.filter(p => p.contactId !== id))
+    setPipeline(prev => prev.filter(p => p.contactId !== id))
   }, [])
 
   const logActivity = useCallback(async (contactId: string, type: ActivityType, description: string) => {
@@ -336,22 +297,18 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     ))
   }, [])
 
-  const addToPipeline = useCallback(async (contactId: string, pipelineType: PipelineType) => {
+  const addToPipeline = useCallback(async (contactId: string, workspace: Workspace) => {
     const contact = contacts.find(c => c.id === contactId)
     if (!contact) return
     const res = await fetch('/api/pipeline', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contact_id: contactId, pipeline_type: pipelineType, stage: 'prospect' }),
+      body: JSON.stringify({ contact_id: contactId, workspace, stage: 'lead' }),
     })
     const { item } = await res.json()
     if (!item) return
     const mapped = mapPipelineItem({ ...item, contact_name: contact.name, gravitas_score: contact.gravitasScore })
-    if (pipelineType === 'buyer') {
-      setBuyerPipeline(prev => prev.find(p => p.contactId === contactId) ? prev : [mapped, ...prev])
-    } else {
-      setSellerPipeline(prev => prev.find(p => p.contactId === contactId) ? prev : [mapped, ...prev])
-    }
+    setPipeline(prev => prev.find(p => p.contactId === contactId) ? prev : [mapped, ...prev])
   }, [contacts])
 
   const movePipelineItem = useCallback(async (id: string, stage: string) => {
@@ -360,14 +317,12 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ stage }),
     })
-    setBuyerPipeline(prev => prev.map(p => p.id === id ? { ...p, stage } : p))
-    setSellerPipeline(prev => prev.map(p => p.id === id ? { ...p, stage } : p))
+    setPipeline(prev => prev.map(p => p.id === id ? { ...p, stage } : p))
   }, [])
 
   const removePipelineItem = useCallback(async (id: string) => {
     await fetch(`/api/pipeline?id=${id}`, { method: 'DELETE' })
-    setBuyerPipeline(prev => prev.filter(p => p.id !== id))
-    setSellerPipeline(prev => prev.filter(p => p.id !== id))
+    setPipeline(prev => prev.filter(p => p.id !== id))
   }, [])
 
   const toggleTask = useCallback((id: string) => {
@@ -390,7 +345,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   return (
     <CRMContext.Provider value={{
       contacts, loadContacts, createContact, updateContact, deleteContact, logActivity,
-      buyerPipeline, sellerPipeline, addToPipeline, movePipelineItem, removePipelineItem,
+      pipeline, addToPipeline, movePipelineItem, removePipelineItem,
       tasks, toggleTask, addTask,
       inbox, handleInboxItem,
       activePage, setActivePage, loading,
