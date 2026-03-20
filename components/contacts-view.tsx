@@ -22,8 +22,9 @@ function AddContactModal({ onClose, onCreate }: {
   const { createContact } = useCRM()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
-    name: "", email: "", phone: "",
-    contactType: "inquiry" as Contact["contactType"],
+    name: "", email: "", phone: "", company: "", title: "",
+    workspace: "Real Estate",
+    contactType: "lead" as Contact["contactType"],
     status: "active" as Contact["status"],
     source: "manual" as Contact["source"],
     nextAction: "", nextActionDate: "", tags: "",
@@ -36,6 +37,9 @@ function AddContactModal({ onClose, onCreate }: {
       name: form.name.trim(),
       email: form.email.trim(),
       phone: form.phone.trim(),
+      company: form.company.trim(),
+      title: form.title.trim(),
+      workspace: form.workspace,
       contactType: form.contactType,
       status: form.status,
       source: form.source,
@@ -89,15 +93,47 @@ function AddContactModal({ onClose, onCreate }: {
               />
             </div>
             <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Company</label>
+              <input
+                value={form.company}
+                onChange={e => setForm(f => ({ ...f, company: e.target.value }))}
+                placeholder="Company name"
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Title</label>
+              <input
+                value={form.title}
+                onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+                placeholder="Job title"
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Workspace</label>
+              <select
+                value={form.workspace}
+                onChange={e => setForm(f => ({ ...f, workspace: e.target.value }))}
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+              >
+                <option value="Real Estate">Real Estate</option>
+                <option value="Consulting">Consulting</option>
+                <option value="Product">Product</option>
+                <option value="GravitasIndex">GravitasIndex</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Type</label>
               <select
                 value={form.contactType}
                 onChange={e => setForm(f => ({ ...f, contactType: e.target.value as Contact["contactType"] }))}
                 className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               >
-                <option value="inquiry">Inquiry</option>
-                <option value="buyer">Buyer</option>
-                <option value="seller">Seller</option>
+                <option value="lead">Lead</option>
+                <option value="client">Client</option>
+                <option value="partner">Partner</option>
+                <option value="vendor">Vendor</option>
                 <option value="other">Other</option>
               </select>
             </div>
