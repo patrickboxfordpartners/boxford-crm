@@ -18,14 +18,14 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const { contact_id, pipeline_type, stage, next_action, listing_address } = await request.json()
-    if (!contact_id || !pipeline_type) return NextResponse.json({ error: 'contact_id and pipeline_type required' }, { status: 400 })
-    const existing = await sql`SELECT id FROM pipeline_items WHERE contact_id = ${contact_id} AND pipeline_type = ${pipeline_type}`
+    const { contact_id, workspace, stage, next_action, deal_name } = await request.json()
+    if (!contact_id || !workspace) return NextResponse.json({ error: 'contact_id and workspace required' }, { status: 400 })
+    const existing = await sql`SELECT id FROM pipeline_items WHERE contact_id = ${contact_id} AND workspace = ${workspace}`
     if (existing.length > 0) return NextResponse.json({ item: existing[0] })
     const today = new Date().toISOString().split('T')[0]
     const result = await sql`
-      INSERT INTO pipeline_items (contact_id, pipeline_type, stage, last_touch, next_action, listing_address)
-      VALUES (${contact_id}, ${pipeline_type}, ${stage||'prospect'}, ${today}, ${next_action||'Follow up'}, ${listing_address||null})
+      INSERT INTO pipeline_items (contact_id, workspace, stage, last_touch, next_action, deal_name)
+      VALUES (${contact_id}, ${workspace}, ${stage||'lead'}, ${today}, ${next_action||'Follow up'}, ${deal_name||null})
       RETURNING *`
     return NextResponse.json({ item: result[0] })
   } catch (error) {
@@ -41,46 +41,15 @@ export async function PATCH(request: NextRequest) {
     const today = new Date().toISOString().split('T')[0]
     await sql`
       UPDATE pipeline_items SET
-        stage           = COALESCE(${body.stage??null}, stage),
-        next_action     = COALESCE(${body.nextAction??null}, next_action),
-        listing_address = COALESCE(${body.listingAddress??null}, listing_address),
-        offer_amount    = COALESCE(${body.offerAmount??null}, offer_amount),
-        close_date      = COALESCE(${body.closeDate??null}, close_date),
-        commission_pct  = COALESCE(${body.commissionPct??null}, commission_pct),
-        last_touch      = ${today},
-        updated_at      = NOW()
+        stage       = COALESCE(${body.stage??null}, stage),
+        next_action = COALESCE(${body.nextAction??null}, next_action),
+        deal_name   = COALESCE(${body.dealName??null}, deal_name),
+        deal_value  = COALESCE(${body.dealValue??null}, deal_value),
+        close_date  = COALESCE(${body.closeDate??null}, close_date),
+        probability = COALESCE(${body.probability??null}, probability),
+        last_touch  = ${today},
+        updated_at  = NOW()
       WHERE id = ${id}`
-
-    // If moving to closed, trigger ReviewSniper if not already done
-    if (body.stage === 'closed') {
-      const item = await sql`SELECT * FROM pipeline_items WHERE id = ${id}`
-      if (item.length > 0 && !item[0].reviewsniper_triggered) {
-        const contact = await sql`SELECT name, email, phone FROM contacts WHERE id = ${item[0].contact_id}`
-        if (contact.length > 0) {
-          try {
-            const rsKey = process.env.REVIEWSNIPER_API_KEY
-            const rsUrl = process.env.REVIEWSNIPER_WEBHOOK_URL
-            if (rsKey && rsUrl) {
-              await fetch(rsUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-api-key': rsKey },
-                body: JSON.stringify({
-                  customer_name: contact[0].name,
-                  customer_phone: contact[0].phone,
-                  customer_email: contact[0].email,
-                  listing_address: item[0].listing_address,
-                  pipeline_type: item[0].pipeline_type,
-                  resolution_type: 'positive',
-                }),
-              })
-              await sql`UPDATE pipeline_items SET reviewsniper_triggered = true WHERE id = ${id}`
-            }
-          } catch (rsErr) {
-            console.error('ReviewSniper trigger failed:', rsErr)
-          }
-        }
-      }
-    }
     return NextResponse.json({ success: true })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to update pipeline item' }, { status: 500 })
