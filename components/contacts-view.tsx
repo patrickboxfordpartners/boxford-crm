@@ -595,6 +595,7 @@ export function ContactsView() {
   const { contacts, deleteContact } = useCRM()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
   const [logActivityContact, setLogActivityContact] = useState<Contact | null>(null)
@@ -605,7 +606,8 @@ export function ContactsView() {
     const q = search.toLowerCase()
     const matchesSearch = !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
     const matchesStatus = statusFilter === "all" || c.status === statusFilter
-    return matchesSearch && matchesStatus
+    const matchesWorkspace = workspaceFilter === "all" || c.workspace === workspaceFilter
+    return matchesSearch && matchesStatus && matchesWorkspace
   })
   const overdueCount = contacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
 
@@ -662,6 +664,29 @@ export function ContactsView() {
 
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0">
+          {/* Workspace Tabs */}
+          <div className="px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2">
+            {["all", "Real Estate", "Consulting", "Product", "GravitasIndex"].map(workspace => {
+              const count = workspace === "all"
+                ? contacts.length
+                : contacts.filter(c => c.workspace === workspace).length
+              return (
+                <button
+                  key={workspace}
+                  onClick={() => setWorkspaceFilter(workspace)}
+                  className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
+                    workspaceFilter === workspace
+                      ? "bg-primary/10 text-primary ring-1 ring-primary/30"
+                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                  }`}
+                >
+                  {workspace === "all" ? "All Workspaces" : workspace}
+                  <span className="ml-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-current/5 ring-1 ring-current/20">{count}</span>
+                </button>
+              )
+            })}
+          </div>
+
           {/* Toolbar */}
           <div className="px-6 py-3 border-b border-border/50 bg-card/30 space-y-2.5">
             <div className="flex items-center gap-2">
@@ -721,6 +746,7 @@ export function ContactsView() {
               <thead className="sticky top-0 bg-card/50 backdrop-blur-sm z-10">
                 <tr className="border-b border-border/50">
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Name</th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Workspace</th>
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Type / Status</th>
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Tags</th>
                   <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Next Action</th>
@@ -747,6 +773,9 @@ export function ContactsView() {
                           </div>
                           <div className="text-xs text-muted-foreground mt-0.5">{contact.email}</div>
                         </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="text-xs text-muted-foreground">{contact.workspace}</span>
                       </td>
                       <td className="px-6 py-4">
                         <div className="space-y-1">
