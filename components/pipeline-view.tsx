@@ -1,32 +1,23 @@
 "use client"
 
 import { useState } from "react"
-import { useCRM, type PipelineItem, type PipelineType } from "@/lib/crm-context"
-import { Kanban, Calendar, MapPin, DollarSign, Plus, X, ChevronDown, Star } from "lucide-react"
+import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, Building2 } from "lucide-react"
 
-const BUYER_STAGE_LABELS: Record<string, string> = {
-  prospect:      "Prospect",
-  showing:       "Showing",
-  offer:         "Offer",
-  under_contract:"Under Contract",
-  closed:        "Closed",
-}
-
-const SELLER_STAGE_LABELS: Record<string, string> = {
-  prospect:      "Prospect",
-  listed:        "Listed",
-  offer:         "Offer",
-  under_contract:"Under Contract",
-  closed:        "Closed",
+const STAGE_LABELS: Record<string, string> = {
+  lead:         "Lead",
+  qualified:    "Qualified",
+  proposal:     "Proposal",
+  negotiation:  "Negotiation",
+  closed:       "Closed",
 }
 
 const STAGE_COLORS: Record<string, string> = {
-  prospect:       "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
-  showing:        "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30",
-  listed:         "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30",
-  offer:          "bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30",
-  under_contract: "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30",
-  closed:         "bg-secondary text-muted-foreground ring-1 ring-border",
+  lead:        "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
+  qualified:   "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30",
+  proposal:    "bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30",
+  negotiation: "bg-orange-500/15 text-orange-400 ring-1 ring-orange-500/30",
+  closed:      "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30",
 }
 
 const GRAVITAS_BADGE: Record<string, string> = {
@@ -36,12 +27,12 @@ const GRAVITAS_BADGE: Record<string, string> = {
   noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
 }
 
-function PipelineCard({ item, stageLabels }: { item: PipelineItem; stageLabels: Record<string, string> }) {
+function PipelineCard({ item }: { item: PipelineItem }) {
   const { movePipelineItem, removePipelineItem } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
 
-  const stages = Object.keys(stageLabels)
+  const stages = Object.keys(STAGE_LABELS)
 
   const handleMove = async (stage: string) => {
     setShowMove(false)
@@ -56,7 +47,12 @@ function PipelineCard({ item, stageLabels }: { item: PipelineItem; stageLabels: 
   return (
     <div className="group relative p-4 rounded-xl bg-card/50 backdrop-blur-sm border border-border/50 hover:border-primary/30 hover:bg-card/70 transition-all hover:shadow-lg hover:shadow-primary/5">
       <div className="flex items-start justify-between mb-3">
-        <p className="text-sm font-semibold text-foreground flex-1 min-w-0 pr-2">{item.contactName}</p>
+        <div className="flex-1 min-w-0 pr-2">
+          <p className="text-sm font-semibold text-foreground">{item.contactName}</p>
+          {item.dealName && (
+            <p className="text-xs text-muted-foreground truncate">{item.dealName}</p>
+          )}
+        </div>
         <div className="flex items-center gap-1 shrink-0">
           <div className="relative">
             <button
@@ -78,13 +74,13 @@ function PipelineCard({ item, stageLabels }: { item: PipelineItem; stageLabels: 
                         className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:bg-secondary/50 hover:text-foreground transition-colors"
                       >
                         <span className={`w-2 h-2 rounded-full ${
-                          s === "prospect"       ? "bg-blue-400" :
-                          s === "showing"        ? "bg-violet-400" :
-                          s === "listed"         ? "bg-violet-400" :
-                          s === "offer"          ? "bg-amber-400" :
-                          s === "under_contract" ? "bg-emerald-400" : "bg-muted-foreground"
+                          s === "lead"        ? "bg-blue-400" :
+                          s === "qualified"   ? "bg-violet-400" :
+                          s === "proposal"    ? "bg-amber-400" :
+                          s === "negotiation" ? "bg-orange-400" :
+                          s === "closed"      ? "bg-emerald-400" : "bg-muted-foreground"
                         }`} />
-                        {stageLabels[s]}
+                        {STAGE_LABELS[s]}
                       </button>
                     ))}
                   </div>
@@ -104,24 +100,20 @@ function PipelineCard({ item, stageLabels }: { item: PipelineItem; stageLabels: 
       </div>
 
       <div className="space-y-2.5">
-        {item.listingAddress && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">{item.listingAddress}</span>
-          </div>
-        )}
-
-        {item.offerAmount != null && (
+        {item.dealValue != null && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <DollarSign className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span>{item.offerAmount.toLocaleString()}</span>
+            <span className="font-medium">${item.dealValue.toLocaleString()}</span>
+            {item.probability != null && (
+              <span className="text-[10px]">({item.probability}%)</span>
+            )}
           </div>
         )}
 
-        {item.lastTouch && (
+        {item.closeDate && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span>{item.lastTouch}</span>
+            <span>{item.closeDate}</span>
           </div>
         )}
 
@@ -142,15 +134,15 @@ function PipelineCard({ item, stageLabels }: { item: PipelineItem; stageLabels: 
   )
 }
 
-function PipelineBoard({ pipeline, stageLabels, pipelineType }: {
+function PipelineBoard({ pipeline, workspace }: {
   pipeline: PipelineItem[]
-  stageLabels: Record<string, string>
-  pipelineType: PipelineType
+  workspace: Workspace
 }) {
   const { setActivePage } = useCRM()
-  const stages = Object.keys(stageLabels)
+  const stages = Object.keys(STAGE_LABELS)
+  const workspacePipeline = pipeline.filter(p => p.workspace === workspace)
 
-  if (pipeline.length === 0) {
+  if (workspacePipeline.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
         <div className="relative">
@@ -163,7 +155,7 @@ function PipelineBoard({ pipeline, stageLabels, pipelineType }: {
         </div>
         <div className="text-center space-y-2 max-w-md">
           <h3 className="text-lg font-semibold text-foreground">
-            No {pipelineType === 'buyer' ? 'Buyers' : 'Sellers'} in Pipeline
+            No {workspace} Deals in Pipeline
           </h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
             Open a contact and click "Add to Pipeline" to track them here.
@@ -183,12 +175,12 @@ function PipelineBoard({ pipeline, stageLabels, pipelineType }: {
     <div className="flex-1 overflow-x-auto overflow-y-hidden">
       <div className="flex gap-4 p-6 min-w-max h-full">
         {stages.map(stage => {
-          const stageItems = pipeline.filter(p => p.stage === stage)
+          const stageItems = workspacePipeline.filter(p => p.stage === stage)
           return (
             <div key={stage} className="w-72 shrink-0 flex flex-col">
               <div className="flex items-center justify-between mb-4 px-1">
                 <span className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${STAGE_COLORS[stage] ?? 'bg-secondary text-muted-foreground'}`}>
-                  {stageLabels[stage]}
+                  {STAGE_LABELS[stage]}
                 </span>
                 <span className="px-2 py-1 rounded-md text-xs font-semibold bg-secondary/80 text-muted-foreground ring-1 ring-border">
                   {stageItems.length}
@@ -197,7 +189,7 @@ function PipelineBoard({ pipeline, stageLabels, pipelineType }: {
 
               <div className="flex-1 space-y-3 overflow-y-auto pr-1">
                 {stageItems.map(item => (
-                  <PipelineCard key={item.id} item={item} stageLabels={stageLabels} />
+                  <PipelineCard key={item.id} item={item} />
                 ))}
 
                 {stageItems.length === 0 && (
@@ -215,41 +207,34 @@ function PipelineBoard({ pipeline, stageLabels, pipelineType }: {
 }
 
 export function PipelineView() {
-  const { buyerPipeline, sellerPipeline } = useCRM()
-  const [activeTab, setActiveTab] = useState<PipelineType>('buyer')
+  const { pipeline } = useCRM()
+  const [activeWorkspace, setActiveWorkspace] = useState<Workspace>('Real Estate')
+
+  const workspaces: Workspace[] = ['Real Estate', 'Consulting', 'Product', 'GravitasIndex']
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2">
-        <button
-          onClick={() => setActiveTab('buyer')}
-          className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
-            activeTab === 'buyer'
-              ? "bg-primary/10 text-primary ring-1 ring-primary/30"
-              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-          }`}
-        >
-          Buyers
-          <span className="ml-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-current/5 ring-1 ring-current/20">{buyerPipeline.length}</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('seller')}
-          className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
-            activeTab === 'seller'
-              ? "bg-primary/10 text-primary ring-1 ring-primary/30"
-              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-          }`}
-        >
-          Sellers
-          <span className="ml-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-current/5 ring-1 ring-current/20">{sellerPipeline.length}</span>
-        </button>
+        {workspaces.map(workspace => {
+          const count = pipeline.filter(p => p.workspace === workspace).length
+          return (
+            <button
+              key={workspace}
+              onClick={() => setActiveWorkspace(workspace)}
+              className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
+                activeWorkspace === workspace
+                  ? "bg-primary/10 text-primary ring-1 ring-primary/30"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+              }`}
+            >
+              {workspace}
+              <span className="ml-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-current/5 ring-1 ring-current/20">{count}</span>
+            </button>
+          )
+        })}
       </div>
 
-      {activeTab === 'buyer' ? (
-        <PipelineBoard pipeline={buyerPipeline} stageLabels={BUYER_STAGE_LABELS} pipelineType="buyer" />
-      ) : (
-        <PipelineBoard pipeline={sellerPipeline} stageLabels={SELLER_STAGE_LABELS} pipelineType="seller" />
-      )}
+      <PipelineBoard pipeline={pipeline} workspace={activeWorkspace} />
     </div>
   )
 }

@@ -239,7 +239,7 @@ function LogActivityModal({ contact, onClose }: { contact: Contact; onClose: () 
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1.5">Type</label>
             <div className="flex gap-2 flex-wrap">
-              {(["call", "email", "text", "showing", "note"] as Activity["type"][]).map(t => (
+              {(["call", "email", "meeting", "note"] as Activity["type"][]).map(t => (
                 <button
                   key={t}
                   onClick={() => setType(t)}
@@ -290,7 +290,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   onDelete: (id: string) => void
   onLogActivity: (contact: Contact) => void
 }) {
-  const { updateContact, addToPipeline, buyerPipeline, sellerPipeline } = useCRM()
+  const { updateContact, addToPipeline, pipeline } = useCRM()
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [editValues, setEditValues] = useState({
@@ -304,7 +304,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   })
   const [addingToPipeline, setAddingToPipeline] = useState(false)
 
-  const inPipeline = [...buyerPipeline, ...sellerPipeline].some(p => p.contactId === contact.id)
+  const inPipeline = pipeline.some(p => p.contactId === contact.id)
   const today = new Date().toISOString().split("T")[0]
   const isOverdue = contact.nextActionDate && contact.nextActionDate < today
 
@@ -324,8 +324,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   const handleAddToPipeline = async () => {
     if (inPipeline || addingToPipeline) return
     setAddingToPipeline(true)
-    const pipelineType = contact.contactType === 'seller' ? 'seller' : 'buyer'
-    await addToPipeline(contact.id, pipelineType)
+    await addToPipeline(contact.id, contact.workspace)
     setAddingToPipeline(false)
   }
 
