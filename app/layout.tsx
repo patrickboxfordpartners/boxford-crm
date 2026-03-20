@@ -8,8 +8,8 @@ const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
 
 export const metadata: Metadata = {
-  title: `${agentConfig.name} — CRM`,
-  description: `Real estate CRM for ${agentConfig.name}, ${agentConfig.brokerage}`,
+  title: `${agentConfig.name} — ${agentConfig.title}`,
+  description: `Multi-workspace CRM for ${agentConfig.name} — Real Estate, Consulting, Product, GravitasIndex`,
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

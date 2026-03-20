@@ -25,7 +25,7 @@ export function TopBar() {
         </div>
         <div className="flex flex-col leading-tight">
           <span className="font-semibold text-sm text-foreground tracking-tight">{agentConfig.name}</span>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{agentConfig.brokerage}</span>
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{agentConfig.title}</span>
         </div>
       </div>
 
