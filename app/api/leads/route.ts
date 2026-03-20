@@ -16,8 +16,8 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 // POST /api/leads
-// Inbound endpoint for home-harmony site forms, AVM submissions, Fin AI conversations.
-// Secured with INTEGRATION_API_KEY.
+// Inbound endpoint for mailBOXFORD sync, external forms, webhooks
+// Secured with INTEGRATION_API_KEY
 export async function POST(request: NextRequest) {
   const apiKey = request.headers.get('x-api-key')
   if (apiKey !== process.env.INTEGRATION_API_KEY) {
@@ -26,9 +26,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const b = await request.json()
-    const { name, email, phone, source, contact_type, message,
-      address, listing_id, timeline, budget_min, budget_max,
-      pre_approval_status, needs_to_sell_first, preferred_towns } = b
+    const { name, email, phone, company, title, source, contact_type, message, workspace_id } = b
 
     if (!name || !email) {
       return NextResponse.json({ error: 'name and email required' }, { status: 400 })
@@ -55,23 +53,20 @@ export async function POST(request: NextRequest) {
       contactId = existing[0].id
       await sql`UPDATE contacts SET last_activity_at = NOW(), updated_at = NOW() WHERE id = ${contactId}`
     } else {
+      const workspace = workspace_id || 'Real Estate'
+      const contactTypeResolved = contact_type || 'lead'
+      const sourceResolved = source === 'mailboxford' ? 'mailboxford' : (source || 'manual')
+
       const result = await sql`
         INSERT INTO contacts (
-          name, email, phone, contact_type, status, source,
-          timeline, budget_min, budget_max, pre_approval_status,
-          needs_to_sell_first, preferred_towns,
-          property_address, listing_id,
+          name, email, phone, company, title,
+          workspace, contact_type, status, source,
           next_action, next_action_date, last_activity_at
         ) VALUES (
-          ${name}, ${email}, ${phone||null},
-          ${contact_type || deriveContactType(source)},
-          'active', ${formatSource(source)},
-          ${timeline||null}, ${budget_min||null}, ${budget_max||null},
-          ${pre_approval_status||null}, ${needs_to_sell_first||false},
-          ${preferred_towns||[]},
-          ${address||null}, ${listing_id||null},
-          ${buildNextAction(source)},
-          ${nextActionDate(source)}, NOW()
+          ${name}, ${email}, ${phone||null}, ${company||null}, ${title||null},
+          ${workspace}, ${contactTypeResolved}, 'active', ${sourceResolved},
+          ${buildNextAction(sourceResolved, message)},
+          ${nextActionDate(sourceResolved)}, NOW()
         ) RETURNING id`
       contactId = result[0].id
     }
@@ -79,7 +74,7 @@ export async function POST(request: NextRequest) {
     // Log activity
     await sql`
       INSERT INTO activities (contact_id, type, description, date)
-      VALUES (${contactId}, ${activityType(source)}, ${buildActivityDescription(source, b)}, ${today})`
+      VALUES (${contactId}, 'note', ${buildActivityDescription(source, message)}, ${today})`
 
     // Cache idempotency key to prevent duplicate processing on retry
     if (idempotencyKey) {
@@ -96,52 +91,22 @@ export async function POST(request: NextRequest) {
   }
 }
 
-function deriveContactType(source: string): string {
-  if (source === 'valuation') return 'seller'
-  if (source === 'buy') return 'buyer'
-  return 'inquiry'
-}
-
-function formatSource(source: string): string {
-  const map: Record<string, string> = {
-    website: 'website',
-    valuation: 'valuation',
-    fin_ai: 'fin_ai',
-    buy: 'website',
-    sell: 'valuation',
-    listing: 'website',
-  }
-  return map[source] || 'website'
-}
-
-function activityType(source: string): string {
-  if (source === 'valuation' || source === 'sell') return 'valuation'
-  return 'note'
-}
-
-function buildNextAction(source: string): string {
-  if (source === 'valuation' || source === 'sell') return 'Follow up with detailed valuation analysis'
-  if (source === 'buy') return 'Schedule buyer consultation'
-  if (source === 'fin_ai') return 'Review Fin AI conversation and follow up'
-  return 'Follow up on inquiry'
+function buildNextAction(source: string, message?: string): string {
+  if (source === 'mailboxford') return 'Follow up on email contact'
+  if (message) return `Follow up: ${message.slice(0, 50)}...`
+  return 'Follow up with new contact'
 }
 
 function nextActionDate(source: string): string {
-  const days = source === 'fin_ai' ? 1 : 2
+  const days = 1
   const d = new Date()
   d.setDate(d.getDate() + days)
   return d.toISOString().split('T')[0]
 }
 
-function buildActivityDescription(source: string, data: any): string {
-  if (source === 'valuation' || source === 'sell') {
-    return `Home valuation request — ${data.address || 'address not provided'}`
+function buildActivityDescription(source: string, message?: string): string {
+  if (source === 'mailboxford') {
+    return `Contact synced from mailBOXFORD${message ? ': ' + message : ''}`
   }
-  if (source === 'fin_ai') {
-    return `Fin AI conversation — ${data.message || 'No summary provided'}`
-  }
-  if (source === 'listing') {
-    return `Listing inquiry — ${data.listing_id || 'listing not specified'}${data.message ? ': ' + data.message : ''}`
-  }
-  return `Website inquiry${data.message ? ': ' + data.message : ''}`
+  return `New contact from ${source || 'manual'}${message ? ': ' + message : ''}`
 }
