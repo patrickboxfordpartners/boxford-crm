@@ -1,5 +1,9 @@
 /**
  * Shared state and utilities for agent orchestration API
+ *
+ * Agent execution is currently stub-only — the API contract is stable
+ * but actual AI dispatch (e.g., Claude API) is not yet wired up.
+ * Executions and handoffs are tracked in-memory for status reporting.
  */
 
 export interface AgentExecution {
@@ -8,8 +12,8 @@ export interface AgentExecution {
   status: 'pending' | 'running' | 'completed' | 'failed'
   startedAt: number
   completedAt?: number
-  input: any
-  output?: any
+  input: unknown
+  output?: unknown
   error?: string
 }
 
@@ -19,7 +23,7 @@ export interface AgentHandoff {
   to_agent: string
   timestamp: number
   reason: string
-  context: any
+  context: unknown
   status: 'pending' | 'accepted' | 'rejected'
 }
 
@@ -39,21 +43,24 @@ setInterval(() => {
       handoffs.delete(id)
     }
   }
-}, 10 * 60 * 1000) // Every 10 minutes
+}, 10 * 60 * 1000)
 
 export function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
 }
 
-export async function simulateAgentExecution(agent: string, input: any): Promise<any> {
-  // Simulate agent processing delay
-  await new Promise(resolve => setTimeout(resolve, Math.random() * 1000 + 500))
+const VALID_AGENTS = [
+  'Trigger-Cartographer', 'Domain-Cartographer', 'reputation-signal-engine',
+  'Opportunity-Engine', 'Credibility-Harvester', 'Context-Hydrator',
+  'Context-Window-Manager', 'Synthesis-Engine', 'Decision-Governor',
+  'Autonomy-Monitor', 'Quality-Bar-Enforcer', 'Persona-Integrity-Auditor',
+  'Scenario-Forecaster', 'SDR-Shadow-Agent', 'Naming-Engine',
+  'Boxford-Consulting-Engine', 'Memory-Arbiter', 'Workflow-Router',
+  'state-sentinel',
+] as const
 
-  // Simulate agent output
-  return {
-    agent,
-    timestamp: Date.now(),
-    result: `Processed by ${agent}`,
-    input_summary: typeof input === 'object' ? JSON.stringify(input).slice(0, 100) : String(input),
-  }
+export type AgentName = typeof VALID_AGENTS[number]
+
+export function isValidAgent(name: string): name is AgentName {
+  return VALID_AGENTS.includes(name as AgentName)
 }

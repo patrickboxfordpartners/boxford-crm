@@ -1,19 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 
-// Simple in-memory idempotency cache (expires after 2 hours)
-const idempotencyCache = new Map<string, { contactId: string; timestamp: number }>();
-const IDEMPOTENCY_TTL = 2 * 60 * 60 * 1000; // 2 hours
-
-// Cleanup expired entries every 10 minutes
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, value] of idempotencyCache.entries()) {
-    if (now - value.timestamp > IDEMPOTENCY_TTL) {
-      idempotencyCache.delete(key);
-    }
-  }
-}, 10 * 60 * 1000);
+const IDEMPOTENCY_TTL_HOURS = 2;
 
 // POST /api/leads
 // Inbound endpoint for mailBOXFORD sync, external forms, webhooks
@@ -35,10 +23,14 @@ export async function POST(request: NextRequest) {
     // Check idempotency key to prevent duplicate insertions from retries
     const idempotencyKey = request.headers.get('x-idempotency-key');
     if (idempotencyKey) {
-      const cached = idempotencyCache.get(idempotencyKey);
-      if (cached && (Date.now() - cached.timestamp) < IDEMPOTENCY_TTL) {
-        console.log(`[idempotency] Returning cached response for key: ${idempotencyKey}`);
-        return NextResponse.json({ success: true, contact_id: cached.contactId, cached: true });
+      const cached = await sql`
+        SELECT contact_id FROM idempotency_cache
+        WHERE key = ${idempotencyKey}
+          AND created_at > NOW() - INTERVAL '${IDEMPOTENCY_TTL_HOURS} hours'
+        LIMIT 1
+      `
+      if (cached.length > 0) {
+        return NextResponse.json({ success: true, contact_id: cached[0].contact_id, cached: true });
       }
     }
 
@@ -78,10 +70,13 @@ export async function POST(request: NextRequest) {
 
     // Cache idempotency key to prevent duplicate processing on retry
     if (idempotencyKey) {
-      idempotencyCache.set(idempotencyKey, {
-        contactId,
-        timestamp: Date.now(),
-      });
+      await sql`
+        INSERT INTO idempotency_cache (key, contact_id)
+        VALUES (${idempotencyKey}, ${contactId})
+        ON CONFLICT (key) DO NOTHING
+      `
+      // Clean up expired entries
+      await sql`DELETE FROM idempotency_cache WHERE created_at < NOW() - INTERVAL '${IDEMPOTENCY_TTL_HOURS} hours'`
     }
 
     return NextResponse.json({ success: true, contact_id: contactId })

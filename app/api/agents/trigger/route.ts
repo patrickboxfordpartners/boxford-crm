@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { executions, handoffs, generateId, simulateAgentExecution } from '../shared'
+import { executions, generateId, isValidAgent } from '../shared'
 
 export async function POST(request: NextRequest) {
-  // Check API key
   const apiKey = request.headers.get('x-api-key')
   if (apiKey !== process.env.INTEGRATION_API_KEY) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -19,36 +18,25 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const executionId = workflow_id || generateId()
-
-    const execution = {
-      id: executionId,
-      agent,
-      status: 'pending' as const,
-      startedAt: Date.now(),
-      input,
+    if (!isValidAgent(agent)) {
+      return NextResponse.json(
+        { error: `Unknown agent: ${agent}` },
+        { status: 400 }
+      )
     }
 
-    executions.set(executionId, execution)
+    const executionId = workflow_id || generateId()
 
-    // Simulate async agent execution
-    setImmediate(async () => {
-      execution.status = 'running'
-      executions.set(executionId, execution)
-
-      try {
-        const result = await simulateAgentExecution(agent, input)
-        execution.status = 'completed'
-        execution.completedAt = Date.now()
-        execution.output = result
-        executions.set(executionId, execution)
-      } catch (error) {
-        execution.status = 'failed'
-        execution.completedAt = Date.now()
-        execution.error = error instanceof Error ? error.message : 'Unknown error'
-        executions.set(executionId, execution)
-      }
+    executions.set(executionId, {
+      id: executionId,
+      agent,
+      status: 'pending',
+      startedAt: Date.now(),
+      input,
     })
+
+    // TODO: Dispatch to real agent runtime (Claude API, Inngest, etc.)
+    // For now, execution is recorded but not processed.
 
     return NextResponse.json({
       success: true,

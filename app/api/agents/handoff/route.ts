@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { handoffs, generateId } from '../shared'
+import { handoffs, generateId, isValidAgent } from '../shared'
 
 export async function POST(request: NextRequest) {
   // Check API key
@@ -19,25 +19,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (!isValidAgent(from_agent) || !isValidAgent(to_agent)) {
+      return NextResponse.json(
+        { error: `Unknown agent in handoff: ${!isValidAgent(from_agent) ? from_agent : to_agent}` },
+        { status: 400 }
+      )
+    }
+
     const handoffId = generateId()
 
-    const handoff = {
+    handoffs.set(handoffId, {
       id: handoffId,
       from_agent,
       to_agent,
       timestamp: Date.now(),
       reason,
       context: context || {},
-      status: 'pending' as const,
-    }
-
-    handoffs.set(handoffId, handoff)
-
-    // Simulate handoff acceptance
-    setTimeout(() => {
-      handoff.status = 'accepted'
-      handoffs.set(handoffId, handoff)
-    }, 100)
+      status: 'pending',
+    })
 
     return NextResponse.json({
       success: true,
