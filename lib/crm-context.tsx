@@ -12,7 +12,7 @@ export type ContactType = 'lead' | 'client' | 'partner' | 'vendor' | 'other'
 export type GravitasScore = 'opportunity' | 'noise' | 'reputation' | 'risk'
 export type ContactStatus = 'active' | 'inactive' | 'closed'
 export type ContactSource = 'website' | 'referral' | 'manual' | 'mailboxford' | 'import' | 'other'
-export type ActivityType = 'call' | 'email' | 'meeting' | 'note' | 'system'
+export type ActivityType = 'call' | 'email' | 'meeting' | 'note' | 'system' | 'gravitas'
 
 export interface Activity {
   id: string

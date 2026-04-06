@@ -49,9 +49,8 @@ function BarChartSimple({ data, title }: { data: { label: string; value: number;
 }
 
 export function AnalyticsView() {
-  const { contacts, inbox, tasks, buyerPipeline, sellerPipeline } = useCRM()
+  const { contacts, inbox, tasks, pipeline } = useCRM()
 
-  const pipeline = [...buyerPipeline, ...sellerPipeline]
   const completedTasks = tasks.filter((t) => t.completed).length
   const opportunityCount = contacts.filter((c) => c.gravitasScore === "opportunity").length
 

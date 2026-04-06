@@ -23,7 +23,7 @@ function AddContactModal({ onClose, onCreate }: {
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     name: "", email: "", phone: "", company: "", title: "",
-    workspace: "Real Estate",
+    workspace: "Real Estate" as Contact["workspace"],
     contactType: "lead" as Contact["contactType"],
     status: "active" as Contact["status"],
     source: "manual" as Contact["source"],
@@ -114,7 +114,7 @@ function AddContactModal({ onClose, onCreate }: {
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Workspace</label>
               <select
                 value={form.workspace}
-                onChange={e => setForm(f => ({ ...f, workspace: e.target.value }))}
+                onChange={e => setForm(f => ({ ...f, workspace: e.target.value as Contact["workspace"] }))}
                 className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               >
                 <option value="Real Estate">Real Estate</option>
