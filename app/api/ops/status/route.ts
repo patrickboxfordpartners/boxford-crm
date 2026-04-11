@@ -34,6 +34,11 @@ export async function GET() {
     fetchStripeMetrics(),
   ])
 
+  // Debug logging
+  console.log('[OPS] Vercel:', deploys.status, deploys.status === 'fulfilled' ? deploys.value : null)
+  console.log('[OPS] CRM:', crm.status, crm.status === 'fulfilled' ? crm.value : null)
+  console.log('[OPS] ReviewSniper:', reviewsniper.status, reviewsniper.status === 'fulfilled' ? reviewsniper.value : null)
+
   const deployData = deploys.status === 'fulfilled' && deploys.value.status === 'ok'
     ? deploys.value.data ?? {}
     : {}

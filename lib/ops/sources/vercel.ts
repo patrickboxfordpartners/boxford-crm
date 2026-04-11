@@ -26,39 +26,51 @@ export async function fetchVercelDeployments(): Promise<SourceResult<Record<stri
   if (!token) return { status: 'error', error: 'VERCEL_TOKEN not set' }
 
   try {
+    // Fetch all projects first to get their IDs
+    const projectsRes = await fetch(`${VERCEL_API}/v9/projects`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+
+    if (!projectsRes.ok) {
+      return { status: 'error', error: `Vercel projects API: ${projectsRes.status}` }
+    }
+
+    const projectsData = await projectsRes.json()
+    const projectMap = new Map<string, string>()
+
+    // Map project names to their IDs
+    for (const p of projectsData.projects || []) {
+      const matchingProject = PROJECTS.find(
+        proj => proj.slug === p.name || proj.slug === p.id
+      )
+      if (matchingProject) {
+        projectMap.set(matchingProject.slug, p.id)
+      }
+    }
+
     const results: Record<string, DeploymentInfo> = {}
 
     const fetches = PROJECTS.map(async (project) => {
+      const projectId = projectMap.get(project.slug)
+      if (!projectId) {
+        results[project.slug] = { state: 'unknown', createdAt: '' }
+        return
+      }
+
       try {
         const res = await fetch(
-          `${VERCEL_API}/v6/deployments?projectId=${project.slug}&limit=1&state=READY,ERROR,BUILDING`,
+          `${VERCEL_API}/v6/deployments?projectId=${projectId}&limit=1`,
           { headers: { Authorization: `Bearer ${token}` } }
         )
+
         if (!res.ok) {
-          // Try by name instead of ID
-          const res2 = await fetch(
-            `${VERCEL_API}/v6/deployments?app=${project.slug}&limit=1`,
-            { headers: { Authorization: `Bearer ${token}` } }
-          )
-          if (!res2.ok) {
-            results[project.slug] = { state: 'unknown', createdAt: '' }
-            return
-          }
-          const data2 = await res2.json()
-          const d = data2.deployments?.[0]
-          if (d) {
-            results[project.slug] = {
-              state: d.state || d.readyState || 'unknown',
-              createdAt: d.createdAt ? new Date(d.createdAt).toISOString() : '',
-              url: d.url ? `https://${d.url}` : undefined,
-            }
-          } else {
-            results[project.slug] = { state: 'unknown', createdAt: '' }
-          }
+          results[project.slug] = { state: 'unknown', createdAt: '' }
           return
         }
+
         const data = await res.json()
         const d = data.deployments?.[0]
+
         if (d) {
           results[project.slug] = {
             state: d.state || d.readyState || 'unknown',
