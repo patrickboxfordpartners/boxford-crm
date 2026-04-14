@@ -10,6 +10,13 @@ import { sql } from '@/lib/db'
  */
 
 export async function POST(request: NextRequest) {
+  // Validate webhook secret — prevents arbitrary review injection
+  const secret = request.headers.get('x-webhook-secret')
+    || request.headers.get('authorization')?.replace('Bearer ', '')
+  if (!process.env.REVIEWS_WEBHOOK_SECRET || secret !== process.env.REVIEWS_WEBHOOK_SECRET) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   try {
     const body = await request.json()
     const { platform, rating, review_text, reviewer_name, review_url, posted_at } = body

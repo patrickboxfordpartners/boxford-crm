@@ -592,9 +592,10 @@ function exportCSV(contacts: Contact[]) {
 
 // ─── Main ContactsView ────────────────────────────────────────────────────────
 export function ContactsView() {
-  const { contacts, deleteContact } = useCRM()
+  const { contacts, deleteContact, hasMore, loadMore } = useCRM()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [typeFilter, setTypeFilter] = useState<string>("all")
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -606,8 +607,9 @@ export function ContactsView() {
     const q = search.toLowerCase()
     const matchesSearch = !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
     const matchesStatus = statusFilter === "all" || c.status === statusFilter
+    const matchesType = typeFilter === "all" || c.contactType === typeFilter
     const matchesWorkspace = workspaceFilter === "all" || c.workspace === workspaceFilter
-    return matchesSearch && matchesStatus && matchesWorkspace
+    return matchesSearch && matchesStatus && matchesType && matchesWorkspace
   })
   const overdueCount = contacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
 
@@ -707,10 +709,23 @@ export function ContactsView() {
                 onChange={e => setStatusFilter(e.target.value)}
                 className="shrink-0 px-3 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               >
-                <option value="all">All</option>
+                <option value="all">All Status</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="closed">Closed</option>
+              </select>
+              {/* Type filter */}
+              <select
+                value={typeFilter}
+                onChange={e => setTypeFilter(e.target.value)}
+                className="shrink-0 px-3 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+              >
+                <option value="all">All Types</option>
+                <option value="lead">Lead</option>
+                <option value="client">Client</option>
+                <option value="partner">Partner</option>
+                <option value="vendor">Vendor</option>
+                <option value="other">Other</option>
               </select>
               {/* CSV export */}
               <button
@@ -835,6 +850,16 @@ export function ContactsView() {
                 )}
               </tbody>
             </table>
+            {hasMore && (
+              <div className="flex justify-center py-4 border-t border-border/30">
+                <button
+                  onClick={loadMore}
+                  className="px-4 py-2 text-xs font-medium rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+                >
+                  Load more contacts
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

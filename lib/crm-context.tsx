@@ -71,6 +71,7 @@ export interface Task {
   description: string
   dueDate: string
   completed: boolean
+  workspace?: Workspace
   linkedContactId?: string
   linkedContactName?: string
 }
@@ -92,8 +93,95 @@ export interface InboxItem {
   contactId?: string
 }
 
+// ── DB row shapes (snake_case from Neon) ───────────────────────
+interface DBActivity {
+  id: string
+  type: string
+  description: string
+  date: string | null
+}
+
+interface DBContact {
+  id: string
+  name: string
+  email: string
+  phone: string | null
+  company: string | null
+  title: string | null
+  workspace: string
+  contact_type: string
+  status: string
+  source: string | null
+  tags: string[] | null
+  notes: string | null
+  metadata: Record<string, unknown> | null
+  gravitas_score: string | null
+  gravitas_signals: Record<string, unknown> | null
+  gravitas_rationale: string | null
+  gravitas_scored_at: string | null
+  next_action: string | null
+  next_action_date: string | null
+  last_activity_at: string | null
+  activities: DBActivity[] | null
+}
+
+interface DBPipelineItem {
+  id: string
+  contact_id: string
+  contact_name: string | null
+  workspace: string
+  stage: string
+  deal_name: string | null
+  deal_value: number | null
+  close_date: string | null
+  probability: number | null
+  last_touch: string | null
+  next_action: string | null
+  gravitas_score: string | null
+  metadata: Record<string, unknown> | null
+}
+
+interface DBTask {
+  id: string
+  workspace: string | null
+  description: string
+  due_date: string
+  completed: boolean
+  linked_contact_id: string | null
+  linked_contact_name: string | null
+}
+
+interface DBInboxItem {
+  id: string
+  from_name: string | null
+  from_email: string
+  from_phone: string | null
+  subject: string
+  preview: string
+  classification: string
+  recommended_action: string
+  handled: boolean
+  date: string | null
+  signals: Record<string, unknown> | null
+  rationale: string | null
+  full_text: string | null
+  contact_id: string | null
+}
+
 // ── Mappers ────────────────────────────────────────────────────
-function mapContact(c: any): Contact {
+function mapTask(t: DBTask): Task {
+  return {
+    id: t.id,
+    description: t.description,
+    dueDate: t.due_date ? String(t.due_date).split('T')[0] : '',
+    completed: t.completed,
+    workspace: (t.workspace as Workspace) || undefined,
+    linkedContactId: t.linked_contact_id || undefined,
+    linkedContactName: t.linked_contact_name || undefined,
+  }
+}
+
+function mapContact(c: DBContact): Contact {
   return {
     id: c.id,
     name: c.name,
@@ -115,7 +203,7 @@ function mapContact(c: any): Contact {
     nextAction: c.next_action || '',
     nextActionDate: c.next_action_date ? String(c.next_action_date).split('T')[0] : '',
     lastActivityAt: c.last_activity_at ? String(c.last_activity_at).split('T')[0] : '',
-    activities: (c.activities || []).map((a: any) => ({
+    activities: (c.activities || []).map((a: DBActivity) => ({
       id: a.id,
       type: a.type,
       description: a.description,
@@ -124,7 +212,7 @@ function mapContact(c: any): Contact {
   }
 }
 
-function mapPipelineItem(p: any): PipelineItem {
+function mapPipelineItem(p: DBPipelineItem): PipelineItem {
   return {
     id: p.id,
     contactId: p.contact_id,
@@ -142,7 +230,7 @@ function mapPipelineItem(p: any): PipelineItem {
   }
 }
 
-function mapInboxItem(i: any): InboxItem {
+function mapInboxItem(i: DBInboxItem): InboxItem {
   return {
     id: i.id,
     fromName: i.from_name || '',
@@ -176,11 +264,15 @@ interface CRMContextType {
   removePipelineItem: (id: string) => Promise<void>
 
   tasks: Task[]
-  toggleTask: (id: string) => void
-  addTask: (task: Omit<Task, 'id'>) => void
+  toggleTask: (id: string) => Promise<void>
+  addTask: (task: Omit<Task, 'id'>) => Promise<Task | null>
+  deleteTask: (id: string) => Promise<void>
 
   inbox: InboxItem[]
   handleInboxItem: (id: string) => void
+
+  hasMore: boolean
+  loadMore: () => void
 
   activePage: string
   setActivePage: (page: string) => void
@@ -197,18 +289,27 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   const [inbox, setInbox] = useState<InboxItem[]>([])
   const [activePage, setActivePage] = useState('contacts')
   const [loading, setLoading] = useState(true)
+  const [contactOffset, setContactOffset] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const PAGE_SIZE = 100
 
   const loadContacts = useCallback(() => {
-    fetch('/api/contacts')
+    fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0`)
       .then(r => r.json())
-      .then(({ contacts: rows }) => { if (rows) setContacts(rows.map(mapContact)) })
+      .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+        if (rows) {
+          setContacts(rows.map(mapContact))
+          setContactOffset(rows.length)
+          setHasMore(rows.length === PAGE_SIZE)
+        }
+      })
       .catch(err => console.error('Failed to load contacts:', err))
-  }, [])
+  }, [PAGE_SIZE])
 
   const loadPipeline = useCallback(() => {
     fetch('/api/pipeline')
       .then(r => r.json())
-      .then(({ items }) => {
+      .then(({ items }: { items: DBPipelineItem[] }) => {
         if (!items) return
         setPipeline(items.map(mapPipelineItem))
       })
@@ -218,7 +319,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   const loadInbox = useCallback(() => {
     fetch('/api/inbox')
       .then(r => r.json())
-      .then(({ items }) => { if (items) setInbox(items.map(mapInboxItem)) })
+      .then(({ items }: { items: DBInboxItem[] }) => { if (items) setInbox(items.map(mapInboxItem)) })
       .catch(err => console.error('Failed to load inbox:', err))
   }, [])
 
@@ -226,13 +327,19 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     if (!isLoaded) return
     if (!user) { setLoading(false); return }
     Promise.all([
-      fetch('/api/contacts').then(r => r.json()),
-      fetch('/api/pipeline').then(r => r.json()),
-      fetch('/api/inbox').then(r => r.json()),
-    ]).then(([c, p, i]) => {
-      if (c.contacts) setContacts(c.contacts.map(mapContact))
+      fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0`).then(r => r.json()) as Promise<{ contacts: DBContact[] }>,
+      fetch('/api/pipeline').then(r => r.json()) as Promise<{ items: DBPipelineItem[] }>,
+      fetch('/api/inbox').then(r => r.json()) as Promise<{ items: DBInboxItem[] }>,
+      fetch('/api/tasks').then(r => r.json()) as Promise<{ tasks: DBTask[] }>,
+    ]).then(([c, p, i, t]) => {
+      if (c.contacts) {
+        setContacts(c.contacts.map(mapContact))
+        setContactOffset(c.contacts.length)
+        setHasMore(c.contacts.length === PAGE_SIZE)
+      }
       if (p.items) setPipeline(p.items.map(mapPipelineItem))
       if (i.items) setInbox(i.items.map(mapInboxItem))
+      if (t.tasks) setTasks(t.tasks.map(mapTask))
     }).catch(console.error).finally(() => setLoading(false))
   }, [user, isLoaded])
 
@@ -256,7 +363,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fields),
       })
-      const { contact } = await res.json()
+      const { contact }: { contact: DBContact } = await res.json()
       if (!contact) return null
       const mapped = mapContact(contact)
       setContacts(prev => [mapped, ...prev])
@@ -325,12 +432,66 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     setPipeline(prev => prev.filter(p => p.id !== id))
   }, [])
 
-  const toggleTask = useCallback((id: string) => {
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !t.completed } : t))
+  const loadMore = useCallback(() => {
+    if (!hasMore) return
+    fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=${contactOffset}`)
+      .then(r => r.json())
+      .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+        if (rows && rows.length > 0) {
+          setContacts(prev => [...prev, ...rows.map(mapContact)])
+          setContactOffset(prev => prev + rows.length)
+          setHasMore(rows.length === PAGE_SIZE)
+        } else {
+          setHasMore(false)
+        }
+      })
+      .catch(err => console.error('Failed to load more contacts:', err))
+  }, [hasMore, contactOffset, PAGE_SIZE])
+
+  const toggleTask = useCallback(async (id: string) => {
+    const task = tasks.find(t => t.id === id)
+    if (!task) return
+    const newCompleted = !task.completed
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: newCompleted } : t))
+    await fetch(`/api/tasks?id=${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: newCompleted }),
+    }).catch(err => {
+      console.error('Failed to toggle task:', err)
+      // Revert on failure
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: task.completed } : t))
+    })
+  }, [tasks])
+
+  const addTask = useCallback(async (task: Omit<Task, 'id'>): Promise<Task | null> => {
+    try {
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          description: task.description,
+          due_date: task.dueDate,
+          workspace: task.workspace || null,
+          linked_contact_id: task.linkedContactId || null,
+        }),
+      })
+      const { task: created }: { task: DBTask } = await res.json()
+      if (!created) return null
+      const mapped = mapTask(created)
+      setTasks(prev => [mapped, ...prev])
+      return mapped
+    } catch (err) {
+      console.error('Failed to create task:', err)
+      return null
+    }
   }, [])
 
-  const addTask = useCallback((task: Omit<Task, 'id'>) => {
-    setTasks(prev => [...prev, { ...task, id: `t-${Date.now()}` }])
+  const deleteTask = useCallback(async (id: string) => {
+    setTasks(prev => prev.filter(t => t.id !== id))
+    await fetch(`/api/tasks?id=${id}`, { method: 'DELETE' }).catch(err => {
+      console.error('Failed to delete task:', err)
+    })
   }, [])
 
   const handleInboxItem = useCallback((id: string) => {
@@ -346,8 +507,9 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     <CRMContext.Provider value={{
       contacts, loadContacts, createContact, updateContact, deleteContact, logActivity,
       pipeline, addToPipeline, movePipelineItem, removePipelineItem,
-      tasks, toggleTask, addTask,
+      tasks, toggleTask, addTask, deleteTask,
       inbox, handleInboxItem,
+      hasMore, loadMore,
       activePage, setActivePage, loading,
     }}>
       {children}
