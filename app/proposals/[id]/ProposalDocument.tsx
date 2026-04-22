@@ -311,8 +311,16 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
 
       {/* Deposit status banner */}
       {depositStatus === 'success' && (
-        <div className="no-print bg-green-50 dark:bg-green-950/30 border-b border-green-200 dark:border-green-800 px-6 py-4 text-center">
-          <p className="text-sm font-semibold text-green-700 dark:text-green-400">Deposit received — thank you! We&apos;ll be in touch within 24 hours to kick things off.</p>
+        <div className="no-print bg-green-50 dark:bg-green-950/30 border-b border-green-200 dark:border-green-800 px-6 py-5 text-center">
+          <p className="text-sm font-semibold text-green-700 dark:text-green-400 mb-3">Deposit received — thank you! Book your kickoff call to get started immediately.</p>
+          <a
+            href="https://cal.com/boxfordpartners"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-green-600 px-5 py-2 text-sm font-semibold text-white hover:bg-green-700 transition-colors"
+          >
+            Book Kickoff Call →
+          </a>
         </div>
       )}
       {depositStatus === 'cancelled' && (
