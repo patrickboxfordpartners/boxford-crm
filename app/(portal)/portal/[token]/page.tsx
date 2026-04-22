@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
 
 interface PipelineItem {
@@ -104,6 +104,12 @@ export default function PortalPage() {
   const [data, setData] = useState<PortalData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [comments, setComments] = useState<Array<{ id: string; comment: string; section: string | null; from_client: boolean; created_at: string }>>([])
+  const [newComment, setNewComment] = useState('')
+  const [commentSending, setCommentSending] = useState(false)
+  const [documents, setDocuments] = useState<Array<{ id: string; file_name: string; file_type: string; file_size_bytes: number; uploaded_at: string }>>([])
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     async function load() {
@@ -122,7 +128,42 @@ export default function PortalPage() {
       }
     }
     load()
+    fetch(`/api/portal/comments?token=${token}`).then(r => r.json()).then(d => setComments(d.comments || []))
+    fetch(`/api/portal/documents?token=${token}`).then(r => r.json()).then(d => setDocuments(d.documents || []))
   }, [token])
+
+  async function submitComment() {
+    if (!newComment.trim()) return
+    setCommentSending(true)
+    const res = await fetch(`/api/portal/comments?token=${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ comment: newComment.trim() }),
+    })
+    const d = await res.json()
+    if (d.comment) { setComments(prev => [...prev, d.comment]); setNewComment('') }
+    setCommentSending(false)
+  }
+
+  async function uploadFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) { alert('Max file size is 5MB'); return }
+    setUploading(true)
+    const reader = new FileReader()
+    reader.onload = async ev => {
+      const base64 = (ev.target?.result as string).split(',')[1]
+      const res = await fetch(`/api/portal/documents?token=${token}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file_name: file.name, file_type: file.type, file_size_bytes: file.size, content_base64: base64 }),
+      })
+      const d = await res.json()
+      if (d.document) setDocuments(prev => [d.document, ...prev])
+      setUploading(false)
+    }
+    reader.readAsDataURL(file)
+  }
 
   if (loading) {
     return <div className="text-center py-20 text-gray-400">Loading your portal...</div>
@@ -213,6 +254,68 @@ export default function PortalPage() {
           <p className="text-sm text-gray-500">No activity yet. Check back soon.</p>
         </div>
       )}
+
+      {/* Comments */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wide">Messages</h3>
+        {comments.length > 0 && (
+          <div className="space-y-2">
+            {comments.map(c => (
+              <div key={c.id} className={`rounded-lg p-3 text-sm ${c.from_client ? 'bg-blue-50 border border-blue-100 ml-6' : 'bg-gray-50 border border-gray-200 mr-6'}`}>
+                <p className="text-gray-800">{c.comment}</p>
+                <p className="text-xs text-gray-400 mt-1">{c.from_client ? 'You' : 'Boxford'} · {formatDate(c.created_at)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <textarea
+            value={newComment}
+            onChange={e => setNewComment(e.target.value)}
+            placeholder="Leave a message or question..."
+            rows={2}
+            className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
+          />
+          <button
+            onClick={submitComment}
+            disabled={commentSending || !newComment.trim()}
+            className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 self-end"
+          >
+            {commentSending ? '...' : 'Send'}
+          </button>
+        </div>
+      </div>
+
+      {/* Document upload */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wide">Documents</h3>
+        {documents.length > 0 && (
+          <div className="space-y-2">
+            {documents.map(d => (
+              <div key={d.id} className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 bg-gray-50">
+                <div className="h-8 w-8 rounded bg-blue-100 flex items-center justify-center text-xs font-bold text-blue-700">
+                  {d.file_name.split('.').pop()?.toUpperCase().slice(0, 3) || 'DOC'}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-gray-800 truncate">{d.file_name}</p>
+                  <p className="text-xs text-gray-400">{d.file_size_bytes ? `${Math.round(d.file_size_bytes / 1024)}KB` : ''} · {formatDate(d.uploaded_at)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <div>
+          <input ref={fileInputRef} type="file" className="hidden" onChange={uploadFile} accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.txt" />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          >
+            {uploading ? 'Uploading...' : '+ Upload Document'}
+          </button>
+          <p className="text-xs text-gray-400 mt-1">PDF, Word, images up to 5MB</p>
+        </div>
+      </div>
     </div>
   )
 }

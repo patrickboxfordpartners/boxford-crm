@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
-import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, Building2 } from "lucide-react"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, Building2, FileText } from "lucide-react"
 
 const STAGE_LABELS: Record<string, string> = {
   lead:         "Lead",
@@ -27,10 +27,162 @@ const GRAVITAS_BADGE: Record<string, string> = {
   noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
 }
 
+function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose: () => void }) {
+  const { contacts, movePipelineItem, logActivity } = useCRM()
+  const contact = contacts.find(c => c.id === item.contactId)
+  const [companyUrl, setCompanyUrl] = useState(contact?.metadata?.website as string || '')
+  const [brief, setBrief] = useState('')
+  const [friendsAndFamily, setFriendsAndFamily] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+
+  async function handleGenerate(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true)
+    setError('')
+    setStatus('Analyzing website...')
+
+    try {
+      setStatus('Generating proposal with AI...')
+      const res = await fetch('/api/proposals/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contactId: item.contactId,
+          pipelineItemId: item.id,
+          companyName: contact?.company || item.contactName,
+          contactName: item.contactName,
+          contactEmail: contact?.email || '',
+          companyUrl: companyUrl || undefined,
+          brief,
+          friendsAndFamily,
+        }),
+      })
+
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Generation failed')
+
+      // Update pipeline stage locally
+      movePipelineItem(item.id, 'proposal')
+
+      // Open the proposal in a new tab
+      window.open(`/proposals/${data.proposal.id}`, '_blank')
+      onClose()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setStatus('')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="p-5 border-b border-border/50">
+          <div className="flex items-center gap-2 mb-1">
+            <FileText className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold">Generate Proposal</h3>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            For {item.contactName}{item.dealName ? ` — ${item.dealName}` : ''}
+          </p>
+        </div>
+
+        <form onSubmit={handleGenerate} className="p-5 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Company</label>
+              <input
+                type="text"
+                value={contact?.company || item.contactName}
+                disabled
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-muted-foreground"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Contact</label>
+              <input
+                type="text"
+                value={item.contactName}
+                disabled
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-muted-foreground"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1.5">Website URL (optional)</label>
+            <input
+              type="url"
+              value={companyUrl}
+              onChange={e => setCompanyUrl(e.target.value)}
+              placeholder="https://their-company.com"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            <p className="text-[10px] text-muted-foreground mt-1">AI will analyze the site for tech stack, mobile, SEO, and performance issues</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1.5">Project Brief</label>
+            <textarea
+              value={brief}
+              onChange={e => setBrief(e.target.value)}
+              required
+              rows={4}
+              placeholder="What does the client need? Website rebuild, AI integration, CRM, email automation..."
+              className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+            />
+          </div>
+
+          <label className="flex items-center gap-3 p-3 rounded-lg bg-secondary/30 border border-border/50 cursor-pointer hover:bg-secondary/50 transition-colors">
+            <input
+              type="checkbox"
+              checked={friendsAndFamily}
+              onChange={e => setFriendsAndFamily(e.target.checked)}
+              className="w-4 h-4 rounded border-border accent-primary"
+            />
+            <div>
+              <span className="text-sm font-medium">Friends &amp; Family</span>
+              <p className="text-[10px] text-muted-foreground">Apply 35% discount across all tiers</p>
+            </div>
+          </label>
+
+          {error && (
+            <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm rounded-lg text-muted-foreground hover:bg-secondary/50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading || !brief.trim()}
+              className="px-4 py-2 text-sm rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {loading ? status || 'Generating...' : 'Generate'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 function PipelineCard({ item }: { item: PipelineItem }) {
   const { movePipelineItem, removePipelineItem } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [showProposalModal, setShowProposalModal] = useState(false)
 
   const stages = Object.keys(STAGE_LABELS)
 
@@ -89,6 +241,13 @@ function PipelineCard({ item }: { item: PipelineItem }) {
             )}
           </div>
           <button
+            onClick={() => setShowProposalModal(true)}
+            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10"
+            title="Generate Proposal"
+          >
+            <FileText className="h-3.5 w-3.5" />
+          </button>
+          <button
             onClick={handleRemove}
             disabled={removing}
             className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md text-muted-foreground hover:text-red-400 hover:bg-red-500/10 disabled:opacity-50"
@@ -130,6 +289,10 @@ function PipelineCard({ item }: { item: PipelineItem }) {
           </div>
         )}
       </div>
+
+      {showProposalModal && (
+        <GenerateProposalModal item={item} onClose={() => setShowProposalModal(false)} />
+      )}
     </div>
   )
 }

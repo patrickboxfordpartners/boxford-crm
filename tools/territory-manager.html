@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GravitasIndex Territory Manager</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: #f8fafc;
+        }
+
+        #header {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            color: white;
+            padding: 1.5rem 2rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        #header h1 {
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        #header p {
+            font-size: 0.875rem;
+            color: #cbd5e1;
+        }
+
+        #controls {
+            background: white;
+            padding: 1rem 2rem;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            gap: 1.5rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        #controls label {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #475569;
+        }
+
+        #controls select,
+        #controls input,
+        #controls button {
+            padding: 0.5rem 1rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            background: white;
+            font-size: 0.875rem;
+            cursor: pointer;
+        }
+
+        #controls input {
+            cursor: text;
+            width: 200px;
+        }
+
+        #controls button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        #controls button:hover {
+            background: #2563eb;
+        }
+
+        #controls button.secondary {
+            background: #64748b;
+        }
+
+        #controls button.secondary:hover {
+            background: #475569;
+        }
+
+        #main-content {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        #map {
+            flex: 1;
+            position: relative;
+        }
+
+        #sidebar {
+            width: 350px;
+            background: white;
+            border-left: 1px solid #e2e8f0;
+            overflow-y: auto;
+            display: none;
+        }
+
+        #sidebar.open {
+            display: block;
+        }
+
+        .sidebar-header {
+            padding: 1.5rem;
+            border-bottom: 1px solid #e2e8f0;
+            background: #f8fafc;
+        }
+
+        .sidebar-header h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #1e293b;
+            margin-bottom: 0.5rem;
+        }
+
+        .sidebar-stat {
+            display: flex;
+            justify-content: space-between;
+            margin: 0.5rem 0;
+            font-size: 0.875rem;
+        }
+
+        .sidebar-stat strong {
+            color: #475569;
+        }
+
+        .capacity-badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .capacity-available {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .capacity-moderate {
+            background: #fef3c7;
+            color: #854d0e;
+        }
+
+        .capacity-high {
+            background: #fed7aa;
+            color: #9a3412;
+        }
+
+        .capacity-full {
+            background: #fecaca;
+            color: #991b1b;
+        }
+
+        .contacts-list {
+            padding: 1rem 1.5rem;
+        }
+
+        .contact-item {
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            background: #f8fafc;
+            border-radius: 0.375rem;
+            border-left: 3px solid #3b82f6;
+        }
+
+        .contact-name {
+            font-weight: 500;
+            color: #1e293b;
+            margin-bottom: 0.25rem;
+        }
+
+        .contact-details {
+            font-size: 0.75rem;
+            color: #64748b;
+        }
+
+        .gravitas-badge {
+            display: inline-block;
+            padding: 0.125rem 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            margin-top: 0.25rem;
+        }
+
+        .gravitas-opportunity { background: #dcfce7; color: #166534; }
+        .gravitas-noise { background: #f3f4f6; color: #374151; }
+        .gravitas-reputation { background: #dbeafe; color: #1e40af; }
+        .gravitas-risk { background: #fecaca; color: #991b1b; }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 1000;
+            text-align: center;
+        }
+
+        #stats {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: white;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            z-index: 1000;
+            font-size: 0.875rem;
+            min-width: 220px;
+        }
+
+        #stats h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            color: #1e293b;
+        }
+
+        #stats div {
+            display: flex;
+            justify-content: space-between;
+            margin: 0.5rem 0;
+            padding: 0.25rem 0;
+        }
+
+        #stats strong {
+            color: #64748b;
+        }
+
+        #stats .value {
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 30px;
+            left: 10px;
+            background: white;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+
+        .legend h4 {
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            color: #1e293b;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin: 0.5rem 0;
+            font-size: 0.75rem;
+        }
+
+        .legend-color {
+            width: 24px;
+            height: 24px;
+            border-radius: 0.25rem;
+            border: 2px solid rgba(0,0,0,0.1);
+        }
+
+        .close-sidebar {
+            float: right;
+            cursor: pointer;
+            color: #64748b;
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+
+        .close-sidebar:hover {
+            color: #1e293b;
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <h1>GravitasIndex Territory Manager</h1>
+        <p>Manage agent distribution across 500k population territories • Max 10 agents per territory</p>
+    </div>
+
+    <div id="controls">
+        <div class="control-group">
+            <label>CRM API URL:</label>
+            <input type="text" id="apiUrl" value="http://localhost:3000/api/territories" placeholder="http://localhost:3000/api/territories">
+        </div>
+        <div class="control-group">
+            <label>Territory Size:</label>
+            <select id="targetPopulation">
+                <option value="250000">250,000</option>
+                <option value="500000" selected>500,000</option>
+                <option value="750000">750,000</option>
+                <option value="1000000">1,000,000</option>
+            </select>
+        </div>
+        <button id="loadData">Load CRM Data</button>
+        <button id="regenerate" class="secondary">Regenerate Territories</button>
+        <button id="export" class="secondary">Export JSON</button>
+    </div>
+
+    <div id="main-content">
+        <div id="map">
+            <div id="loading">
+                <div>Loading territory data...</div>
+                <small style="color: #64748b; margin-top: 0.5rem; display: block;">Generating population segments</small>
+            </div>
+            <div id="stats" style="display:none;">
+                <h3>Overview</h3>
+                <div><strong>Total Territories:</strong> <span class="value" id="segmentCount">0</span></div>
+                <div><strong>Total Agents:</strong> <span class="value" id="agentCount">0</span></div>
+                <div><strong>Avg per Territory:</strong> <span class="value" id="avgAgents">0</span></div>
+                <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #e2e8f0;">
+                    <strong>At Capacity:</strong> <span class="value" id="atCapacity">0</span>
+                </div>
+                <div><strong>Available:</strong> <span class="value" id="availableTerritories">0</span></div>
+            </div>
+            <div class="legend">
+                <h4>Territory Capacity</h4>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #22c55e"></div>
+                    <span>Available (0-3 agents)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #eab308"></div>
+                    <span>Moderate (4-7 agents)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #f97316"></div>
+                    <span>High (8-9 agents)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ef4444"></div>
+                    <span>Full (10 agents)</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="sidebar">
+            <div class="sidebar-header">
+                <span class="close-sidebar" onclick="closeSidebar()">×</span>
+                <h2 id="territoryTitle">Territory Details</h2>
+                <div class="sidebar-stat">
+                    <strong>Population:</strong>
+                    <span id="territoryPop">0</span>
+                </div>
+                <div class="sidebar-stat">
+                    <strong>Agents:</strong>
+                    <span id="territoryAgents">0 / 10</span>
+                </div>
+                <div class="sidebar-stat">
+                    <strong>Capacity:</strong>
+                    <span id="territoryCapacity">-</span>
+                </div>
+            </div>
+            <div class="contacts-list" id="contactsList">
+                <!-- Contacts will be dynamically inserted here -->
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+    <script>
+        // Initialize map
+        const map = L.map('map').setView([39.8283, -98.5795], 4);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        let segments = [];
+        let contacts = [];
+        let segmentLayers = [];
+        let contactMarkers = [];
+        let selectedSegment = null;
+        let highlightLayer = null;
+
+        // US ZIP code to lat/lng approximation database (simplified)
+        const zipDatabase = {};
+
+        // Generate realistic ZIP code data for demonstration
+        function generateZipCodeData() {
+            const zips = [];
+            const metros = [
+                ['New York', 40.7128, -74.0060, 8000000, 180],
+                ['Los Angeles', 34.0522, -118.2437, 4000000, 150],
+                ['Chicago', 41.8781, -87.6298, 2700000, 100],
+                ['Houston', 29.7604, -95.3698, 2300000, 90],
+                ['Phoenix', 33.4484, -112.0740, 1700000, 70],
+                ['Philadelphia', 39.9526, -75.1652, 1600000, 75],
+                ['San Antonio', 29.4241, -98.4936, 1500000, 60],
+                ['San Diego', 32.7157, -117.1611, 1400000, 65],
+                ['Dallas', 32.7767, -96.7970, 1300000, 80],
+                ['San Jose', 37.3382, -121.8863, 1000000, 50],
+                ['Austin', 30.2672, -97.7431, 950000, 45],
+                ['Seattle', 47.6062, -122.3321, 750000, 55],
+                ['Denver', 39.7392, -104.9903, 700000, 50],
+                ['Boston', 42.3601, -71.0589, 690000, 60],
+                ['Miami', 25.7617, -80.1918, 470000, 55],
+                ['Atlanta', 33.7490, -84.3880, 500000, 70],
+            ];
+
+            metros.forEach(([name, baseLat, baseLng, population, numZips]) => {
+                const popPerZip = population / numZips;
+                for (let i = 0; i < numZips; i++) {
+                    const angle = (i / numZips) * 2 * Math.PI;
+                    const distance = Math.sqrt(Math.random()) * 0.5;
+                    const lat = baseLat + (distance * Math.cos(angle));
+                    const lng = baseLng + (distance * Math.sin(angle));
+                    const baseZip = Math.floor(Math.abs(baseLat * 100 + baseLng * 10));
+                    const zip = String(baseZip % 90000 + 10000).padStart(5, '0');
+                    const variance = 0.7 + Math.random() * 0.6;
+                    const zipPop = Math.floor(popPerZip * variance);
+
+                    zips.push({
+                        zip: zip,
+                        coordinates: [lat, lng],
+                        population: zipPop,
+                        city: name
+                    });
+
+                    zipDatabase[zip] = [lat, lng];
+                }
+            });
+
+            // Add rural areas
+            for (let i = 0; i < 2000; i++) {
+                const lat = 25 + Math.random() * 24;
+                const lng = -125 + Math.random() * 55;
+                const population = Math.floor(1000 + Math.random() * 8000);
+                const zip = String(Math.floor(10000 + Math.random() * 90000));
+
+                zips.push({
+                    zip: zip,
+                    coordinates: [lat, lng],
+                    population: population,
+                    city: 'Rural'
+                });
+
+                zipDatabase[zip] = [lat, lng];
+            }
+
+            return zips;
+        }
+
+        // Load CRM contacts from API
+        async function loadContacts() {
+            const apiUrl = document.getElementById('apiUrl').value;
+            try {
+                const response = await fetch(apiUrl);
+                if (!response.ok) {
+                    throw new Error('Failed to fetch contacts');
+                }
+                const data = await response.json();
+                contacts = data.contacts || [];
+                console.log(`Loaded ${contacts.length} contacts from CRM`);
+                return contacts;
+            } catch (error) {
+                console.error('Error loading contacts:', error);
+                alert('Failed to load contacts from CRM. Using demo data.');
+                return generateDemoContacts();
+            }
+        }
+
+        // Generate demo contacts if API is unavailable
+        function generateDemoContacts() {
+            const demoContacts = [];
+            const names = ['John Smith', 'Jane Doe', 'Bob Johnson', 'Alice Williams', 'Charlie Brown',
+                          'Diana Prince', 'Eve Anderson', 'Frank Miller', 'Grace Lee', 'Henry Wilson'];
+            const statuses = ['opportunity', 'noise', 'reputation', 'risk'];
+
+            const availableZips = Object.keys(zipDatabase);
+            for (let i = 0; i < 50; i++) {
+                const zip = availableZips[Math.floor(Math.random() * availableZips.length)];
+                demoContacts.push({
+                    id: `demo-${i}`,
+                    name: names[i % names.length],
+                    email: `contact${i}@example.com`,
+                    property_zip: zip,
+                    property_state: 'US',
+                    gravitas_score: statuses[Math.floor(Math.random() * statuses.length)],
+                    contact_type: Math.random() > 0.5 ? 'buyer' : 'seller'
+                });
+            }
+            return demoContacts;
+        }
+
+        // Assign contacts to territories
+        function assignContactsToTerritories() {
+            segments.forEach(seg => {
+                seg.contacts = [];
+                seg.agentCount = 0;
+            });
+
+            contacts.forEach(contact => {
+                if (!contact.property_zip) return;
+
+                const zipCoords = zipDatabase[contact.property_zip];
+                if (!zipCoords) return;
+
+                // Find which segment this contact belongs to
+                let closestSegment = null;
+                let minDist = Infinity;
+
+                segments.forEach(segment => {
+                    const dist = distance(zipCoords, segment.center);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        closestSegment = segment;
+                    }
+                });
+
+                if (closestSegment && closestSegment.agentCount < 10) {
+                    closestSegment.contacts.push(contact);
+                    closestSegment.agentCount++;
+                }
+            });
+        }
+
+        function createSegments(zips, targetPopulation) {
+            const segments = [];
+            const used = new Set();
+            const MAX_RADIUS = 0.25; // Maximum ~17 miles radius for compact territories
+            const MIN_POP = targetPopulation * 0.8; // Minimum 80% of target
+            const TARGET_POP = targetPopulation; // Target population
+            const MAX_POP = targetPopulation * 1.2; // Stop at 120% of target
+
+            // Create segments until all ZIPs are assigned
+            while (used.size < zips.length) {
+                // Find best seed (unused ZIP with highest population)
+                let seedZip = null;
+                for (const zip of zips) {
+                    if (!used.has(zip.zip)) {
+                        if (!seedZip || zip.population > seedZip.population) {
+                            seedZip = zip;
+                        }
+                    }
+                }
+
+                if (!seedZip) break;
+
+                // Start new segment
+                const segment = {
+                    id: segments.length + 1,
+                    zips: [seedZip],
+                    population: seedZip.population,
+                    center: [...seedZip.coordinates],
+                    contacts: [],
+                    agentCount: 0
+                };
+                used.add(seedZip.zip);
+
+                // Grow segment to target population
+                while (segment.population < TARGET_POP) {
+                    // Find all unassigned ZIPs within radius, sorted by distance
+                    const candidates = zips
+                        .filter(z => !used.has(z.zip))
+                        .map(z => ({
+                            zip: z,
+                            dist: distance(z.coordinates, segment.center)
+                        }))
+                        .filter(c => c.dist <= MAX_RADIUS)
+                        .sort((a, b) => a.dist - b.dist);
+
+                    if (candidates.length === 0) break;
+
+                    // Take the closest ZIP
+                    const nearest = candidates[0].zip;
+
+                    // Check if adding this would exceed max
+                    if (segment.population + nearest.population > MAX_POP) {
+                        // Only add if we're still below target
+                        if (segment.population < TARGET_POP * 0.9) {
+                            segment.zips.push(nearest);
+                            segment.population += nearest.population;
+                            used.add(nearest.zip);
+                        }
+                        break;
+                    }
+
+                    // Add the ZIP
+                    segment.zips.push(nearest);
+                    segment.population += nearest.population;
+                    used.add(nearest.zip);
+
+                    // Update center (population-weighted)
+                    segment.center = [
+                        segment.zips.reduce((sum, z) => sum + z.coordinates[0] * z.population, 0) / segment.population,
+                        segment.zips.reduce((sum, z) => sum + z.coordinates[1] * z.population, 0) / segment.population
+                    ];
+
+                    // Stop if we've reached target
+                    if (segment.population >= TARGET_POP) break;
+                }
+
+                // Only add if segment meets minimum size
+                if (segment.population >= MIN_POP) {
+                    segments.push(segment);
+                } else {
+                    // Too small - return ZIPs to pool
+                    segment.zips.forEach(z => used.delete(z.zip));
+                }
+
+                // Safety check to prevent infinite loop
+                if (segments.length > zips.length) break;
+            }
+
+            // Assign remaining ZIPs to nearest segment
+            const remaining = zips.filter(z => !used.has(z.zip));
+            for (const zip of remaining) {
+                if (segments.length === 0) break;
+
+                let nearest = segments[0];
+                let minDist = Infinity;
+
+                for (const segment of segments) {
+                    const dist = distance(zip.coordinates, segment.center);
+                    if (dist < minDist && dist <= MAX_RADIUS * 1.5) {
+                        minDist = dist;
+                        nearest = segment;
+                    }
+                }
+
+                nearest.zips.push(zip);
+                nearest.population += zip.population;
+            }
+
+            // Sort by population and reassign IDs
+            segments.sort((a, b) => b.population - a.population);
+            segments.forEach((seg, idx) => seg.id = idx + 1);
+
+            console.log(`Created ${segments.length} territories`);
+            console.log(`Avg population: ${(segments.reduce((s, seg) => s + seg.population, 0) / segments.length).toFixed(0)}`);
+
+            return segments;
+        }
+
+        function distance(coord1, coord2) {
+            const [lat1, lng1] = coord1;
+            const [lat2, lng2] = coord2;
+            return Math.sqrt(Math.pow(lat2 - lat1, 2) + Math.pow(lng2 - lng1, 2));
+        }
+
+        function getCapacityColor(agentCount) {
+            if (agentCount >= 10) return '#ef4444'; // Red - Full
+            if (agentCount >= 8) return '#f97316';  // Orange - High
+            if (agentCount >= 4) return '#eab308';  // Yellow - Moderate
+            return '#22c55e';                        // Green - Available
+        }
+
+        function getCapacityLabel(agentCount) {
+            if (agentCount >= 10) return 'Full';
+            if (agentCount >= 8) return 'High';
+            if (agentCount >= 4) return 'Moderate';
+            return 'Available';
+        }
+
+        function getCapacityBadgeClass(agentCount) {
+            if (agentCount >= 10) return 'capacity-full';
+            if (agentCount >= 8) return 'capacity-high';
+            if (agentCount >= 4) return 'capacity-moderate';
+            return 'capacity-available';
+        }
+
+        function renderSegments() {
+            // Clear existing layers
+            segmentLayers.forEach(layer => map.removeLayer(layer));
+            contactMarkers.forEach(marker => map.removeLayer(marker));
+            segmentLayers = [];
+            contactMarkers = [];
+
+            // Render each segment
+            segments.forEach((segment) => {
+                const color = getCapacityColor(segment.agentCount);
+                segment.circles = []; // Store circles for this segment
+
+                segment.zips.forEach(zip => {
+                    const circle = L.circle(zip.coordinates, {
+                        radius: 15000,
+                        fillColor: color,
+                        color: color,
+                        weight: 1,
+                        opacity: 0.7,
+                        fillOpacity: 0.3
+                    }).addTo(map);
+
+                    circle.on('click', () => showTerritoryDetails(segment));
+
+                    circle.bindPopup(`
+                        <strong>Territory ${segment.id}</strong><br>
+                        Population: ${segment.population.toLocaleString()}<br>
+                        Agents: ${segment.agentCount} / 10<br>
+                        Capacity: ${getCapacityLabel(segment.agentCount)}<br>
+                        <small style="color: #64748b;">Click for details</small>
+                    `);
+
+                    segmentLayers.push(circle);
+                    segment.circles.push(circle); // Track this circle
+                });
+
+                // Add contact markers
+                segment.contacts.forEach(contact => {
+                    const zipCoords = zipDatabase[contact.property_zip];
+                    if (!zipCoords) return;
+
+                    const marker = L.circleMarker(zipCoords, {
+                        radius: 6,
+                        fillColor: '#3b82f6',
+                        color: 'white',
+                        weight: 2,
+                        opacity: 1,
+                        fillOpacity: 0.8
+                    }).addTo(map);
+
+                    marker.bindPopup(`
+                        <strong>${contact.name}</strong><br>
+                        ${contact.email}<br>
+                        Type: ${contact.contact_type}<br>
+                        Score: ${contact.gravitas_score || 'N/A'}<br>
+                        Territory: ${segment.id}
+                    `);
+
+                    contactMarkers.push(marker);
+                });
+            });
+
+            updateStats();
+        }
+
+        function updateStats() {
+            const totalAgents = segments.reduce((sum, s) => sum + s.agentCount, 0);
+            const avgAgents = segments.length > 0 ? (totalAgents / segments.length).toFixed(1) : 0;
+            const atCapacity = segments.filter(s => s.agentCount >= 10).length;
+            const available = segments.filter(s => s.agentCount < 10).length;
+
+            document.getElementById('segmentCount').textContent = segments.length;
+            document.getElementById('agentCount').textContent = totalAgents;
+            document.getElementById('avgAgents').textContent = avgAgents;
+            document.getElementById('atCapacity').textContent = atCapacity;
+            document.getElementById('availableTerritories').textContent = available;
+        }
+
+        function showTerritoryDetails(segment) {
+            selectedSegment = segment;
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.add('open');
+
+            // Remove previous highlight
+            if (highlightLayer) {
+                map.removeLayer(highlightLayer);
+                highlightLayer = null;
+            }
+
+            // Reset all circles to normal styling
+            segments.forEach(seg => {
+                seg.circles?.forEach(circle => {
+                    const color = getCapacityColor(seg.agentCount);
+                    circle.setStyle({
+                        fillColor: color,
+                        color: color,
+                        weight: 1,
+                        opacity: 0.7,
+                        fillOpacity: 0.3
+                    });
+                });
+            });
+
+            // Highlight selected territory circles
+            segment.circles?.forEach(circle => {
+                const color = getCapacityColor(segment.agentCount);
+                circle.setStyle({
+                    fillColor: color,
+                    color: '#1e293b',
+                    weight: 3,
+                    opacity: 1,
+                    fillOpacity: 0.6
+                });
+            });
+
+            // Create boundary polygon around territory
+            if (segment.zips && segment.zips.length > 0) {
+                // Get all coordinates
+                const points = segment.zips.map(zip => ({
+                    type: 'Feature',
+                    geometry: {
+                        type: 'Point',
+                        coordinates: [zip.coordinates[1], zip.coordinates[0]] // lng, lat for turf
+                    }
+                }));
+
+                // Create convex hull
+                const featureCollection = turf.featureCollection(points);
+                const hull = turf.convex(featureCollection);
+
+                if (hull) {
+                    // Convert back to leaflet coordinates [lat, lng]
+                    const coords = hull.geometry.coordinates[0].map(coord => [coord[1], coord[0]]);
+
+                    highlightLayer = L.polygon(coords, {
+                        color: '#1e293b',
+                        weight: 4,
+                        opacity: 0.9,
+                        fillColor: getCapacityColor(segment.agentCount),
+                        fillOpacity: 0.1,
+                        dashArray: '10, 10'
+                    }).addTo(map);
+
+                    // Zoom to fit the territory
+                    map.fitBounds(highlightLayer.getBounds(), {
+                        padding: [50, 50],
+                        maxZoom: 10
+                    });
+                }
+            }
+
+            // Update sidebar content
+            document.getElementById('territoryTitle').textContent = `Territory ${segment.id}`;
+            document.getElementById('territoryPop').textContent = segment.population.toLocaleString();
+            document.getElementById('territoryAgents').textContent = `${segment.agentCount} / 10`;
+
+            const capacitySpan = document.getElementById('territoryCapacity');
+            const capacityLabel = getCapacityLabel(segment.agentCount);
+            capacitySpan.innerHTML = `<span class="${getCapacityBadgeClass(segment.agentCount)}">${capacityLabel}</span>`;
+
+            const contactsList = document.getElementById('contactsList');
+            if (segment.contacts.length === 0) {
+                contactsList.innerHTML = '<div style="padding: 1rem; color: #64748b; text-align: center;">No agents in this territory</div>';
+            } else {
+                contactsList.innerHTML = segment.contacts.map(contact => `
+                    <div class="contact-item">
+                        <div class="contact-name">${contact.name}</div>
+                        <div class="contact-details">
+                            ${contact.email}${contact.phone ? ' • ' + contact.phone : ''}<br>
+                            ${contact.property_city || ''}, ${contact.property_state || ''} ${contact.property_zip}
+                        </div>
+                        ${contact.gravitas_score ? `<span class="gravitas-badge gravitas-${contact.gravitas_score}">${contact.gravitas_score}</span>` : ''}
+                    </div>
+                `).join('');
+            }
+        }
+
+        function closeSidebar() {
+            document.getElementById('sidebar').classList.remove('open');
+
+            // Remove highlight
+            if (highlightLayer) {
+                map.removeLayer(highlightLayer);
+                highlightLayer = null;
+            }
+
+            // Reset all circles to normal styling
+            segments.forEach(seg => {
+                seg.circles?.forEach(circle => {
+                    const color = getCapacityColor(seg.agentCount);
+                    circle.setStyle({
+                        fillColor: color,
+                        color: color,
+                        weight: 1,
+                        opacity: 0.7,
+                        fillOpacity: 0.3
+                    });
+                });
+            });
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('stats').style.display = 'block';
+        }
+
+        // Event listeners
+        document.getElementById('loadData').addEventListener('click', async () => {
+            document.getElementById('loading').style.display = 'block';
+            await loadContacts();
+            assignContactsToTerritories();
+            renderSegments();
+            hideLoading();
+        });
+
+        document.getElementById('regenerate').addEventListener('click', () => {
+            document.getElementById('loading').style.display = 'block';
+            setTimeout(() => {
+                const zips = generateZipCodeData();
+                const targetPop = parseInt(document.getElementById('targetPopulation').value);
+                segments = createSegments(zips, targetPop);
+                assignContactsToTerritories();
+                renderSegments();
+                hideLoading();
+            }, 100);
+        });
+
+        document.getElementById('export').addEventListener('click', () => {
+            const exportData = segments.map(seg => ({
+                territory_id: seg.id,
+                population: seg.population,
+                agent_count: seg.agentCount,
+                capacity: getCapacityLabel(seg.agentCount),
+                zip_count: seg.zips.length,
+                zip_codes: seg.zips.map(z => z.zip),
+                center: seg.center,
+                contacts: seg.contacts.map(c => ({
+                    id: c.id,
+                    name: c.name,
+                    email: c.email,
+                    zip: c.property_zip
+                }))
+            }));
+
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'territory-assignments.json';
+            a.click();
+        });
+
+        // Initialize
+        (async function init() {
+            const zips = generateZipCodeData();
+            const targetPop = parseInt(document.getElementById('targetPopulation').value);
+            segments = createSegments(zips, targetPop);
+
+            // Try to load contacts
+            await loadContacts();
+            assignContactsToTerritories();
+            renderSegments();
+            hideLoading();
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,512 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check } from "lucide-react"
+
+interface Proposal {
+  id: string
+  company_name: string
+  contact_name: string
+  contact_email: string | null
+  company_url: string | null
+  status: string
+  created_at: string
+  updated_at: string
+  first_viewed_at: string | null
+  deposit_amount_cents: number | null
+  selected_tier_name: string | null
+}
+
+const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Clock }> = {
+  draft:    { label: "Draft",    color: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400", icon: Clock },
+  sent:     { label: "Sent",     color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300", icon: Send },
+  viewed:   { label: "Viewed",   color: "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300", icon: Eye },
+  accepted: { label: "Accepted", color: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300", icon: CheckCircle2 },
+  declined: { label: "Declined", color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300", icon: XCircle },
+}
+
+export function ProposalsView() {
+  const [proposals, setProposals] = useState<Proposal[]>([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<string>("all")
+  const [emailing, setEmailing] = useState<string | null>(null)
+  const [finalLoading, setFinalLoading] = useState<string | null>(null)
+  const [retainerModal, setRetainerModal] = useState<{ id: string; companyName: string } | null>(null)
+  const [versionsModal, setVersionsModal] = useState<{ id: string; companyName: string } | null>(null)
+  const [versions, setVersions] = useState<Array<{ id: string; version_number: number; saved_at: string }>>([])
+  const [loadingVersions, setLoadingVersions] = useState(false)
+  const [counterModal, setCounterModal] = useState<{ id: string; companyName: string } | null>(null)
+  const [counterResult, setCounterResult] = useState<Record<string, unknown> | null>(null)
+  const [counterLoading, setCounterLoading] = useState(false)
+  const [retainerAmount, setRetainerAmount] = useState('')
+  const [retainerLoading, setRetainerLoading] = useState(false)
+
+  useEffect(() => {
+    fetchProposals()
+  }, [])
+
+  async function fetchProposals() {
+    try {
+      const res = await fetch("/api/proposals")
+      if (res.ok) {
+        const data = await res.json()
+        setProposals(data.proposals || [])
+      }
+    } catch {
+      // silent
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function openCounter(id: string, companyName: string) {
+    setCounterResult(null)
+    setCounterModal({ id, companyName })
+    setCounterLoading(true)
+    try {
+      const res = await fetch('/api/proposals/counter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposalId: id }),
+      })
+      const data = await res.json()
+      setCounterResult(data.counter || null)
+    } catch {
+      setCounterResult({ error: 'Failed to generate counter-proposal.' })
+    } finally {
+      setCounterLoading(false)
+    }
+  }
+
+  async function openVersions(id: string, companyName: string) {
+    setVersionsModal({ id, companyName })
+    setLoadingVersions(true)
+    try {
+      const res = await fetch(`/api/proposals/versions?proposal_id=${id}`)
+      const data = await res.json()
+      setVersions(data.versions || [])
+    } finally {
+      setLoadingVersions(false)
+    }
+  }
+
+  async function restoreVersion(versionId: string) {
+    if (!versionsModal) return
+    if (!confirm('Restore this version? The current content will be saved as a new version.')) return
+    await fetch('/api/proposals/versions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ proposal_id: versionsModal.id, version_id: versionId }),
+    })
+    setVersionsModal(null)
+    alert('Version restored.')
+  }
+
+  async function handleEmail(id: string, contactEmail: string | null) {
+    if (!contactEmail) {
+      alert("No email address on file for this contact.")
+      return
+    }
+    if (!confirm(`Send proposal link to ${contactEmail}?`)) return
+    setEmailing(id)
+    try {
+      const res = await fetch("/api/proposals/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposalId: id }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        alert(`Sent to ${contactEmail}`)
+        fetchProposals()
+      } else {
+        alert(data.error || "Failed to send email")
+      }
+    } catch {
+      alert("Network error. Please try again.")
+    } finally {
+      setEmailing(null)
+    }
+  }
+
+  async function handleFinalPayment(id: string) {
+    setFinalLoading(id)
+    try {
+      const res = await fetch('/api/proposals/final-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposalId: id }),
+      })
+      const data = await res.json()
+      if (data.url) {
+        window.open(data.url, '_blank')
+      } else {
+        alert(data.error || 'Failed to create final payment checkout')
+      }
+    } catch {
+      alert('Network error. Please try again.')
+    } finally {
+      setFinalLoading(null)
+    }
+  }
+
+  async function handleRetainerSubmit() {
+    if (!retainerModal || !retainerAmount || isNaN(parseFloat(retainerAmount))) return
+    setRetainerLoading(true)
+    try {
+      const res = await fetch('/api/proposals/retainer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposalId: retainerModal.id, monthlyAmount: retainerAmount }),
+      })
+      const data = await res.json()
+      if (data.url) {
+        window.open(data.url, '_blank')
+        setRetainerModal(null)
+        setRetainerAmount('')
+      } else {
+        alert(data.error || 'Failed to create retainer')
+      }
+    } catch {
+      alert('Network error. Please try again.')
+    } finally {
+      setRetainerLoading(false)
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm("Delete this proposal?")) return
+    await fetch(`/api/proposals?id=${id}`, { method: "DELETE" })
+    setProposals(prev => prev.filter(p => p.id !== id))
+  }
+
+  const filtered = filter === "all" ? proposals : proposals.filter(p => p.status === filter)
+
+  const counts = proposals.reduce((acc, p) => {
+    acc[p.status] = (acc[p.status] || 0) + 1
+    return acc
+  }, {} as Record<string, number>)
+
+  if (loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground text-sm">Loading proposals...</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden">
+      {/* Header */}
+      <div className="px-6 py-4 border-b border-border/50 flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Proposals</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">{proposals.length} total</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="px-6 py-3 border-b border-border/50 flex gap-2 overflow-x-auto">
+        {[
+          { key: "all", label: "All", count: proposals.length },
+          { key: "draft", label: "Draft", count: counts.draft || 0 },
+          { key: "sent", label: "Sent", count: counts.sent || 0 },
+          { key: "accepted", label: "Accepted", count: counts.accepted || 0 },
+          { key: "declined", label: "Declined", count: counts.declined || 0 },
+        ].map(f => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              filter === f.key
+                ? "bg-primary/10 text-foreground ring-1 ring-primary/20"
+                : "text-muted-foreground hover:bg-secondary/50"
+            }`}
+          >
+            {f.label} ({f.count})
+          </button>
+        ))}
+      </div>
+
+      {/* List */}
+      <div className="flex-1 overflow-y-auto">
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+            <FileText className="h-8 w-8 mb-2 opacity-50" />
+            <p className="text-sm">No proposals yet</p>
+            <p className="text-xs mt-1">Generate one from a pipeline card</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border/50">
+            {filtered.map(p => {
+              const cfg = STATUS_CONFIG[p.status] || STATUS_CONFIG.draft
+              const StatusIcon = cfg.icon
+              const created = new Date(p.created_at)
+              const relative = formatRelative(created)
+
+              return (
+                <div key={p.id} className="px-6 py-4 hover:bg-secondary/30 transition-colors group">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-medium text-sm truncate">{p.company_name}</span>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${cfg.color}`}>
+                          <StatusIcon className="h-3 w-3" />
+                          {cfg.label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {p.contact_name}{p.contact_email ? ` — ${p.contact_email}` : ""}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground/70 mt-1">
+                        {relative}
+                        {p.first_viewed_at && (
+                          <span className="ml-2 text-purple-500 dark:text-purple-400">· viewed {formatRelative(new Date(p.first_viewed_at))}</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <a
+                        href={`/proposals/${p.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        title="Open proposal"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(`${window.location.origin}/proposals/${p.id}`)
+                          alert("Link copied!")
+                        }}
+                        className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        title="Copy link"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleEmail(p.id, p.contact_email)}
+                        disabled={emailing === p.id}
+                        className="p-1.5 rounded-md hover:bg-blue-50 dark:hover:bg-blue-950/30 text-muted-foreground hover:text-blue-600 transition-colors disabled:opacity-50"
+                        title={p.contact_email ? `Email to ${p.contact_email}` : "No email on file"}
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                      </button>
+                      {(p.status === 'viewed' || p.status === 'sent') && (
+                        <button
+                          onClick={() => openCounter(p.id, p.company_name)}
+                          className="p-1.5 rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/30 text-muted-foreground hover:text-amber-600 transition-colors"
+                          title="AI counter-proposal"
+                        >
+                          <TrendingUp className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {p.status === 'accepted' && (
+                        <button
+                          onClick={() => { setRetainerModal({ id: p.id, companyName: p.company_name }); setRetainerAmount('') }}
+                          className="p-1.5 rounded-md hover:bg-purple-50 dark:hover:bg-purple-950/30 text-muted-foreground hover:text-purple-600 transition-colors"
+                          title="Set up monthly retainer"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {p.status === 'accepted' && p.deposit_amount_cents && (
+                        <button
+                          onClick={() => handleFinalPayment(p.id)}
+                          disabled={finalLoading === p.id}
+                          className="p-1.5 rounded-md hover:bg-green-50 dark:hover:bg-green-950/30 text-muted-foreground hover:text-green-600 transition-colors disabled:opacity-50"
+                          title={`Request final payment — $${(p.deposit_amount_cents / 100).toLocaleString()}`}
+                        >
+                          <DollarSign className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openVersions(p.id, p.company_name)}
+                        className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        title="Version history"
+                      >
+                        <History className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(p.id)}
+                        className="p-1.5 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                        title="Delete"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      {retainerModal && (
+        <RetainerModal
+          modal={retainerModal}
+          amount={retainerAmount}
+          setAmount={setRetainerAmount}
+          onSubmit={handleRetainerSubmit}
+          loading={retainerLoading}
+          onClose={() => setRetainerModal(null)}
+        />
+      )}
+      {versionsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
+              <div>
+                <h2 className="text-base font-semibold">Version History</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">{versionsModal.companyName}</p>
+              </div>
+              <button onClick={() => setVersionsModal(null)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
+                <XCircle className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-4 max-h-80 overflow-y-auto">
+              {loadingVersions ? (
+                <p className="text-sm text-muted-foreground text-center py-6">Loading...</p>
+              ) : versions.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">No saved versions yet. Versions are created automatically when you edit a proposal.</p>
+              ) : (
+                <div className="space-y-2">
+                  {versions.map(v => (
+                    <div key={v.id} className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-secondary/30 transition-colors">
+                      <div>
+                        <p className="text-sm font-medium">Version {v.version_number}</p>
+                        <p className="text-xs text-muted-foreground">{new Date(v.saved_at).toLocaleString()}</p>
+                      </div>
+                      <button
+                        onClick={() => restoreVersion(v.id)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-border hover:bg-secondary/50 transition-colors"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Restore
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {counterModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl bg-card border border-border shadow-2xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 shrink-0">
+              <div>
+                <h2 className="text-base font-semibold">AI Counter-Proposal</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">{counterModal.companyName}</p>
+              </div>
+              <button onClick={() => { setCounterModal(null); setCounterResult(null) }} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
+                <XCircle className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {counterLoading && (
+                <div className="text-center py-8 text-muted-foreground">
+                  <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-3" />
+                  <p className="text-sm">Analyzing prospect signals...</p>
+                </div>
+              )}
+              {counterResult && !counterLoading && (
+                <>
+                  {(counterResult as any).error ? (
+                    <p className="text-sm text-red-500">{(counterResult as any).error}</p>
+                  ) : (
+                    <>
+                      <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                        <p className="text-xs font-semibold text-amber-600 uppercase tracking-wider mb-1">Diagnosis</p>
+                        <p className="text-sm">{(counterResult as any).diagnosis}</p>
+                      </div>
+                      <div className="p-4 rounded-lg bg-secondary/50 border border-border/50">
+                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Recommended Approach</p>
+                        <p className="text-sm font-medium capitalize">{((counterResult as any).recommended_approach || '').replace(/_/g, ' ')}</p>
+                        <p className="text-xs text-muted-foreground mt-1">{(counterResult as any).approach_rationale}</p>
+                      </div>
+                      {(counterResult as any).entry_offer && (
+                        <div className="p-4 rounded-lg bg-secondary/50 border border-border/50">
+                          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Entry Offer</p>
+                          <p className="text-sm font-semibold">{(counterResult as any).entry_offer.name} — ${(counterResult as any).entry_offer.price?.toLocaleString()}</p>
+                          <p className="text-xs text-muted-foreground mt-1">{(counterResult as any).entry_offer.what_it_includes}</p>
+                        </div>
+                      )}
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Email Draft</p>
+                          <button
+                            onClick={() => navigator.clipboard.writeText((counterResult as any).email_draft || '')}
+                            className="flex items-center gap-1 text-xs text-primary hover:underline"
+                          >
+                            <Copy className="h-3 w-3" /> Copy
+                          </button>
+                        </div>
+                        <div className="p-4 rounded-lg bg-secondary/50 border border-border/50">
+                          <p className="text-xs font-semibold text-muted-foreground mb-1">Subject: {(counterResult as any).subject_line}</p>
+                          <pre className="text-sm whitespace-pre-wrap font-sans leading-relaxed">{(counterResult as any).email_draft}</pre>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RetainerModal({ modal, amount, setAmount, onSubmit, loading, onClose }: {
+  modal: { id: string; companyName: string }
+  amount: string
+  setAmount: (v: string) => void
+  onSubmit: () => void
+  loading: boolean
+  onClose: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative bg-white dark:bg-gray-950 rounded-xl border border-border w-full max-w-sm p-6">
+        <h3 className="font-semibold text-sm mb-1">Set Up Monthly Retainer</h3>
+        <p className="text-xs text-muted-foreground mb-4">{modal.companyName} — client enters card details to start billing.</p>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Monthly Amount (USD)</label>
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-muted-foreground text-sm">$</span>
+          <input
+            type="number"
+            value={amount}
+            onChange={e => setAmount(e.target.value)}
+            placeholder="2500"
+            autoFocus
+            className="flex-1 text-sm rounded-lg border border-border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+          <span className="text-muted-foreground text-xs">/mo</span>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={onSubmit} disabled={loading} className="flex-1 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 transition-colors">
+            {loading ? 'Redirecting...' : 'Send to Client'}
+          </button>
+          <button onClick={onClose} className="px-4 py-2 rounded-lg border border-border text-sm transition-colors">Cancel</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function formatRelative(date: Date): string {
+  const now = new Date()
+  const diff = now.getTime() - date.getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+}

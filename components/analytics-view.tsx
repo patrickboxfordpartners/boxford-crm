@@ -1,7 +1,7 @@
 "use client"
 
 import { useCRM, PIPELINE_STAGES } from "@/lib/crm-context"
-import { BarChart3, Users, Inbox, CheckSquare, TrendingUp, DollarSign } from "lucide-react"
+import { BarChart3, Users, Inbox, CheckSquare, TrendingUp, DollarSign, Target } from "lucide-react"
 
 function MetricCard({ label, value, sub, icon: Icon }: { label: string; value: string | number; sub?: string; icon: typeof Users }) {
   return (
@@ -83,6 +83,16 @@ export function AnalyticsView() {
   const totalPipelineValue = pipeline.reduce((sum, p) => sum + (p.dealValue || 0), 0)
   const activeContacts = contacts.filter((c) => c.status === "active").length
 
+  // Weighted pipeline forecast
+  const weightedPipeline = pipeline.reduce((sum, p) => sum + (p.dealValue || 0) * ((p.probability || 50) / 100), 0)
+  const today = new Date()
+  const d30 = new Date(today); d30.setDate(d30.getDate() + 30)
+  const d60 = new Date(today); d60.setDate(d60.getDate() + 60)
+  const d90 = new Date(today); d90.setDate(d90.getDate() + 90)
+  const forecast30 = pipeline.filter(p => p.closeDate && new Date(p.closeDate) <= d30).reduce((s, p) => s + (p.dealValue || 0) * ((p.probability || 50) / 100), 0)
+  const forecast60 = pipeline.filter(p => p.closeDate && new Date(p.closeDate) <= d60).reduce((s, p) => s + (p.dealValue || 0) * ((p.probability || 50) / 100), 0)
+  const forecast90 = pipeline.filter(p => p.closeDate && new Date(p.closeDate) <= d90).reduce((s, p) => s + (p.dealValue || 0) * ((p.probability || 50) / 100), 0)
+
   // Pipeline by stage (using actual PIPELINE_STAGES)
   const pipelineData = PIPELINE_STAGES.map(stage => ({
     label: stage,
@@ -154,6 +164,38 @@ export function AnalyticsView() {
         <BarChartSimple data={pipelineData}       title="Pipeline by Stage" />
         <BarChartSimple data={classificationData}  title="Inbox Classification" />
       </div>
+
+      {/* Pipeline Forecast */}
+      {pipeline.length > 0 && (
+        <div className="p-4 rounded-lg bg-card border border-border">
+          <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-4 flex items-center gap-2">
+            <Target className="h-3.5 w-3.5" />
+            Weighted Pipeline Forecast
+          </h4>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="p-3 rounded-lg bg-secondary/50 border border-border/50">
+              <div className="text-xs text-muted-foreground mb-1">Weighted Total</div>
+              <div className="text-xl font-semibold">{fmt(Math.round(weightedPipeline))}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">probability-adjusted</div>
+            </div>
+            <div className="p-3 rounded-lg bg-secondary/50 border border-border/50">
+              <div className="text-xs text-muted-foreground mb-1">30-Day Forecast</div>
+              <div className="text-xl font-semibold text-blue-500">{fmt(Math.round(forecast30))}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">closes by {d30.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
+            </div>
+            <div className="p-3 rounded-lg bg-secondary/50 border border-border/50">
+              <div className="text-xs text-muted-foreground mb-1">60-Day Forecast</div>
+              <div className="text-xl font-semibold text-violet-500">{fmt(Math.round(forecast60))}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">closes by {d60.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
+            </div>
+            <div className="p-3 rounded-lg bg-secondary/50 border border-border/50">
+              <div className="text-xs text-muted-foreground mb-1">90-Day Forecast</div>
+              <div className="text-xl font-semibold text-emerald-500">{fmt(Math.round(forecast90))}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">closes by {d90.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Charts row 2 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

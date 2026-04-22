@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>US Population Segments - 500k Territory Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #header {
+            background: #1e293b;
+            color: white;
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        #header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        #header p {
+            font-size: 0.875rem;
+            color: #cbd5e1;
+            margin-top: 0.25rem;
+        }
+
+        #controls {
+            background: #f8fafc;
+            padding: 1rem 2rem;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        #controls label {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #475569;
+        }
+
+        #controls select,
+        #controls button {
+            padding: 0.5rem 1rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            background: white;
+            font-size: 0.875rem;
+            cursor: pointer;
+        }
+
+        #controls button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            font-weight: 500;
+        }
+
+        #controls button:hover {
+            background: #2563eb;
+        }
+
+        #map {
+            flex: 1;
+            position: relative;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+
+        #stats {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: white;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            z-index: 1000;
+            font-size: 0.875rem;
+        }
+
+        #stats h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        #stats div {
+            margin: 0.25rem 0;
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 30px;
+            left: 10px;
+            background: white;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+
+        .legend h4 {
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin: 0.25rem 0;
+            font-size: 0.75rem;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 0.25rem;
+            border: 1px solid #cbd5e1;
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <h1>US Population Territory Map</h1>
+        <p>ZIP codes grouped into ~500,000 person segments for sales territory planning</p>
+    </div>
+
+    <div id="controls">
+        <label>Target Population:</label>
+        <select id="targetPopulation">
+            <option value="250000">250,000</option>
+            <option value="500000" selected>500,000</option>
+            <option value="750000">750,000</option>
+            <option value="1000000">1,000,000</option>
+        </select>
+        <button id="regenerate">Regenerate Segments</button>
+        <button id="export">Export Data (JSON)</button>
+    </div>
+
+    <div id="map">
+        <div id="loading">Loading ZIP code data...</div>
+        <div id="stats" style="display:none;">
+            <h3>Statistics</h3>
+            <div><strong>Total Segments:</strong> <span id="segmentCount">0</span></div>
+            <div><strong>Avg Population:</strong> <span id="avgPop">0</span></div>
+            <div><strong>Total Population:</strong> <span id="totalPop">0</span></div>
+        </div>
+        <div class="legend">
+            <h4>Segments</h4>
+            <div id="legendItems"></div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize map
+        const map = L.map('map').setView([39.8283, -98.5795], 4);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        let segments = [];
+        let segmentLayers = [];
+
+        // Color palette for segments
+        const colors = [
+            '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
+            '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9',
+            '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef',
+            '#ec4899', '#f43f5e'
+        ];
+
+        // Generate realistic ZIP code data for demonstration
+        // Based on actual US population distribution patterns
+        function generateZipCodeData() {
+            const zips = [];
+
+            // Major metropolitan areas with realistic distribution
+            const metros = [
+                // Format: [name, lat, lng, population, numZips]
+                ['New York', 40.7128, -74.0060, 8000000, 180],
+                ['Los Angeles', 34.0522, -118.2437, 4000000, 150],
+                ['Chicago', 41.8781, -87.6298, 2700000, 100],
+                ['Houston', 29.7604, -95.3698, 2300000, 90],
+                ['Phoenix', 33.4484, -112.0740, 1700000, 70],
+                ['Philadelphia', 39.9526, -75.1652, 1600000, 75],
+                ['San Antonio', 29.4241, -98.4936, 1500000, 60],
+                ['San Diego', 32.7157, -117.1611, 1400000, 65],
+                ['Dallas', 32.7767, -96.7970, 1300000, 80],
+                ['San Jose', 37.3382, -121.8863, 1000000, 50],
+                ['Austin', 30.2672, -97.7431, 950000, 45],
+                ['Jacksonville', 30.3322, -81.6557, 900000, 40],
+                ['Fort Worth', 32.7555, -97.3308, 900000, 42],
+                ['Columbus', 39.9612, -82.9988, 900000, 50],
+                ['Charlotte', 35.2271, -80.8431, 850000, 45],
+                ['San Francisco', 37.7749, -122.4194, 850000, 48],
+                ['Indianapolis', 39.7684, -86.1581, 850000, 47],
+                ['Seattle', 47.6062, -122.3321, 750000, 55],
+                ['Denver', 39.7392, -104.9903, 700000, 50],
+                ['Boston', 42.3601, -71.0589, 690000, 60],
+                ['El Paso', 31.7619, -106.4850, 680000, 35],
+                ['Detroit', 42.3314, -83.0458, 670000, 65],
+                ['Nashville', 36.1627, -86.7816, 670000, 42],
+                ['Portland', 45.5152, -122.6784, 650000, 45],
+                ['Memphis', 35.1495, -90.0490, 650000, 40],
+                ['Oklahoma City', 35.4676, -97.5164, 650000, 38],
+                ['Las Vegas', 36.1699, -115.1398, 640000, 45],
+                ['Louisville', 38.2527, -85.7585, 620000, 35],
+                ['Baltimore', 39.2904, -76.6122, 600000, 50],
+                ['Milwaukee', 43.0389, -87.9065, 590000, 45],
+                ['Albuquerque', 35.0844, -106.6504, 560000, 30],
+                ['Tucson', 32.2226, -110.9747, 540000, 28],
+                ['Fresno', 36.7378, -119.7871, 530000, 25],
+                ['Mesa', 33.4152, -111.8315, 510000, 22],
+                ['Sacramento', 38.5816, -121.4944, 510000, 35],
+                ['Atlanta', 33.7490, -84.3880, 500000, 70],
+                ['Kansas City', 39.0997, -94.5786, 490000, 40],
+                ['Colorado Springs', 38.8339, -104.8214, 480000, 30],
+                ['Raleigh', 35.7796, -78.6382, 470000, 32],
+                ['Omaha', 41.2565, -95.9345, 470000, 30],
+                ['Miami', 25.7617, -80.1918, 470000, 55],
+                ['Long Beach', 33.7701, -118.1937, 460000, 28],
+                ['Virginia Beach', 36.8529, -75.9780, 450000, 28],
+                ['Oakland', 37.8044, -122.2712, 430000, 30],
+                ['Minneapolis', 44.9778, -93.2650, 425000, 40],
+                ['Tampa', 27.9506, -82.4572, 400000, 45],
+                ['Tulsa', 36.1540, -95.9928, 400000, 28],
+                ['Cleveland', 41.4993, -81.6944, 380000, 38],
+                ['Wichita', 37.6872, -97.3301, 390000, 25],
+                ['Arlington', 32.7357, -97.1081, 390000, 25]
+            ];
+
+            // Generate ZIP codes for each metro area
+            metros.forEach(([name, baseLat, baseLng, population, numZips]) => {
+                const popPerZip = population / numZips;
+
+                for (let i = 0; i < numZips; i++) {
+                    // Spread ZIPs around the metro center
+                    const angle = (i / numZips) * 2 * Math.PI;
+                    const distance = Math.sqrt(Math.random()) * 0.5; // Random radius up to ~35 miles
+
+                    const lat = baseLat + (distance * Math.cos(angle));
+                    const lng = baseLng + (distance * Math.sin(angle));
+
+                    // Generate realistic ZIP code
+                    const baseZip = Math.floor(baseLat * 100 + baseLng * 10);
+                    const zip = String(Math.abs(baseZip) % 90000 + 10000).padStart(5, '0');
+
+                    // Vary population (±30%)
+                    const variance = 0.7 + Math.random() * 0.6;
+                    const zipPop = Math.floor(popPerZip * variance);
+
+                    zips.push({
+                        zip: zip,
+                        coordinates: [lat, lng],
+                        population: zipPop,
+                        city: name
+                    });
+                }
+            });
+
+            // Add rural/suburban areas
+            for (let i = 0; i < 2000; i++) {
+                const lat = 25 + Math.random() * 24; // Continental US latitude range
+                const lng = -125 + Math.random() * 55; // Continental US longitude range
+
+                // Lower population for rural areas
+                const population = Math.floor(1000 + Math.random() * 8000);
+                const zip = String(Math.floor(10000 + Math.random() * 90000));
+
+                zips.push({
+                    zip: zip,
+                    coordinates: [lat, lng],
+                    population: population,
+                    city: 'Rural'
+                });
+            }
+
+            return zips;
+        }
+
+        // Load and process data
+        function loadData() {
+            hideLoading();
+            const zips = generateZipCodeData();
+            const targetPop = parseInt(document.getElementById('targetPopulation').value);
+            segments = createSegments(zips, targetPop);
+            renderSegments();
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('stats').style.display = 'block';
+        }
+
+        function createSegments(zips, targetPopulation) {
+            // Calculate number of segments needed
+            const totalPop = zips.reduce((sum, z) => sum + z.population, 0);
+            const numSegments = Math.ceil(totalPop / targetPopulation);
+
+            // Initialize segments with seed points spread across the map
+            const segments = [];
+            const used = new Set();
+
+            // Create initial seed points using k-means++ style initialization
+            for (let i = 0; i < numSegments; i++) {
+                let seed;
+
+                if (i === 0) {
+                    // First seed: random
+                    seed = zips[Math.floor(Math.random() * zips.length)];
+                } else {
+                    // Subsequent seeds: choose ZIP farthest from existing segments
+                    let maxMinDist = -1;
+                    for (const zip of zips) {
+                        if (used.has(zip.zip)) continue;
+
+                        // Find distance to nearest existing segment
+                        let minDist = Infinity;
+                        for (const seg of segments) {
+                            const dist = distance(zip.coordinates, seg.center);
+                            minDist = Math.min(minDist, dist);
+                        }
+
+                        if (minDist > maxMinDist) {
+                            maxMinDist = minDist;
+                            seed = zip;
+                        }
+                    }
+                }
+
+                segments.push({
+                    id: i + 1,
+                    zips: [seed],
+                    population: seed.population,
+                    center: seed.coordinates
+                });
+                used.add(seed.zip);
+            }
+
+            // Iteratively assign ZIPs to nearest segment until target reached
+            let maxIterations = 10;
+            for (let iter = 0; iter < maxIterations; iter++) {
+                let changed = false;
+
+                // Sort segments by how far they are from target
+                segments.sort((a, b) => {
+                    const aDiff = Math.abs(a.population - targetPopulation);
+                    const bDiff = Math.abs(b.population - targetPopulation);
+                    return aDiff - bDiff;
+                });
+
+                // Try to add ZIPs to under-populated segments
+                for (const segment of segments) {
+                    if (segment.population >= targetPopulation * 0.9) continue;
+
+                    // Find nearest unassigned ZIPs to this segment
+                    const candidates = zips
+                        .filter(z => !used.has(z.zip))
+                        .map(z => ({
+                            zip: z,
+                            dist: distance(z.coordinates, segment.center)
+                        }))
+                        .sort((a, b) => a.dist - b.dist);
+
+                    // Add nearest ZIPs until target reached
+                    for (const {zip} of candidates) {
+                        if (segment.population >= targetPopulation * 1.1) break;
+
+                        segment.zips.push(zip);
+                        segment.population += zip.population;
+                        used.add(zip.zip);
+                        changed = true;
+
+                        // Update segment center
+                        segment.center = [
+                            segment.zips.reduce((sum, z) => sum + z.coordinates[0], 0) / segment.zips.length,
+                            segment.zips.reduce((sum, z) => sum + z.coordinates[1], 0) / segment.zips.length
+                        ];
+                    }
+                }
+
+                if (!changed) break;
+            }
+
+            // Assign any remaining ZIPs to nearest segment
+            const remaining = zips.filter(z => !used.has(z.zip));
+            for (const zip of remaining) {
+                let nearest = segments[0];
+                let minDist = Infinity;
+
+                for (const segment of segments) {
+                    const dist = distance(zip.coordinates, segment.center);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearest = segment;
+                    }
+                }
+
+                nearest.zips.push(zip);
+                nearest.population += zip.population;
+            }
+
+            // Sort segments by size for better visualization
+            segments.sort((a, b) => b.population - a.population);
+            segments.forEach((seg, idx) => seg.id = idx + 1);
+
+            return segments;
+        }
+
+        function distance(coord1, coord2) {
+            const [lat1, lng1] = coord1;
+            const [lat2, lng2] = coord2;
+            return Math.sqrt(Math.pow(lat2 - lat1, 2) + Math.pow(lng2 - lng1, 2));
+        }
+
+        function renderSegments() {
+            // Clear existing layers
+            segmentLayers.forEach(layer => map.removeLayer(layer));
+            segmentLayers = [];
+
+            // Render each segment
+            segments.forEach((segment, idx) => {
+                const color = colors[idx % colors.length];
+
+                segment.zips.forEach(zip => {
+                    const circle = L.circle(zip.coordinates, {
+                        radius: 15000,
+                        fillColor: color,
+                        color: color,
+                        weight: 1,
+                        opacity: 0.8,
+                        fillOpacity: 0.4
+                    }).addTo(map);
+
+                    circle.bindPopup(`
+                        <strong>Segment ${segment.id}</strong><br>
+                        ZIP: ${zip.zip}<br>
+                        Segment Population: ${segment.population.toLocaleString()}<br>
+                        ZIPs in Segment: ${segment.zips.length}
+                    `);
+
+                    segmentLayers.push(circle);
+                });
+            });
+
+            // Update stats
+            const totalPop = segments.reduce((sum, s) => sum + s.population, 0);
+            const avgPop = Math.round(totalPop / segments.length);
+
+            document.getElementById('segmentCount').textContent = segments.length;
+            document.getElementById('avgPop').textContent = avgPop.toLocaleString();
+            document.getElementById('totalPop').textContent = totalPop.toLocaleString();
+
+            // Update legend
+            const legendItems = document.getElementById('legendItems');
+            legendItems.innerHTML = segments.slice(0, 10).map((seg, idx) => `
+                <div class="legend-item">
+                    <div class="legend-color" style="background: ${colors[idx % colors.length]}"></div>
+                    <span>Segment ${seg.id}: ${seg.population.toLocaleString()}</span>
+                </div>
+            `).join('') + (segments.length > 10 ? `<div class="legend-item"><span>... and ${segments.length - 10} more</span></div>` : '');
+        }
+
+        // Event listeners
+        document.getElementById('regenerate').addEventListener('click', () => {
+            document.getElementById('loading').style.display = 'block';
+            setTimeout(() => loadData(), 100);
+        });
+
+        document.getElementById('export').addEventListener('click', () => {
+            const exportData = segments.map(seg => ({
+                segment_id: seg.id,
+                population: seg.population,
+                zip_count: seg.zips.length,
+                zip_codes: seg.zips.map(z => z.zip),
+                center: seg.center
+            }));
+
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'population-segments.json';
+            a.click();
+        });
+
+        // Initialize
+        loadData();
+    </script>
+</body>
+</html>

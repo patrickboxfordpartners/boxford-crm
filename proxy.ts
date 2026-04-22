@@ -3,6 +3,13 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
   '/sign-up(.*)',
+  '/portal/(.*)',        // client portal — token-based auth handled in route
+  '/proposals/(.*)',     // proposal documents — shareable links
+  '/api/proposals/deposit', // deposit checkout — client-facing
+  '/api/proposals/view/(.*)', // view tracking — client-facing redirect
+  '/api/proposals/final-payment', // final payment — client-facing
+  '/api/proposals/retainer', // retainer checkout — client-facing
+  '/api/cron/(.*)', // Vercel cron jobs
   '/api/leads(.*)',      // called externally with x-api-key
   '/api/workspaces(.*)', // called from the app before auth session is established
   '/api/agents(.*)',     // agent orchestration APIs with x-api-key auth

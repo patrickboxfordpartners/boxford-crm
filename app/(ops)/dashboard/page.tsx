@@ -104,10 +104,19 @@ function ProductCard({ product }: { product: ProductStatus }) {
   )
 }
 
+interface RevenueIntel {
+  mrr: number; arr: number; active_subscriptions: number
+  churned_mrr_90d: number; churn_risk_count: number
+  churn_risk: Array<{ name: string; product: string; mrr: number; reason: string }>
+  total_customers: number; multi_product_customers: number; attach_rate: number
+  crm_matches: number
+}
+
 export default function OpsDashboard() {
   const [data, setData] = useState<OpsStatusResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [revenueIntel, setRevenueIntel] = useState<RevenueIntel | null>(null)
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -125,9 +134,15 @@ export default function OpsDashboard() {
 
   useEffect(() => {
     fetchStatus()
-    const interval = setInterval(fetchStatus, 30000) // Refresh every 30s
+    const interval = setInterval(fetchStatus, 30000)
     return () => clearInterval(interval)
   }, [fetchStatus])
+
+  useEffect(() => {
+    fetch('/api/ops/revenue').then(r => r.json()).then(d => {
+      if (!d.error) setRevenueIntel(d)
+    }).catch(() => {})
+  }, [])
 
   if (loading) {
     return (
@@ -173,6 +188,65 @@ export default function OpsDashboard() {
           {error && <span className="ml-2 text-amber-500">(refresh failed)</span>}
         </div>
       </div>
+
+      {/* Revenue Intelligence */}
+      {revenueIntel && (
+        <div className="bg-gray-900 rounded-xl border border-gray-800 p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Revenue Intelligence</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div>
+              <div className="text-xs text-gray-500 mb-1">MRR</div>
+              <div className="text-xl font-bold text-emerald-400">${revenueIntel.mrr.toLocaleString()}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">ARR</div>
+              <div className="text-xl font-bold text-emerald-300">${revenueIntel.arr.toLocaleString()}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Active Subs</div>
+              <div className="text-xl font-bold text-gray-100">{revenueIntel.active_subscriptions}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Churned MRR (90d)</div>
+              <div className="text-xl font-bold text-red-400">${revenueIntel.churned_mrr_90d.toLocaleString()}</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 border-t border-gray-800">
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Customers</div>
+              <div className="text-base font-semibold text-gray-200">{revenueIntel.total_customers}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Product Attach Rate</div>
+              <div className="text-base font-semibold text-blue-400">{revenueIntel.attach_rate}%</div>
+              <div className="text-xs text-gray-600">{revenueIntel.multi_product_customers} multi-product</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">CRM Matches</div>
+              <div className="text-base font-semibold text-gray-200">{revenueIntel.crm_matches} clients linked</div>
+            </div>
+          </div>
+          {revenueIntel.churn_risk.length > 0 && (
+            <div className="pt-2 border-t border-gray-800">
+              <div className="text-xs text-amber-500 font-semibold uppercase tracking-wider mb-2">Churn Risk ({revenueIntel.churn_risk_count})</div>
+              <div className="space-y-1.5">
+                {revenueIntel.churn_risk.slice(0, 5).map((r, i) => (
+                  <div key={i} className="flex items-center justify-between text-sm bg-gray-800/50 rounded-lg px-3 py-2">
+                    <div>
+                      <span className="text-gray-200 font-medium">{r.name}</span>
+                      <span className="text-gray-500 ml-2 text-xs">{r.product}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-red-400 font-mono text-xs">${r.mrr}/mo</span>
+                      <span className="text-gray-600 ml-2 text-xs">{r.reason}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Product grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

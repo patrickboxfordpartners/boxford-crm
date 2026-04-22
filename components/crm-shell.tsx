@@ -14,6 +14,8 @@ import { AgentActivityFeed } from "@/components/agent-activity-feed"
 import { ConversationAnalyzer } from "@/components/conversation-analyzer"
 import { WorkflowBuilder } from "@/components/workflow-builder"
 import { AgentHealthDashboard } from "@/components/agent-health-dashboard"
+import { ProposalsView } from "@/components/proposals-view"
+import { ReferralsView } from "@/components/referrals-view"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -23,12 +25,16 @@ function MainContent() {
       return <ContactsView />
     case "pipeline":
       return <PipelineView />
+    case "proposals":
+      return <ProposalsView />
     case "tasks":
       return <TasksView />
     case "inbox":
       return <InboxView />
     case "analytics":
       return <AnalyticsView />
+    case "referrals":
+      return <ReferralsView />
     case "settings":
       return <SettingsView />
     case "agent-performance":

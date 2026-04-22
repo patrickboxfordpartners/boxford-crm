@@ -4,7 +4,7 @@ import { useState, useRef } from "react"
 import { useCRM, type Contact, type Activity, type GravitasScore } from "@/lib/crm-context"
 import {
   Search, Plus, User, Phone, Mail, Tag, ChevronRight, X, Calendar, Shield,
-  Trash2, Pencil, Check, Download, GitBranch, MessageSquare, AlertCircle,
+  Trash2, Pencil, Check, Download, GitBranch, MessageSquare, AlertCircle, Upload, PhoneCall, Copy,
 } from "lucide-react"
 
 const GRAVITAS_BADGE: Record<GravitasScore, string> = {
@@ -303,6 +303,85 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     tags: contact.tags.join(", "),
   })
   const [addingToPipeline, setAddingToPipeline] = useState(false)
+  const [pushingToSDR, setPushingToSDR] = useState(false)
+  const [callBrief, setCallBrief] = useState<Record<string, unknown> | null>(null)
+  const [callBriefLoading, setCallBriefLoading] = useState(false)
+  const [showCallBrief, setShowCallBrief] = useState(false)
+  const [copiedBrief, setCopiedBrief] = useState(false)
+
+  const pushToSDR = async () => {
+    if (pushingToSDR) return
+    setPushingToSDR(true)
+    try {
+      const res = await fetch('/api/contacts/push-to-sdr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contactId: contact.id }),
+      })
+      const data = await res.json()
+      alert(data.message || 'Pushed to SDR pipeline')
+    } catch {
+      alert('Failed to push to SDR pipeline')
+    } finally {
+      setPushingToSDR(false)
+    }
+  }
+
+  const generateCallBrief = async () => {
+    setShowCallBrief(true)
+    if (callBrief) return
+    setCallBriefLoading(true)
+    try {
+      const res = await fetch('/api/contacts/call-brief', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contactId: contact.id }),
+      })
+      const data = await res.json()
+      setCallBrief(data.brief || null)
+    } catch {
+      setCallBrief({ error: 'Failed to generate brief.' })
+    } finally {
+      setCallBriefLoading(false)
+    }
+  }
+
+  const copyBrief = () => {
+    if (!callBrief) return
+    const text = [
+      `CALL BRIEF — ${contact.name} (${contact.company || ''})`,
+      '',
+      `WHO THEY ARE:\n${callBrief.who_they_are}`,
+      '',
+      `WHERE WE STAND:\n${callBrief.where_we_stand}`,
+      '',
+      `WHAT THEY CARE ABOUT:\n${(callBrief.what_they_care_about as string[])?.map(t => `• ${t}`).join('\n')}`,
+      '',
+      `TALKING POINTS:\n${(callBrief.talking_points as string[])?.map(t => `• ${t}`).join('\n')}`,
+      '',
+      `GOAL: ${callBrief.goal_for_this_call}`,
+      '',
+      `NEXT ACTION: ${callBrief.next_action_after_call}`,
+    ].join('\n')
+    navigator.clipboard.writeText(text)
+    setCopiedBrief(true)
+    setTimeout(() => setCopiedBrief(false), 2000)
+  }
+
+  const [scratchpad, setScratchpad] = useState(contact.notes || '')
+  const [scratchpadSaving, setScratchpadSaving] = useState(false)
+
+  const saveScratchpad = async () => {
+    if (scratchpad === (contact.notes || '')) return
+    setScratchpadSaving(true)
+    await updateContact(contact.id, { notes: scratchpad })
+    await fetch('/api/activities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contactId: contact.id, type: 'note', description: scratchpad, date: new Date().toISOString().split('T')[0] }),
+    })
+    setScratchpadSaving(false)
+  }
 
   const inPipeline = pipeline.some(p => p.contactId === contact.id)
   const today = new Date().toISOString().split("T")[0]
@@ -422,7 +501,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
         >
           <MessageSquare className="h-3.5 w-3.5" />
-          Log Activity
+          Log
         </button>
         <button
           onClick={handleAddToPipeline}
@@ -430,11 +509,113 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <GitBranch className="h-3.5 w-3.5" />
-          {inPipeline ? "In Pipeline" : addingToPipeline ? "Adding..." : "Add to Pipeline"}
+          {inPipeline ? "In Pipeline" : addingToPipeline ? "Adding..." : "Pipeline"}
         </button>
+        <button
+          onClick={generateCallBrief}
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
+        >
+          <PhoneCall className="h-3.5 w-3.5" />
+          Prep Call
+        </button>
+        {contact.workspace === 'Consulting' && contact.contactType === 'lead' && (
+          <button
+            onClick={pushToSDR}
+            disabled={pushingToSDR}
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+            title="Push to aggressive-sdr qualification pipeline"
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+            {pushingToSDR ? 'Pushing...' : 'SDR'}
+          </button>
+        )}
       </div>
 
+      {/* Call brief modal */}
+      {showCallBrief && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <div className="w-full max-w-xl rounded-2xl bg-card border border-border shadow-2xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 shrink-0">
+              <div>
+                <h2 className="text-base font-semibold">Call Brief</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">{contact.name} · {contact.company}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {callBrief && !callBriefLoading && !(callBrief as any).error && (
+                  <button onClick={copyBrief} className="flex items-center gap-1.5 text-xs text-primary hover:underline">
+                    {copiedBrief ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedBrief ? 'Copied' : 'Copy'}
+                  </button>
+                )}
+                <button onClick={() => setShowCallBrief(false)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {callBriefLoading && (
+                <div className="text-center py-8 text-muted-foreground">
+                  <PhoneCall className="h-6 w-6 animate-pulse mx-auto mb-3" />
+                  <p className="text-sm">Analyzing contact history...</p>
+                </div>
+              )}
+              {callBrief && !callBriefLoading && (
+                (callBrief as any).error ? (
+                  <p className="text-sm text-red-500">{(callBrief as any).error}</p>
+                ) : (
+                  <div className="space-y-4 text-sm">
+                    {[
+                      { label: 'Who They Are', key: 'who_they_are', type: 'text' },
+                      { label: 'Where We Stand', key: 'where_we_stand', type: 'text' },
+                      { label: 'What They Care About', key: 'what_they_care_about', type: 'list' },
+                      { label: 'Talking Points', key: 'talking_points', type: 'list' },
+                      { label: 'Likely Objections', key: 'likely_objections', type: 'list' },
+                      { label: 'Goal For This Call', key: 'goal_for_this_call', type: 'highlight' },
+                      { label: 'Next Action After Call', key: 'next_action_after_call', type: 'text' },
+                    ].map(({ label, key, type }) => {
+                      const val = (callBrief as any)[key]
+                      if (!val) return null
+                      return (
+                        <div key={key} className={`p-3 rounded-lg ${type === 'highlight' ? 'bg-primary/10 border border-primary/20' : 'bg-secondary/50 border border-border/50'}`}>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">{label}</p>
+                          {Array.isArray(val) ? (
+                            <ul className="space-y-1">
+                              {val.map((item: string, i: number) => (
+                                <li key={i} className="flex gap-2"><span className="text-muted-foreground shrink-0">•</span>{item}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className={type === 'highlight' ? 'font-semibold text-primary' : ''}>{val}</p>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        {/* Quick-capture scratchpad */}
+        <section>
+          <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-2 mb-2">
+            <MessageSquare className="h-3.5 w-3.5 text-primary" />
+            Quick Note
+            {scratchpadSaving && <span className="text-[10px] text-muted-foreground font-normal">saving...</span>}
+          </h4>
+          <textarea
+            value={scratchpad}
+            onChange={e => setScratchpad(e.target.value)}
+            onBlur={saveScratchpad}
+            placeholder="Type a quick note... auto-saves on blur"
+            rows={3}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary resize-none transition-all"
+          />
+        </section>
+
         {/* GravitasIndex */}
         {contact.gravitasScore && (
           <section className="p-4 rounded-xl border border-border/50 bg-secondary/30">
@@ -575,6 +756,137 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   )
 }
 
+// ─── CSV Import Modal ─────────────────────────────────────────────────────────
+function ImportCSVModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const [step, setStep] = useState<'upload' | 'preview' | 'done'>('upload')
+  const [rows, setRows] = useState<Record<string, string>[]>([])
+  const [result, setResult] = useState<{ imported: number; skipped: number } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  function parseCSV(text: string): Record<string, string>[] {
+    const lines = text.trim().split('\n')
+    if (lines.length < 2) return []
+    const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim().toLowerCase().replace(/ /g, '_'))
+    return lines.slice(1).map(line => {
+      const vals = line.match(/(".*?"|[^,]+|(?<=,)(?=,)|^(?=,)|(?<=,)$)/g) || []
+      const obj: Record<string, string> = {}
+      headers.forEach((h, i) => { obj[h] = (vals[i] || '').replace(/^"|"$/g, '').trim() })
+      return obj
+    }).filter(r => r.name || r.email)
+  }
+
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = ev => {
+      const parsed = parseCSV(ev.target?.result as string)
+      setRows(parsed)
+      setStep('preview')
+    }
+    reader.readAsText(file)
+  }
+
+  async function doImport() {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/contacts/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows }),
+      })
+      const data = await res.json()
+      setResult(data)
+      setStep('done')
+      onImported()
+    } catch {
+      alert('Import failed. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+      <div className="w-full max-w-2xl rounded-2xl bg-card border border-border shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
+          <h2 className="text-base font-semibold">Import Contacts</h2>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="p-6">
+          {step === 'upload' && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Upload a CSV with columns: <span className="font-mono text-xs">name, email, phone, company, title, workspace, contact_type, source, tags, notes</span>
+              </p>
+              <div
+                className="border-2 border-dashed border-border rounded-xl p-12 text-center cursor-pointer hover:border-primary/50 transition-colors"
+                onClick={() => fileRef.current?.click()}
+              >
+                <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+                <p className="text-sm font-medium">Click to upload CSV</p>
+                <p className="text-xs text-muted-foreground mt-1">Max 500 rows</p>
+                <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleFile} />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Tags should be semicolon-separated. Workspace must be one of: Real Estate, Consulting, Product, GravitasIndex. Unknown values default to Consulting/lead/import.
+              </p>
+            </div>
+          )}
+
+          {step === 'preview' && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">{rows.length} rows detected. Preview (first 5):</p>
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-xs">
+                  <thead className="bg-secondary/50">
+                    <tr>
+                      {['name','email','company','workspace','contact_type'].map(h => (
+                        <th key={h} className="px-3 py-2 text-left font-semibold text-muted-foreground uppercase tracking-wider">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {rows.slice(0,5).map((row, i) => (
+                      <tr key={i}>
+                        {['name','email','company','workspace','contact_type'].map(h => (
+                          <td key={h} className="px-3 py-2 truncate max-w-[120px]">{row[h] || '-'}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex gap-3 justify-end">
+                <button onClick={() => setStep('upload')} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-secondary/50">Back</button>
+                <button
+                  onClick={doImport}
+                  disabled={loading}
+                  className="px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {loading ? 'Importing...' : `Import ${rows.length} rows`}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 'done' && result && (
+            <div className="text-center py-6 space-y-3">
+              <div className="text-3xl font-bold text-foreground">{result.imported}</div>
+              <p className="text-sm text-muted-foreground">contacts imported</p>
+              {result.skipped > 0 && <p className="text-xs text-muted-foreground">{result.skipped} skipped (missing name/email or duplicate)</p>}
+              <button onClick={onClose} className="mt-4 px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">Done</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 function exportCSV(contacts: Contact[]) {
   const headers = ["Name", "Email", "Phone", "Type", "Status", "Source", "Tags", "Next Action", "Next Action Date", "Last Activity", "GravitasIndex"]
@@ -599,6 +911,7 @@ export function ContactsView() {
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [logActivityContact, setLogActivityContact] = useState<Contact | null>(null)
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const today = new Date().toISOString().split("T")[0]
@@ -655,6 +968,12 @@ export function ContactsView() {
         <AddContactModal
           onClose={() => setShowAddModal(false)}
           onCreate={c => setSelectedContact(c)}
+        />
+      )}
+      {showImportModal && (
+        <ImportCSVModal
+          onClose={() => setShowImportModal(false)}
+          onImported={() => { setShowImportModal(false); window.location.reload() }}
         />
       )}
       {logActivityContact && (
@@ -727,6 +1046,14 @@ export function ContactsView() {
                 <option value="vendor">Vendor</option>
                 <option value="other">Other</option>
               </select>
+              {/* CSV import */}
+              <button
+                onClick={() => setShowImportModal(true)}
+                className="shrink-0 p-2 rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+                title="Import CSV"
+              >
+                <Upload className="h-4 w-4" />
+              </button>
               {/* CSV export */}
               <button
                 onClick={() => exportCSV(filtered)}

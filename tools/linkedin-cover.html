@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boxford Partners - LinkedIn Cover</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        #canvas-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        canvas {
+            border: 1px solid #e0e0e0;
+            display: block;
+        }
+
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #0073b1;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        button:hover {
+            background: #005885;
+        }
+
+        label {
+            font-size: 14px;
+            font-weight: 500;
+            color: #333;
+        }
+
+        input[type="text"],
+        input[type="color"],
+        select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        h1 {
+            color: #333;
+            margin: 0;
+        }
+
+        .info {
+            color: #666;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <h1>LinkedIn Cover Generator - Boxford Partners</h1>
+    <p class="info">LinkedIn cover dimensions: 1584 x 396 pixels</p>
+
+    <div class="controls">
+        <div class="input-group">
+            <label>Company Name:</label>
+            <input type="text" id="companyName" value="Boxford Partners" style="width: 200px;">
+        </div>
+        <div class="input-group">
+            <label>Tagline:</label>
+            <input type="text" id="tagline" value="Real Estate CRM & Intelligence" style="width: 300px;">
+        </div>
+        <div class="input-group">
+            <label>Background Color:</label>
+            <input type="color" id="bgColor" value="#1e293b">
+        </div>
+        <div class="input-group">
+            <label>Accent Color:</label>
+            <input type="color" id="accentColor" value="#3b82f6">
+        </div>
+        <div class="input-group">
+            <label>Style:</label>
+            <select id="style">
+                <option value="dataViz">Data Visualization</option>
+                <option value="cityscape">Urban Intelligence</option>
+                <option value="neural">Neural Network</option>
+                <option value="topology">Territory Topology</option>
+                <option value="luxury">Luxury Minimal</option>
+                <option value="kinetic">Kinetic Energy</option>
+            </select>
+        </div>
+        <button onclick="regenerate()">Regenerate</button>
+        <button onclick="download()">Download PNG</button>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="canvas" width="1584" height="396"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        function regenerate() {
+            const style = document.getElementById('style').value;
+
+            switch(style) {
+                case 'dataViz':
+                    drawDataVisualization();
+                    break;
+                case 'cityscape':
+                    drawCityscape();
+                    break;
+                case 'neural':
+                    drawNeuralNetwork();
+                    break;
+                case 'topology':
+                    drawTopology();
+                    break;
+                case 'luxury':
+                    drawLuxuryMinimal();
+                    break;
+                case 'kinetic':
+                    drawKineticEnergy();
+                    break;
+            }
+        }
+
+        function drawDataVisualization() {
+            const bgColor = document.getElementById('bgColor').value;
+            const accentColor = document.getElementById('accentColor').value;
+            const companyName = document.getElementById('companyName').value;
+            const tagline = document.getElementById('tagline').value;
+
+            // Dark gradient background
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            gradient.addColorStop(0, '#0f172a');
+            gradient.addColorStop(1, '#1e293b');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Animated bar charts in background
+            const bars = 25;
+            for (let i = 0; i < bars; i++) {
+                const x = (canvas.width / bars) * i + canvas.width * 0.5;
+                const height = Math.random() * 200 + 50;
+                const y = canvas.height - height;
+
+                const barGradient = ctx.createLinearGradient(x, y, x, canvas.height);
+                barGradient.addColorStop(0, accentColor);
+                barGradient.addColorStop(1, 'rgba(59, 130, 246, 0.1)');
+
+                ctx.fillStyle = barGradient;
+                ctx.fillRect(x, y, 20, height);
+            }
+
+            // Data points and connections
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.3)';
+            ctx.lineWidth = 2;
+            const points = [];
+            for (let i = 0; i < 15; i++) {
+                points.push({
+                    x: Math.random() * canvas.width * 0.6 + canvas.width * 0.3,
+                    y: Math.random() * 200 + 50
+                });
+            }
+
+            ctx.beginPath();
+            points.forEach((p, i) => {
+                if (i === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+            });
+            ctx.stroke();
+
+            // Points
+            points.forEach(p => {
+                ctx.fillStyle = accentColor;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Company name
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 76px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(companyName, 80, 150);
+
+            // Tagline
+            ctx.font = '34px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.fillText(tagline, 80, 200);
+
+            // Accent bar
+            const accentGrad = ctx.createLinearGradient(80, 230, 400, 230);
+            accentGrad.addColorStop(0, accentColor);
+            accentGrad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+            ctx.fillStyle = accentGrad;
+            ctx.fillRect(80, 230, 320, 3);
+        }
+
+        function drawCityscape() {
+            const bgColor = document.getElementById('bgColor').value;
+            const accentColor = document.getElementById('accentColor').value;
+            const companyName = document.getElementById('companyName').value;
+            const tagline = document.getElementById('tagline').value;
+
+            // Sky gradient
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGradient.addColorStop(0, '#1e40af');
+            skyGradient.addColorStop(1, '#3730a3');
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // City buildings silhouette
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            const buildings = [
+                {x: 900, width: 120, height: 180},
+                {x: 1030, width: 80, height: 220},
+                {x: 1120, width: 100, height: 160},
+                {x: 1230, width: 90, height: 240},
+                {x: 1330, width: 110, height: 200},
+                {x: 1450, width: 95, height: 190},
+                {x: 1555, width: 85, height: 210}
+            ];
+
+            buildings.forEach(b => {
+                ctx.fillRect(b.x, canvas.height - b.height, b.width, b.height);
+
+                // Windows
+                ctx.fillStyle = accentColor;
+                for (let y = canvas.height - b.height + 20; y < canvas.height - 20; y += 25) {
+                    for (let x = b.x + 10; x < b.x + b.width - 10; x += 15) {
+                        if (Math.random() > 0.3) {
+                            ctx.fillRect(x, y, 8, 12);
+                        }
+                    }
+                }
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            });
+
+            // Overlay gradient
+            const overlayGradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+            overlayGradient.addColorStop(0, 'rgba(30, 41, 59, 0.8)');
+            overlayGradient.addColorStop(0.6, 'rgba(30, 41, 59, 0)');
+            ctx.fillStyle = overlayGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Company name
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 80px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(companyName, 80, 160);
+
+            // Tagline
+            ctx.font = '36px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillText(tagline, 80, 215);
+
+            // Subtitle
+            ctx.font = '24px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.fillText('Intelligence-Driven Real Estate Solutions', 80, 260);
+        }
+
+        function drawNeuralNetwork() {
+            const bgColor = document.getElementById('bgColor').value;
+            const accentColor = document.getElementById('accentColor').value;
+            const companyName = document.getElementById('companyName').value;
+            const tagline = document.getElementById('tagline').value;
+
+            // Background
+            ctx.fillStyle = '#0a0e1a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Neural network nodes
+            const layers = [
+                {nodes: 5, x: 1000},
+                {nodes: 7, x: 1150},
+                {nodes: 6, x: 1300},
+                {nodes: 4, x: 1450}
+            ];
+
+            // Draw connections
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.15)';
+            ctx.lineWidth = 1.5;
+            for (let l = 0; l < layers.length - 1; l++) {
+                const layer1 = layers[l];
+                const layer2 = layers[l + 1];
+
+                for (let n1 = 0; n1 < layer1.nodes; n1++) {
+                    const y1 = (canvas.height / (layer1.nodes + 1)) * (n1 + 1);
+
+                    for (let n2 = 0; n2 < layer2.nodes; n2++) {
+                        const y2 = (canvas.height / (layer2.nodes + 1)) * (n2 + 1);
+
+                        ctx.beginPath();
+                        ctx.moveTo(layer1.x, y1);
+                        ctx.lineTo(layer2.x, y2);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Draw nodes
+            layers.forEach(layer => {
+                for (let n = 0; n < layer.nodes; n++) {
+                    const y = (canvas.height / (layer.nodes + 1)) * (n + 1);
+
+                    // Outer glow
+                    const gradient = ctx.createRadialGradient(layer.x, y, 0, layer.x, y, 20);
+                    gradient.addColorStop(0, accentColor);
+                    gradient.addColorStop(1, 'rgba(59, 130, 246, 0)');
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(layer.x, y, 20, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Node
+                    ctx.fillStyle = accentColor;
+                    ctx.beginPath();
+                    ctx.arc(layer.x, y, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // Company name with glow
+            ctx.shadowColor = accentColor;
+            ctx.shadowBlur = 30;
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 78px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(companyName, 80, 160);
+
+            // Tagline
+            ctx.shadowBlur = 15;
+            ctx.font = '36px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillText(tagline, 80, 215);
+
+            ctx.shadowBlur = 0;
+
+            // AI indicator
+            ctx.fillStyle = accentColor;
+            ctx.font = 'bold 18px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillText('AI-POWERED', 80, 260);
+        }
+
+        function drawTopology() {
+            const bgColor = document.getElementById('bgColor').value;
+            const accentColor = document.getElementById('accentColor').value;
+            const companyName = document.getElementById('companyName').value;
+            const tagline = document.getElementById('tagline').value;
+
+            // Gradient background
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            gradient.addColorStop(0, '#111827');
+            gradient.addColorStop(1, '#1f2937');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Topographic contour lines (like a territory map)
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
+            ctx.lineWidth = 2;
+
+            const centerX = canvas.width * 0.75;
+            const centerY = canvas.height * 0.5;
+
+            for (let i = 1; i < 15; i++) {
+                ctx.beginPath();
+                const radius = i * 30;
+
+                // Create wavy contours
+                for (let angle = 0; angle <= Math.PI * 2; angle += 0.1) {
+                    const wave = Math.sin(angle * 3) * 10;
+                    const r = radius + wave;
+                    const x = centerX + Math.cos(angle) * r;
+                    const y = centerY + Math.sin(angle) * r;
+
+                    if (angle === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+
+            // Territory markers
+            ctx.fillStyle = accentColor;
+            const markers = [
+                {x: centerX - 100, y: centerY - 80},
+                {x: centerX + 120, y: centerY - 60},
+                {x: centerX - 80, y: centerY + 90},
+                {x: centerX + 90, y: centerY + 70},
+                {x: centerX, y: centerY}
+            ];
+
+            markers.forEach(m => {
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Glow
+                const markerGradient = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 15);
+                markerGradient.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
+                markerGradient.addColorStop(1, 'rgba(59, 130, 246, 0)');
+                ctx.fillStyle = markerGradient;
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = accentColor;
+            });
+
+            // Company name
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 80px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(companyName, 80, 160);
+
+            // Tagline
+            ctx.font = '36px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.fillText(tagline, 80, 215);
+
+            // Territory stats
+            ctx.font = '20px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillStyle = accentColor;
+            ctx.fillText('500K POPULATION TERRITORIES • 10 AGENT CAPACITY', 80, 260);
+        }
+
+        function drawLuxuryMinimal() {
+            const bgColor = document.getElementById('bgColor').value;
+            const accentColor = document.getElementById('accentColor').value;
+            const companyName = document.getElementById('companyName').value;
+            const tagline = document.getElementById('tagline').value;
+
+            // Cream/beige background
+            ctx.fillStyle = '#faf9f6';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Subtle texture
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.01)';
+            for (let i = 0; i < 1000; i++) {
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height;
+                ctx.fillRect(x, y, 1, 1);
+            }
+
+            // Elegant geometric shapes
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(canvas.width - 450, 50, 350, 296);
+
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(canvas.width - 460, 40, 350, 296);
+
+            // Accent line
+            ctx.fillStyle = accentColor;
+            ctx.fillRect(80, 120, 4, 100);
+
+            // Company name - elegant serif
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '72px Georgia, serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(companyName, 110, 180);
+
+            // Tagline
+            ctx.font = '28px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillStyle = '#64748b';
+            ctx.fillText(tagline, 110, 220);
+
+            // Small text
+            ctx.font = '16px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText('EST. 2024', 110, 265);
+        }
+
+        function drawKineticEnergy() {
+            const bgColor = document.getElementById('bgColor').value;
+            const accentColor = document.getElementById('accentColor').value;
+            const companyName = document.getElementById('companyName').value;
+            const tagline = document.getElementById('tagline').value;
+
+            // Dynamic gradient
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            gradient.addColorStop(0, '#6366f1');
+            gradient.addColorStop(0.5, '#8b5cf6');
+            gradient.addColorStop(1, '#d946ef');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Energy waves
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.lineWidth = 3;
+
+            for (let i = 0; i < 8; i++) {
+                ctx.beginPath();
+                for (let x = 0; x < canvas.width; x += 10) {
+                    const y = canvas.height * 0.5 + Math.sin((x + i * 100) * 0.01) * 80 + Math.sin((x + i * 50) * 0.03) * 40;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+
+            // Particles
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            for (let i = 0; i < 50; i++) {
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height;
+                const size = Math.random() * 3 + 1;
+                ctx.beginPath();
+                ctx.arc(x, y, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Dark overlay for text legibility
+            const overlayGradient = ctx.createLinearGradient(0, 0, 600, 0);
+            overlayGradient.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+            overlayGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = overlayGradient;
+            ctx.fillRect(0, 0, 600, canvas.height);
+
+            // Company name
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 82px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(companyName, 80, 160);
+
+            // Tagline
+            ctx.font = '38px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillText(tagline, 80, 215);
+
+            // Dynamic element
+            ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillText('REDEFINING REAL ESTATE CRM', 80, 265);
+        }
+
+        function download() {
+            const link = document.createElement('a');
+            link.download = 'boxford-partners-linkedin-cover.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        // Add event listeners for real-time updates
+        document.getElementById('companyName').addEventListener('input', regenerate);
+        document.getElementById('tagline').addEventListener('input', regenerate);
+        document.getElementById('bgColor').addEventListener('change', regenerate);
+        document.getElementById('accentColor').addEventListener('change', regenerate);
+        document.getElementById('style').addEventListener('change', regenerate);
+
+        // Initial render
+        regenerate();
+    </script>
+</body>
+</html>

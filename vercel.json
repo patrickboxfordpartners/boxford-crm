@@ -1,4 +1,18 @@
 {
   "buildCommand": "npm run build",
-  "installCommand": "npm install --legacy-peer-deps"
+  "installCommand": "npm install --legacy-peer-deps",
+  "crons": [
+    {
+      "path": "/api/cron/proposals-followup",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/task-reminders",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/sequence-runner",
+      "schedule": "0 14 * * *"
+    }
+  ]
 }
