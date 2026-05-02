@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check } from "lucide-react"
+import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare } from "lucide-react"
 
 interface Proposal {
   id: string
@@ -40,6 +40,10 @@ export function ProposalsView() {
   const [counterLoading, setCounterLoading] = useState(false)
   const [retainerAmount, setRetainerAmount] = useState('')
   const [retainerLoading, setRetainerLoading] = useState(false)
+  const [smsModal, setSmsModal] = useState<{ id: string; companyName: string; contactName: string } | null>(null)
+  const [smsPhone, setSmsPhone] = useState('')
+  const [smsMessage, setSmsMessage] = useState('')
+  const [smsLoading, setSmsLoading] = useState(false)
 
   useEffect(() => {
     fetchProposals()
@@ -126,6 +130,36 @@ export function ProposalsView() {
       alert("Network error. Please try again.")
     } finally {
       setEmailing(null)
+    }
+  }
+
+  async function handleSmsSubmit() {
+    if (!smsModal || !smsPhone) return
+    setSmsLoading(true)
+    try {
+      const res = await fetch('/api/proposals/sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          proposalId: smsModal.id,
+          phoneNumber: smsPhone,
+          customMessage: smsMessage || undefined,
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        alert(`SMS sent to ${smsPhone}`)
+        setSmsModal(null)
+        setSmsPhone('')
+        setSmsMessage('')
+        fetchProposals()
+      } else {
+        alert(data.error || 'Failed to send SMS')
+      }
+    } catch {
+      alert('Network error. Please try again.')
+    } finally {
+      setSmsLoading(false)
     }
   }
 
@@ -293,6 +327,17 @@ export function ProposalsView() {
                       >
                         <Mail className="h-3.5 w-3.5" />
                       </button>
+                      <button
+                        onClick={() => {
+                          setSmsModal({ id: p.id, companyName: p.company_name, contactName: p.contact_name })
+                          setSmsPhone('')
+                          setSmsMessage('')
+                        }}
+                        className="p-1.5 rounded-md hover:bg-green-50 dark:hover:bg-green-950/30 text-muted-foreground hover:text-green-600 transition-colors"
+                        title="Send via SMS"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </button>
                       {(p.status === 'viewed' || p.status === 'sent') && (
                         <button
                           onClick={() => openCounter(p.id, p.company_name)}
@@ -343,6 +388,55 @@ export function ProposalsView() {
           </div>
         )}
       </div>
+      {smsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
+              <div>
+                <h2 className="text-base font-semibold">Send Proposal via SMS</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">{smsModal.companyName}</p>
+              </div>
+              <button onClick={() => setSmsModal(null)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
+                <XCircle className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1.5">Phone Number</label>
+                <input
+                  type="tel"
+                  value={smsPhone}
+                  onChange={(e) => setSmsPhone(e.target.value)}
+                  placeholder="+1 (603) 555-1234"
+                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+                <p className="text-xs text-muted-foreground mt-1">Include country code (e.g., +1 for US)</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1.5">Custom Message (Optional)</label>
+                <textarea
+                  value={smsMessage}
+                  onChange={(e) => setSmsMessage(e.target.value)}
+                  placeholder={`Hi ${smsModal.contactName}, I've prepared a proposal for you...`}
+                  rows={3}
+                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                />
+                <p className="text-xs text-muted-foreground mt-1">Leave blank for default message</p>
+              </div>
+            </div>
+            <div className="flex gap-3 px-6 pb-6">
+              <button
+                onClick={handleSmsSubmit}
+                disabled={smsLoading || !smsPhone}
+                className="flex-1 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {smsLoading ? 'Sending...' : 'Send SMS'}
+              </button>
+              <button onClick={() => setSmsModal(null)} className="px-4 py-2 rounded-lg border border-border text-sm transition-colors">Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
       {retainerModal && (
         <RetainerModal
           modal={retainerModal}
