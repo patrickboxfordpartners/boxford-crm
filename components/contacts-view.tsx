@@ -53,14 +53,14 @@ function AddContactModal({ onClose, onCreate }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
+      <div className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 shrink-0">
           <h2 className="text-base font-semibold text-foreground">Add Contact</h2>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50 transition-colors">
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-6 space-y-4">
+        <div className="p-6 space-y-4 overflow-y-auto">
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
               <label className="block text-xs font-medium text-muted-foreground mb-1.5">Name *</label>
@@ -193,7 +193,7 @@ function AddContactModal({ onClose, onCreate }: {
             </div>
           </div>
         </div>
-        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border/50">
+        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border/50 shrink-0">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors">
             Cancel
           </button>
