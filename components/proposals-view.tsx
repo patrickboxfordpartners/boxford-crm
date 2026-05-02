@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare } from "lucide-react"
+import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search } from "lucide-react"
+import { useCRM } from "@/lib/crm-context"
 
 interface Proposal {
   id: string
@@ -26,6 +27,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof
 }
 
 export function ProposalsView() {
+  const { contacts } = useCRM()
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<string>("all")
@@ -44,6 +46,7 @@ export function ProposalsView() {
   const [smsPhone, setSmsPhone] = useState('')
   const [smsMessage, setSmsMessage] = useState('')
   const [smsLoading, setSmsLoading] = useState(false)
+  const [showGenerateModal, setShowGenerateModal] = useState(false)
 
   useEffect(() => {
     fetchProposals()
@@ -237,6 +240,13 @@ export function ProposalsView() {
           <h2 className="text-lg font-semibold">Proposals</h2>
           <p className="text-xs text-muted-foreground mt-0.5">{proposals.length} total</p>
         </div>
+        <button
+          onClick={() => setShowGenerateModal(true)}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm"
+        >
+          <Plus className="h-4 w-4" />
+          Generate Proposal
+        </button>
       </div>
 
       {/* Filters */}
@@ -551,6 +561,252 @@ export function ProposalsView() {
           </div>
         </div>
       )}
+      {showGenerateModal && (
+        <GenerateProposalStandaloneModal
+          onClose={() => setShowGenerateModal(false)}
+          onGenerated={() => {
+            setShowGenerateModal(false)
+            fetchProposals()
+          }}
+          contacts={contacts}
+        />
+      )}
+    </div>
+  )
+}
+
+// ─── Generate Proposal Standalone Modal ──────────────────────────────────────
+function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
+  onClose: () => void
+  onGenerated: () => void
+  contacts: any[]
+}) {
+  const [mode, setMode] = useState<'manual' | 'contact'>('manual')
+  const [selectedContactId, setSelectedContactId] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [form, setForm] = useState({
+    companyName: '',
+    contactName: '',
+    contactEmail: '',
+    companyUrl: '',
+    brief: '',
+  })
+  const [generating, setGenerating] = useState(false)
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+
+  const filteredContacts = contacts.filter(c =>
+    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    c.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    c.company?.toLowerCase().includes(searchQuery.toLowerCase())
+  )
+
+  const handleContactSelect = (contactId: string) => {
+    const contact = contacts.find(c => c.id === contactId)
+    if (contact) {
+      setSelectedContactId(contactId)
+      setForm({
+        companyName: contact.company || contact.name,
+        contactName: contact.name,
+        contactEmail: contact.email || '',
+        companyUrl: contact.metadata?.website || '',
+        brief: '',
+      })
+    }
+  }
+
+  const handleGenerate = async () => {
+    if (!form.companyName || !form.contactName) {
+      setError('Company name and contact name are required')
+      return
+    }
+
+    setGenerating(true)
+    setError('')
+    setStatus('Analyzing website...')
+
+    try {
+      setStatus('Generating proposal with AI...')
+      const res = await fetch('/api/proposals/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contactId: selectedContactId || null,
+          companyName: form.companyName,
+          contactName: form.contactName,
+          contactEmail: form.contactEmail || null,
+          companyUrl: form.companyUrl || null,
+          brief: form.brief,
+        }),
+      })
+
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Generation failed')
+
+      // Open the proposal in a new tab
+      window.open(`/proposals/${data.proposal.id}`, '_blank')
+      onGenerated()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setStatus('')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-2xl rounded-2xl bg-card border border-border shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 shrink-0">
+          <div>
+            <h2 className="text-base font-semibold">Generate Proposal</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">Create a new AI-powered proposal</p>
+          </div>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50 transition-colors">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {/* Mode Toggle */}
+          <div className="flex gap-2 p-1 bg-secondary/30 rounded-lg">
+            <button
+              onClick={() => setMode('manual')}
+              className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                mode === 'manual' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Manual Entry
+            </button>
+            <button
+              onClick={() => setMode('contact')}
+              className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                mode === 'contact' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              From Contact
+            </button>
+          </div>
+
+          {/* Contact Search (if mode is 'contact') */}
+          {mode === 'contact' && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Select Contact</label>
+              <div className="relative mb-3">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search contacts..."
+                  className="w-full pl-10 pr-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1 border border-border rounded-lg p-2 bg-secondary/20">
+                {filteredContacts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">No contacts found</p>
+                ) : (
+                  filteredContacts.map(contact => (
+                    <button
+                      key={contact.id}
+                      onClick={() => handleContactSelect(contact.id)}
+                      className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${
+                        selectedContactId === contact.id
+                          ? 'bg-primary/10 text-foreground ring-1 ring-primary/20'
+                          : 'hover:bg-secondary/50 text-foreground'
+                      }`}
+                    >
+                      <div className="font-medium">{contact.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {contact.company && `${contact.company} • `}{contact.email}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Form Fields */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Company Name *</label>
+              <input
+                type="text"
+                value={form.companyName}
+                onChange={(e) => setForm(f => ({ ...f, companyName: e.target.value }))}
+                placeholder="Acme Corp"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Contact Name *</label>
+              <input
+                type="text"
+                value={form.contactName}
+                onChange={(e) => setForm(f => ({ ...f, contactName: e.target.value }))}
+                placeholder="John Doe"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Contact Email</label>
+              <input
+                type="email"
+                value={form.contactEmail}
+                onChange={(e) => setForm(f => ({ ...f, contactEmail: e.target.value }))}
+                placeholder="john@acme.com"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Company Website</label>
+              <input
+                type="url"
+                value={form.companyUrl}
+                onChange={(e) => setForm(f => ({ ...f, companyUrl: e.target.value }))}
+                placeholder="https://acme.com"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-sm font-medium mb-1.5">Brief / What They Need</label>
+              <textarea
+                value={form.brief}
+                onChange={(e) => setForm(f => ({ ...f, brief: e.target.value }))}
+                placeholder="Describe what the client needs: website rebuild, CRM setup, AI integration, etc."
+                rows={4}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+              />
+            </div>
+          </div>
+
+          {/* Status/Error Messages */}
+          {status && (
+            <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+              <p className="text-sm text-blue-700 dark:text-blue-300">{status}</p>
+            </div>
+          )}
+          {error && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800">
+              <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border/50 shrink-0">
+          <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors">
+            Cancel
+          </button>
+          <button
+            onClick={handleGenerate}
+            disabled={generating || !form.companyName || !form.contactName}
+            className="px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {generating ? 'Generating...' : 'Generate Proposal'}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
