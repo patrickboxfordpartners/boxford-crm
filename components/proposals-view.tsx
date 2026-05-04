@@ -590,6 +590,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
     contactEmail: '',
     companyUrl: '',
     brief: '',
+    friendsAndFamily: false,
   })
   const [generating, setGenerating] = useState(false)
   const [status, setStatus] = useState('')
@@ -611,6 +612,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
         contactEmail: contact.email || '',
         companyUrl: contact.metadata?.website || '',
         brief: '',
+        friendsAndFamily: false,
       })
     }
   }
@@ -637,6 +639,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
           contactEmail: form.contactEmail || null,
           companyUrl: form.companyUrl || null,
           brief: form.brief,
+          friendsAndFamily: form.friendsAndFamily,
         }),
       })
 
@@ -778,6 +781,18 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
                 rows={4}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
               />
+            </div>
+            <div className="col-span-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.friendsAndFamily}
+                  onChange={(e) => setForm(f => ({ ...f, friendsAndFamily: e.target.checked }))}
+                  className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary/20"
+                />
+                <span className="text-sm font-medium">Friends & Family (35% discount)</span>
+              </label>
+              <p className="text-xs text-muted-foreground mt-1 ml-6">Applies 35% discount to all pricing tiers</p>
             </div>
           </div>
 

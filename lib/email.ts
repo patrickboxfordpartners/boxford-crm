@@ -3,7 +3,6 @@
  * Replaces AWS SES for all outbound emails
  */
 
-const POSTMARK_API_KEY = process.env.POSTMARK_API_KEY
 const POSTMARK_API_URL = 'https://api.postmarkapp.com/email'
 
 interface EmailParams {
@@ -29,6 +28,8 @@ export async function sendEmail({
   trackOpens = true,
   trackLinks = 'HtmlAndText',
 }: EmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const POSTMARK_API_KEY = process.env.POSTMARK_API_KEY
+
   if (!POSTMARK_API_KEY) {
     console.error('[email] POSTMARK_API_KEY not configured')
     return { success: false, error: 'Email service not configured' }

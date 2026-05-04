@@ -64,22 +64,22 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
   return (
     <div className={`relative p-6 rounded-2xl flex flex-col ${
       tier.highlighted
-        ? 'bg-blue-50 border-2 border-blue-500 dark:bg-blue-950/30 dark:border-blue-400'
+        ? 'bg-emerald-50 border-2 border-emerald-500 dark:bg-emerald-950/30 dark:border-emerald-400'
         : 'bg-gray-50 border border-gray-200 dark:bg-gray-900 dark:border-gray-700'
     }`}>
       {tier.highlighted && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-blue-600 rounded-full text-xs font-semibold text-white">
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-emerald-600 rounded-full text-xs font-semibold text-white">
           RECOMMENDED
         </div>
       )}
       <h4 className="text-lg font-bold mb-1">{tier.name}</h4>
-      <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mb-1">{tier.price}</p>
+      <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mb-1">{tier.price}</p>
       <p className="text-sm text-gray-500 mb-4">{tier.timeline}</p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">{tier.description}</p>
       <ul className="space-y-2 mb-6">
         {tier.deliverables.map((d, i) => (
           <li key={i} className="flex items-start gap-2 text-sm">
-            <svg className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+            <svg className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
             </svg>
             <span className="text-gray-700 dark:text-gray-300">{d}</span>
@@ -91,7 +91,7 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
         disabled={loading}
         className={`no-print mt-auto w-full py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 ${
           tier.highlighted
-            ? 'bg-blue-600 text-white hover:bg-blue-700'
+            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
             : 'bg-gray-200 dark:bg-gray-800 text-gray-900 dark:text-white hover:bg-gray-300 dark:hover:bg-gray-700'
         }`}
       >
@@ -264,7 +264,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
           <button
             onClick={handleEmailClient}
             disabled={emailSending || !contactEmail}
-            className="px-3 py-1.5 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
             title={contactEmail ? `Send to ${contactEmail}` : 'No email on file'}
           >
             {emailSending ? 'Sending...' : 'Email to Client'}
@@ -349,13 +349,14 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
         {/* Header */}
         <header className="mb-16 print:mb-10">
           <div className="flex items-center justify-between mb-12">
-            <div>
-              <h2 className="text-sm font-semibold text-blue-600 uppercase tracking-wider">
-                Boxford Partners
-              </h2>
-              <p className="text-xs text-gray-500 mt-1">
-                Technology Consulting &amp; Digital Transformation
-              </p>
+            <div className="flex items-center gap-4">
+              <img src="/logo-dark.svg" alt="Boxford Partners" className="h-10 dark:hidden" />
+              <img src="/logo-light.svg" alt="Boxford Partners" className="h-10 hidden dark:block" />
+              <div className="border-l border-gray-300 dark:border-gray-700 pl-4">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Technology Consulting &amp; Digital Transformation
+                </p>
+              </div>
             </div>
             <p className="text-sm text-gray-400">{proposal.date}</p>
           </div>
@@ -421,7 +422,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
             {proposal.proposedSolution.phases.map((phase, i) => (
               <div key={i} className="p-5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-sm font-bold text-white flex-shrink-0">
+                  <div className="w-8 h-8 bg-emerald-600 rounded-full flex items-center justify-center text-sm font-bold text-white flex-shrink-0">
                     {i + 1}
                   </div>
                   <div>
@@ -457,7 +458,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
           <div className="grid sm:grid-cols-2 gap-4">
             {proposal.whyBoxford.map((reason, i) => (
               <div key={i} className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
-                <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
+                <div className="w-6 h-6 bg-emerald-600 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
                   {i + 1}
                 </div>
                 <p className="text-sm text-gray-600 dark:text-gray-400">{reason}</p>
@@ -482,17 +483,20 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
         </section>
 
         {/* Referral Program */}
-        <section className="mb-16 print:mb-10 p-6 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-2xl">
+        <section className="mb-16 print:mb-10 p-6 bg-emerald-50 dark:bg-blue-950/20 border border-emerald-200 dark:border-emerald-800 rounded-2xl">
           <h2 className="text-lg font-bold mb-2">Referral Rewards Program</h2>
           <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-            For every client you refer to Boxford Partners, <span className="font-semibold text-blue-600 dark:text-blue-400">$200 comes off your monthly rebilling for 6 months</span> — that&apos;s $1,200 in savings per referral. There is no cap on referrals. The more you share, the more you save.
+            For every client you refer to Boxford Partners, <span className="font-semibold text-emerald-600 dark:text-emerald-400">$200 comes off your monthly rebilling for 6 months</span> — that&apos;s $1,200 in savings per referral. There is no cap on referrals. The more you share, the more you save.
           </p>
         </section>
 
         {/* Footer */}
         <footer className="pt-8 border-t border-gray-200 dark:border-gray-800 text-center">
-          <p className="text-sm font-semibold text-blue-600">Boxford Partners</p>
-          <p className="text-xs text-gray-500 mt-1">hello@boxfordpartners.com &middot; boxfordpartners.com</p>
+          <div className="flex justify-center mb-3">
+            <img src="/logo-dark.svg" alt="Boxford Partners" className="h-8 dark:hidden" />
+            <img src="/logo-light.svg" alt="Boxford Partners" className="h-8 hidden dark:block" />
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">hello@boxfordpartners.com &middot; boxfordpartners.com</p>
           <p className="text-xs text-gray-400 mt-4">
             This proposal is confidential and intended solely for {proposal.companyName}.
             Valid for 30 days from {proposal.date}.
@@ -563,7 +567,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
               <button
                 onClick={handleSaveEdit}
                 disabled={editSaving}
-                className="flex-1 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                className="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors"
               >
                 {editSaving ? 'Saving...' : 'Save Changes'}
               </button>
@@ -601,7 +605,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
               <button
                 onClick={handleRetainer}
                 disabled={retainerLoading}
-                className="flex-1 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                className="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors"
               >
                 {retainerLoading ? 'Redirecting...' : 'Send to Client'}
               </button>
