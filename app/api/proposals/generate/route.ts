@@ -1,20 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const XAI_API_KEY = process.env.XAI_API_KEY
-
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -274,6 +266,8 @@ async function generateProposal(
     .map(i => `- ${i.category}: ${i.detail}`)
     .join('\n')
 
+  const hasWebsite = analysis.url && analysis.scores.overall > 0
+
   const prompt = `You are a senior consultant at Boxford Partners, a technology consulting firm that modernizes businesses through website rebuilds, AI integration, CRM systems, and marketing automation.
 
 Generate a client-facing proposal as JSON. The tone is professional and strategic — speak in business outcomes, not technical jargon. The client does not need to know about meta tags or HSTS headers; they need to understand what is costing them leads, customers, and revenue.
@@ -281,11 +275,11 @@ Generate a client-facing proposal as JSON. The tone is professional and strategi
 ## Client
 - Company: ${companyName}
 - Contact: ${contactName} (${contactEmail || 'no email'})
-- Website: ${analysis.url}
+- Website: ${analysis.url || 'No website currently (greenfield opportunity)'}
 - Brief: ${brief}
-- Overall digital health score: ${analysis.scores.overall}/100
+${hasWebsite ? `- Overall digital health score: ${analysis.scores.overall}/100` : '- Status: No existing website — greenfield build'}
 
-## Key Business Signals
+${hasWebsite ? `## Key Business Signals
 - Analytics: ${analysis.analytics.length ? analysis.analytics.join(', ') : 'None detected — no visibility into traffic or conversions'}
 - Load time: ${analysis.loadTimeMs}ms${analysis.loadTimeMs > 3000 ? ' (visitors are leaving before the page loads)' : ''}
 - Mobile-ready: ${analysis.mobile.hasViewport ? 'Yes' : 'No — over 60% of web traffic is mobile'}
@@ -294,16 +288,22 @@ Generate a client-facing proposal as JSON. The tone is professional and strategi
 - ${criticalCount} critical issue(s), ${warningCount} warnings identified
 
 ## Top Issues (frame as business problems, not technical ones)
-${topIssues || 'No major issues detected'}
+${topIssues || 'No major issues detected'}` : `## Opportunity
+This is a greenfield build — no legacy technical debt, no migration constraints. You can build the right foundation from day one:
+- Modern tech stack optimized for performance and SEO
+- Analytics and conversion tracking baked in from launch
+- Mobile-first design (60%+ of traffic is mobile)
+- Scalable architecture that grows with the business
+- No compromise on security or best practices`}
 
 ## Output Format
 Return ONLY a JSON object:
 {
-  "executiveSummary": "2-3 paragraphs. Frame the current situation as a business opportunity — what they are losing, what is possible, why now is the right time. Be specific to ${companyName}. Mention the digital health score naturally. Do NOT use technical terms.",
+  "executiveSummary": "2-3 paragraphs. Frame the current situation as a business opportunity — what they are losing, what is possible, why now is the right time. Be specific to ${companyName}. ${hasWebsite ? 'Mention the digital health score naturally.' : 'Frame the greenfield opportunity positively — no legacy debt, clean slate, modern foundation.'} Do NOT use technical terms.",
   "currentState": {
-    "overview": "Plain-language description of where their digital presence is today and what it means for their business.",
-    "strengths": ["genuine business strengths visible from the site and brief"],
-    "issues": ["business-impact framing of top problems — e.g. 'No analytics means every marketing dollar is a guess' not 'missing gtag.js'"]
+    "overview": "Plain-language description of where their digital presence is today and what it means for their business.${hasWebsite ? '' : ' For greenfield: explain the competitive advantage of starting fresh vs inheriting legacy problems.'}",
+    "strengths": ["${hasWebsite ? 'genuine business strengths visible from the site and brief' : 'business strengths from brief, industry positioning, market opportunity'}"],
+    "issues": ["${hasWebsite ? 'business-impact framing of top problems — e.g. \'No analytics means every marketing dollar is a guess\' not \'missing gtag.js\'' : 'business gaps without a website — e.g. \'No online presence means missing 70% of customers who research before buying\', \'Relying on word-of-mouth limits growth velocity\''}"]
   },
   "proposedSolution": {
     "overview": "Strategic overview of the recommended approach — phases, priorities, and why this sequence.",
@@ -552,16 +552,13 @@ async function sendInternalAuditEmail(
 </body>
 </html>`
 
-  await ses.send(new SendEmailCommand({
-    FromEmailAddress: 'Patrick Mitchell <hello@boxfordpartners.com>',
-    Destination: { ToAddresses: ['patrick@boxfordpartners.com'] },
-    Content: {
-      Simple: {
-        Subject: { Data: `[Audit] ${companyName} — ${analysis.scores.overall}/100 · ${issuesBySeverity.critical.length} critical` },
-        Body: { Html: { Data: html } },
-      },
-    },
-  }))
+  await sendEmail({
+    to: 'patrick@boxfordpartners.com',
+    subject: `[Audit] ${companyName} — ${analysis.scores.overall}/100 · ${issuesBySeverity.critical.length} critical`,
+    htmlBody: html,
+    tag: 'internal-audit',
+    trackOpens: false,
+  })
 }
 
 // ── POST Handler ──────────────────────────────────────────────

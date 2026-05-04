@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
-
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
 
 const STEP_SUBJECTS: Record<number, string> = {
   1: 'Following up on your proposal',
@@ -84,18 +76,22 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-      const html = `<pre style="font-family:sans-serif;white-space:pre-wrap;font-size:14px;line-height:1.6;max-width:560px;">${STEP_BODY(seq.step, seq.contact_name, seq.company_name, seq.proposal_id)}</pre>`
+      const textBody = STEP_BODY(seq.step, seq.contact_name, seq.company_name, seq.proposal_id)
+      const htmlBody = `<pre style="font-family:sans-serif;white-space:pre-wrap;font-size:14px;line-height:1.6;max-width:560px;">${textBody}</pre>`
 
-      await ses.send(new SendEmailCommand({
-        FromEmailAddress: 'Patrick Mitchell <hello@boxfordpartners.com>',
-        Destination: { ToAddresses: [seq.contact_email] },
-        Content: {
-          Simple: {
-            Subject: { Data: STEP_SUBJECTS[seq.step] || 'Following up' },
-            Body: { Html: { Data: html }, Text: { Data: STEP_BODY(seq.step, seq.contact_name, seq.company_name, seq.proposal_id) } },
-          },
-        },
-      }))
+      const emailResult = await sendEmail({
+        to: seq.contact_email,
+        subject: STEP_SUBJECTS[seq.step] || 'Following up',
+        htmlBody,
+        textBody,
+        tag: `sequence-step-${seq.step}`,
+        trackOpens: true,
+      })
+
+      if (!emailResult.success) {
+        console.error(`[sequence-runner] Email failed for sequence ${seq.id}:`, emailResult.error)
+        continue
+      }
 
       await sql`UPDATE sequences SET sent_at = NOW() WHERE id = ${seq.id}`
       await sql`

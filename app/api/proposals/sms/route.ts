@@ -37,9 +37,10 @@ export async function POST(request: NextRequest) {
       ? `${customMessage}\n\nView your proposal: ${trackingUrl}\n\n- Patrick Mitchell, Boxford Partners`
       : `Hi ${proposal.contact_name}, I've prepared a proposal for ${proposal.company_name}. View it here: ${trackingUrl}\n\n- Patrick Mitchell, Boxford Partners`
 
-    // Postmark SMS API (Note: Check Postmark docs for exact endpoint - this is a placeholder structure)
-    // You may need to enable SMS in your Postmark account first
-    const res = await fetch('https://api.postmarkapp.com/messages/outbound-sms', {
+    // Postmark SMS API
+    // Endpoint: https://api.postmarkapp.com/messages/outbound-messages (with MessageStream: "sms")
+    // Note: Postmark SMS requires explicit account setup and phone number provisioning
+    const res = await fetch('https://api.postmarkapp.com/messages/outbound-messages', {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
@@ -49,7 +50,8 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         From: FROM_PHONE,
         To: phoneNumber,
-        Body: message,
+        MessageStream: 'sms',
+        TextBody: message,
       }),
     })
 

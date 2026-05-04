@@ -1,19 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail, buildProposalEmail } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
-
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
-
-const FROM = 'Patrick Mitchell <hello@boxfordpartners.com>'
 
 export async function POST(request: NextRequest) {
   const { userId } = await auth()
@@ -33,75 +23,27 @@ export async function POST(request: NextRequest) {
 
     const trackingUrl = `https://boxford-crm.vercel.app/api/proposals/view/${proposalId}`
     const proposalUrl = `https://boxford-crm.vercel.app/proposals/${proposalId}`
-    const greeting = customMessage
-      ? `<p style="color:#374151;line-height:1.6;">${customMessage.replace(/\n/g, '<br>')}</p>`
-      : ''
 
-    const html = `<!DOCTYPE html>
-<html>
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;padding:40px 20px;">
-    <tr><td align="center">
-      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #e5e7eb;overflow:hidden;">
-        <!-- Header -->
-        <tr>
-          <td style="background:#1e40af;padding:28px 36px;">
-            <p style="margin:0;font-size:13px;font-weight:600;color:#93c5fd;letter-spacing:0.08em;text-transform:uppercase;">Boxford Partners</p>
-            <p style="margin:4px 0 0;font-size:11px;color:#bfdbfe;">Technology Consulting &amp; Digital Transformation</p>
-          </td>
-        </tr>
-        <!-- Body -->
-        <tr>
-          <td style="padding:36px;">
-            <p style="margin:0 0 16px;font-size:15px;color:#111827;">Hi ${proposal.contact_name},</p>
-            ${greeting}
-            <p style="margin:0 0 24px;font-size:15px;color:#374151;line-height:1.6;">
-              I've prepared a proposal for <strong>${proposal.company_name}</strong> outlining how we can work together. You can review it at the link below — it includes a full assessment, proposed approach, and investment options.
-            </p>
-            <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
-              <tr>
-                <td style="background:#1e40af;border-radius:8px;">
-                  <a href="${trackingUrl}" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">
-                    View Your Proposal &rarr;
-                  </a>
-                </td>
-              </tr>
-            </table>
-            <p style="margin:0;font-size:13px;color:#6b7280;">
-              If you have any questions before reviewing, reply to this email or reach out directly. Looking forward to it.
-            </p>
-          </td>
-        </tr>
-        <!-- Footer -->
-        <tr>
-          <td style="padding:20px 36px;border-top:1px solid #f3f4f6;">
-            <p style="margin:0;font-size:12px;color:#9ca3af;">
-              Patrick Mitchell &bull; Boxford Partners &bull; <a href="mailto:hello@boxfordpartners.com" style="color:#6b7280;">hello@boxfordpartners.com</a>
-            </p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`
+    const { html, text } = buildProposalEmail(
+      proposal.company_name,
+      proposal.contact_name,
+      trackingUrl,
+      customMessage
+    )
 
-    const plain = `Hi ${proposal.contact_name},\n\n${customMessage ? customMessage + '\n\n' : ''}I've prepared a proposal for ${proposal.company_name}. Review it here:\n\n${trackingUrl}\n\nLooking forward to connecting.\n\nPatrick Mitchell\nBoxford Partners\nhello@boxfordpartners.com`
+    const emailResult = await sendEmail({
+      to: proposal.contact_email,
+      subject: `Your Proposal from Boxford Partners — ${proposal.company_name}`,
+      htmlBody: html,
+      textBody: text,
+      tag: 'proposal',
+      trackOpens: true,
+      trackLinks: 'HtmlAndText',
+    })
 
-    await ses.send(new SendEmailCommand({
-      FromEmailAddress: FROM,
-      Destination: { ToAddresses: [proposal.contact_email] },
-      Content: {
-        Simple: {
-          Subject: { Data: `Proposal for ${proposal.company_name} — Boxford Partners` },
-          Body: {
-            Html: { Data: html },
-            Text: { Data: plain },
-          },
-        },
-      },
-    }))
+    if (!emailResult.success) {
+      return NextResponse.json({ error: emailResult.error || 'Failed to send email' }, { status: 500 })
+    }
 
     // Mark proposal as sent if still draft, log activity
     await sql`
