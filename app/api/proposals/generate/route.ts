@@ -254,7 +254,7 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
 
 async function generateProposal(
   companyName: string, contactName: string, contactEmail: string,
-  brief: string, analysis: SiteAnalysis, friendsAndFamily: boolean
+  brief: string, analysis: SiteAnalysis, discountTier: 'none' | 'friends' | 'family'
 ) {
   const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 
@@ -320,7 +320,8 @@ Return ONLY a JSON object:
 
 ## Pricing
 - Base ranges: Simple rebuild $3k–$8k | Site + CRM/email $8k–$15k | Full transformation $15k–$35k | Enterprise $25k–$60k+
-${friendsAndFamily ? '- Friends & Family: Apply 35% discount to ALL tiers. Format: "$X,XXX (F&F: $X,XXX)" where second number is 65% of first. Mention F&F pricing warmly in the executive summary.' : ''}
+${discountTier === 'friends' ? '- Friends Discount: Apply 20% discount to ALL tiers. Format: "$X,XXX (Friends: $X,XXX)" where second number is 80% of first. Mention friends pricing warmly in the executive summary.' : ''}
+${discountTier === 'family' ? '- Family Discount: Apply 35% discount to ALL tiers. Format: "$X,XXX (Family: $X,XXX)" where second number is 65% of first. Mention family pricing warmly in the executive summary.' : ''}
 - Mark recommended tier as highlighted: true
 
 ## Always Include
@@ -573,7 +574,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json()
-    const { contactId, pipelineItemId, companyName, contactName, contactEmail, companyUrl, brief, friendsAndFamily } = body
+    const { contactId, pipelineItemId, companyName, contactName, contactEmail, companyUrl, brief, discountTier } = body
 
     if (!companyName || !contactName || !brief) {
       return NextResponse.json({ error: 'companyName, contactName, and brief are required' }, { status: 400 })
@@ -609,7 +610,7 @@ export async function POST(request: NextRequest) {
 
     // Step 2: Generate client-facing proposal
     const proposalData = await generateProposal(
-      companyName, contactName, contactEmail || '', brief, analysis, !!friendsAndFamily
+      companyName, contactName, contactEmail || '', brief, analysis, discountTier || 'none'
     )
 
     // Step 3: Save to database

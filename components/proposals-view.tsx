@@ -590,7 +590,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
     contactEmail: '',
     companyUrl: '',
     brief: '',
-    friendsAndFamily: false,
+    discountTier: 'none' as 'none' | 'friends' | 'family',
   })
   const [generating, setGenerating] = useState(false)
   const [status, setStatus] = useState('')
@@ -612,7 +612,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
         contactEmail: contact.email || '',
         companyUrl: contact.metadata?.website || '',
         brief: '',
-        friendsAndFamily: false,
+        discountTier: 'none',
       })
     }
   }
@@ -639,7 +639,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
           contactEmail: form.contactEmail || null,
           companyUrl: form.companyUrl || null,
           brief: form.brief,
-          friendsAndFamily: form.friendsAndFamily,
+          discountTier: form.discountTier,
         }),
       })
 
@@ -783,16 +783,21 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
               />
             </div>
             <div className="col-span-2">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.friendsAndFamily}
-                  onChange={(e) => setForm(f => ({ ...f, friendsAndFamily: e.target.checked }))}
-                  className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary/20"
-                />
-                <span className="text-sm font-medium">Friends & Family (35% discount)</span>
-              </label>
-              <p className="text-xs text-muted-foreground mt-1 ml-6">Applies 35% discount to all pricing tiers</p>
+              <label className="block text-sm font-medium mb-1.5">Discount Tier</label>
+              <select
+                value={form.discountTier}
+                onChange={(e) => setForm(f => ({ ...f, discountTier: e.target.value as 'none' | 'friends' | 'family' }))}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="none">No discount (standard pricing)</option>
+                <option value="friends">Friends (20% off)</option>
+                <option value="family">Family (35% off)</option>
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">
+                {form.discountTier === 'friends' && 'For professional contacts and acquaintances'}
+                {form.discountTier === 'family' && 'For immediate family members'}
+                {form.discountTier === 'none' && 'Standard rates apply'}
+              </p>
             </div>
           </div>
 
