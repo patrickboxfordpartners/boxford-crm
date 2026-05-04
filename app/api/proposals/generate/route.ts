@@ -3,6 +3,8 @@ import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
 import { trackedAICall } from '@/lib/ai-usage'
+import puppeteer from 'puppeteer-core'
+import chromium from '@sparticuz/chromium'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -44,27 +46,43 @@ interface SiteAnalysis {
 
 async function analyzeSite(url: string): Promise<SiteAnalysis> {
   const startTime = Date.now()
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15000)
-
   let html = ''
-  let ssl = false
+  let ssl = url.startsWith('https://')
   const responseHeaders: Record<string, string> = {}
 
+  // Launch headless browser to render JavaScript
+  const browser = await puppeteer.launch({
+    args: chromium.args,
+    defaultViewport: chromium.defaultViewport,
+    executablePath: await chromium.executablePath(),
+    headless: chromium.headless,
+  })
+
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-      redirect: 'follow',
+    const page = await browser.newPage()
+
+    // Set mobile viewport to test responsiveness
+    await page.setViewport({ width: 375, height: 667 })
+
+    // Navigate and wait for JavaScript to execute
+    const response = await page.goto(url, {
+      waitUntil: 'networkidle0',
+      timeout: 15000,
     })
-    html = await res.text()
-    ssl = url.startsWith('https://') || res.url.startsWith('https://')
-    res.headers.forEach((val, key) => { responseHeaders[key.toLowerCase()] = val })
+
+    // Get response headers
+    if (response) {
+      const headers = response.headers()
+      Object.keys(headers).forEach(key => {
+        responseHeaders[key.toLowerCase()] = headers[key]
+      })
+    }
+
+    // Get rendered HTML after JavaScript execution
+    html = await page.content()
+
   } finally {
-    clearTimeout(timeout)
+    await browser.close()
   }
 
   const loadTimeMs = Date.now() - startTime
@@ -239,9 +257,14 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
 
   const overall = Math.round((seoScore + perfScore + mobileScore + secScore + contentScore) / 5)
 
+  // Enhanced responsive detection: check for @media queries, Tailwind classes, or viewport breakpoints
+  const hasTailwindClasses = /class="[^"]*\b(sm:|md:|lg:|xl:|2xl:)/i.test(html)
+  const hasMediaQueries = /@media|max-width|min-width/i.test(html)
+  const hasResponsiveHints = hasTailwindClasses || hasMediaQueries
+
   return {
     url, title, description, techStack, analytics, socialLinks, issues,
-    mobile: { hasViewport: !!(html.match(/<meta[^>]+viewport/i)), hasResponsiveHints: /@media|max-width|min-width/i.test(html) },
+    mobile: { hasViewport: !!(html.match(/<meta[^>]+viewport/i)), hasResponsiveHints },
     seo: { hasTitle: !!title, hasDescription: !!description, hasOgTags, hasCanonical, hasRobotsTxt, hasSitemap, hasSchema, h1Count, h2Count, titleLength: title.length, descriptionLength: description.length },
     performance: { htmlSize, externalScripts: scriptMatches.length, externalStylesheets: styleMatches.length, imageCount: imgMatches.length, imagesWithoutAlt, hasLazyLoading, hasWebP },
     security: { ssl, hasHSTS, hasCSP, hasXFrame },
