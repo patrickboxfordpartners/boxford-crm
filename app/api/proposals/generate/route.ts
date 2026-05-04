@@ -53,9 +53,9 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
   // Launch headless browser to render JavaScript
   const browser = await puppeteer.launch({
     args: chromium.args,
-    defaultViewport: chromium.defaultViewport,
+    defaultViewport: { width: 1920, height: 1080 },
     executablePath: await chromium.executablePath(),
-    headless: chromium.headless,
+    headless: true,
   })
 
   try {
