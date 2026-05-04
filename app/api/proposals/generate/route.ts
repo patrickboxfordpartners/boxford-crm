@@ -645,11 +645,12 @@ export async function POST(request: NextRequest) {
     if (companyUrl) {
       try {
         analysis = await analyzeSite(companyUrl)
-      } catch {
+      } catch (error) {
+        console.error('[proposals/generate] Site analysis failed:', error)
         analysis = {
           ...fallbackAnalysis,
           url: companyUrl,
-          issues: [{ category: 'Access', severity: 'warning', detail: 'Could not fetch website' }],
+          issues: [{ category: 'Access', severity: 'warning', detail: `Could not fetch website: ${error instanceof Error ? error.message : 'Unknown error'}` }],
           ssl: companyUrl.startsWith('https://'),
         }
       }
