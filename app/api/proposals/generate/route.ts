@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
+import { trackedAICall } from '@/lib/ai-usage'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -329,28 +330,51 @@ Add to nextSteps or whyBoxford: "Referral Reward: For every client you refer to 
 
 Return ONLY JSON, no markdown.`
 
-  const res = await fetch('https://api.x.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
-    body: JSON.stringify({
-      model: 'grok-3-latest',
-      messages: [
-        { role: 'system', content: 'You respond with valid JSON only. No markdown, no explanation.' },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.7,
-      max_tokens: 4000,
-    }),
-  })
+  // Wrapped in AI usage tracking
+  const proposal = await trackedAICall(
+    {
+      provider: 'xai',
+      model: 'grok-3',
+      operation: 'text-generation',
+      project: 'boxford-crm',
+      feature: 'proposals',
+    },
+    async () => {
+      const res = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
+        body: JSON.stringify({
+          model: 'grok-3-latest',
+          messages: [
+            { role: 'system', content: 'You respond with valid JSON only. No markdown, no explanation.' },
+            { role: 'user', content: prompt },
+          ],
+          temperature: 0.7,
+          max_tokens: 4000,
+        }),
+      })
 
-  if (!res.ok) throw new Error(`Grok API error: ${res.status}`)
-  const data = await res.json()
-  const content = data.choices?.[0]?.message?.content?.trim()
-  if (!content) throw new Error('Empty AI response')
+      if (!res.ok) throw new Error(`Grok API error: ${res.status}`)
+      const data = await res.json()
+      const content = data.choices?.[0]?.message?.content?.trim()
+      if (!content) throw new Error('Empty AI response')
 
-  const jsonStr = content.replace(/^```json?\n?/i, '').replace(/\n?```$/i, '')
-  const proposal = JSON.parse(jsonStr)
-  return { ...proposal, date: today, companyName, contactName, contactEmail }
+      const jsonStr = content.replace(/^```json?\n?/i, '').replace(/\n?```$/i, '')
+      const proposalData = JSON.parse(jsonStr)
+
+      // Extract token usage from response
+      const inputTokens = data.usage?.prompt_tokens || prompt.length / 4
+      const outputTokens = data.usage?.completion_tokens || content.length / 4
+
+      return {
+        result: { ...proposalData, date: today, companyName, contactName, contactEmail },
+        inputTokens,
+        outputTokens,
+      }
+    }
+  )
+
+  return proposal
 }
 
 // ── Internal Audit Email ──────────────────────────────────────
