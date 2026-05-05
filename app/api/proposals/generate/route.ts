@@ -120,6 +120,10 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
     [/mixpanel/i, 'Mixpanel'],
     [/intercom/i, 'Intercom'],
     [/crisp\.chat/i, 'Crisp'],
+    [/cloudflareinsights\.com|cf-beacon/i, 'Cloudflare Web Analytics'],
+    [/posthog/i, 'PostHog'],
+    [/plausible\.io/i, 'Plausible'],
+    [/umami/i, 'Umami'],
   ]
   const analytics = analyticsPatterns.filter(([p]) => p.test(html)).map(([, n]) => n)
 
