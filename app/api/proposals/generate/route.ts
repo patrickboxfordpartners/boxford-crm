@@ -3,8 +3,6 @@ import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
 import { trackedAICall } from '@/lib/ai-usage'
-import puppeteer from 'puppeteer-core'
-import chromium from '@sparticuz/chromium'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -50,42 +48,24 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
   let ssl = url.startsWith('https://')
   const responseHeaders: Record<string, string> = {}
 
-  // Launch headless browser to render JavaScript
-  const browser = await puppeteer.launch({
-    args: chromium.args,
-    defaultViewport: { width: 1920, height: 1080 },
-    executablePath: await chromium.executablePath(),
-    headless: true,
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' },
+    signal: AbortSignal.timeout(15000),
+    redirect: 'follow',
   })
 
-  try {
-    const page = await browser.newPage()
+  const headers = response.headers
+  headers.forEach((value, key) => {
+    responseHeaders[key.toLowerCase()] = value
+  })
 
-    // Set mobile viewport to test responsiveness
-    await page.setViewport({ width: 375, height: 667 })
-
-    // Navigate and wait for JavaScript to execute
-    const response = await page.goto(url, {
-      waitUntil: 'networkidle0',
-      timeout: 15000,
-    })
-
-    // Get response headers
-    if (response) {
-      const headers = response.headers()
-      Object.keys(headers).forEach(key => {
-        responseHeaders[key.toLowerCase()] = headers[key]
-      })
-    }
-
-    // Get rendered HTML after JavaScript execution
-    html = await page.content()
-
-  } finally {
-    await browser.close()
-  }
-
+  html = await response.text()
   const loadTimeMs = Date.now() - startTime
+
+  // Detect if this is a SPA/React/Next.js app (content rendered client-side)
+  const isSPA = /id=["']root["']|id=["']__next["']|__NEXT_DATA__|react-root|ng-app/i.test(html)
+  const isNextJS = /__NEXT_DATA__|_next\/static/i.test(html)
+  const isReact = /react|\/static\/js\/main\.\w+\.js/i.test(html)
 
   // Fetch robots.txt and sitemap in parallel (best-effort)
   const baseUrl = new URL(url).origin
@@ -185,6 +165,12 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
   const copyrightMatch = html.match(/(?:copyright|©)\s*(\d{4})/i)
   const copyrightYear = copyrightMatch?.[1] || null
 
+  // ── Responsive detection (SPA-aware) ──
+  const hasTailwindClasses = /class="[^"]*\b(sm:|md:|lg:|xl:|2xl:)/i.test(html)
+  const hasMediaQueries = /@media|max-width|min-width/i.test(html)
+  const hasTailwindCSS = /tailwind/i.test(html)
+  const hasResponsiveHints = hasTailwindClasses || hasMediaQueries || hasTailwindCSS || isSPA
+
   // ── Build issues list ──
   const issues: SiteAnalysis['issues'] = []
   if (!ssl)                     issues.push({ category: 'Security',     severity: 'critical', detail: 'Site does not use HTTPS' })
@@ -195,7 +181,7 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
 
   if (!html.match(/<meta[^>]+viewport/i))
                                 issues.push({ category: 'Mobile',       severity: 'critical', detail: 'Missing viewport meta tag — not mobile-friendly' })
-  if (!/@media|max-width|min-width/i.test(html))
+  if (!hasResponsiveHints && !isSPA)
                                 issues.push({ category: 'Mobile',       severity: 'warning',  detail: 'No responsive breakpoints detected' })
 
   if (!title)                   issues.push({ category: 'SEO',          severity: 'critical', detail: 'Missing page title' })
@@ -208,7 +194,7 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
   if (!hasSchema)               issues.push({ category: 'SEO',          severity: 'warning',  detail: 'No structured data / schema markup — missing rich results eligibility' })
   if (!hasRobotsTxt)            issues.push({ category: 'SEO',          severity: 'warning',  detail: 'No robots.txt found' })
   if (!hasSitemap)              issues.push({ category: 'SEO',          severity: 'warning',  detail: 'No sitemap.xml found — search crawlers work harder to discover pages' })
-  if (h1Count === 0)            issues.push({ category: 'SEO',          severity: 'warning',  detail: 'No H1 tag found on page' })
+  if (h1Count === 0 && !isSPA)  issues.push({ category: 'SEO',          severity: 'warning',  detail: 'No H1 tag found on page' })
   if (h1Count > 1)              issues.push({ category: 'SEO',          severity: 'info',     detail: `Multiple H1 tags (${h1Count}) — can dilute page focus` })
 
   if (loadTimeMs > 5000)        issues.push({ category: 'Performance',  severity: 'critical', detail: `Very slow load: ${(loadTimeMs / 1000).toFixed(1)}s — users abandon at 3s` })
@@ -226,9 +212,9 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
   if (copyrightYear && parseInt(copyrightYear) < new Date().getFullYear() - 1)
                                 issues.push({ category: 'Content',      severity: 'info',     detail: `Copyright year shows ${copyrightYear} — looks unmaintained` })
   if (analytics.length === 0)   issues.push({ category: 'Analytics',    severity: 'critical', detail: 'No analytics platform detected — flying blind on traffic and conversions' })
-  if (!hasContactInfo)          issues.push({ category: 'Conversion',   severity: 'warning',  detail: 'No visible phone number or email address detected on page' })
-  if (!hasCTA)                  issues.push({ category: 'Conversion',   severity: 'warning',  detail: 'No clear call-to-action detected — visitors have nowhere to go' })
-  if (!hasEmailCapture)         issues.push({ category: 'Conversion',   severity: 'info',     detail: 'No email capture form — missing lead generation opportunity' })
+  if (!hasContactInfo && !isSPA) issues.push({ category: 'Conversion',  severity: 'warning',  detail: 'No visible phone number or email address detected on page' })
+  if (!hasCTA && !isSPA)        issues.push({ category: 'Conversion',   severity: 'warning',  detail: 'No clear call-to-action detected — visitors have nowhere to go' })
+  if (!hasEmailCapture && !isSPA) issues.push({ category: 'Conversion', severity: 'info',     detail: 'No email capture form — missing lead generation opportunity' })
   if (!hasLiveChat)             issues.push({ category: 'Conversion',   severity: 'info',     detail: 'No live chat tool — conversion rate lift of 10–30% typical' })
 
   // ── Scores (0–100) ──
@@ -246,21 +232,16 @@ async function analyzeSite(url: string): Promise<SiteAnalysis> {
 
   const mobileScore = Math.max(0, 100
     - (!html.match(/<meta[^>]+viewport/i) ? 50 : 0)
-    - (!/@media|max-width|min-width/i.test(html) ? 30 : 0))
+    - (!hasResponsiveHints && !isSPA ? 30 : 0))
 
   const secScore = Math.max(0, 100
     - (!ssl ? 50 : 0) - (!hasHSTS ? 20 : 0) - (!hasCSP ? 15 : 0) - (!hasXFrame ? 10 : 0))
 
   const contentScore = Math.max(0, 100
-    - (!hasContactInfo ? 20 : 0) - (!hasCTA ? 20 : 0) - (!hasEmailCapture ? 15 : 0)
+    - (!hasContactInfo && !isSPA ? 20 : 0) - (!hasCTA && !isSPA ? 20 : 0) - (!hasEmailCapture && !isSPA ? 15 : 0)
     - (analytics.length === 0 ? 25 : 0) - (!hasLiveChat ? 10 : 0))
 
   const overall = Math.round((seoScore + perfScore + mobileScore + secScore + contentScore) / 5)
-
-  // Enhanced responsive detection: check for @media queries, Tailwind classes, or viewport breakpoints
-  const hasTailwindClasses = /class="[^"]*\b(sm:|md:|lg:|xl:|2xl:)/i.test(html)
-  const hasMediaQueries = /@media|max-width|min-width/i.test(html)
-  const hasResponsiveHints = hasTailwindClasses || hasMediaQueries
 
   return {
     url, title, description, techStack, analytics, socialLinks, issues,
