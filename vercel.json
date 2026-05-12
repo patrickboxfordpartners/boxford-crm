@@ -13,6 +13,22 @@
     {
       "path": "/api/cron/sequence-runner",
       "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/prospecting-signals",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/prospecting-audit",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/prospecting-generate",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/prospecting-notify",
+      "schedule": "0 10 * * *"
     }
   ]
 }

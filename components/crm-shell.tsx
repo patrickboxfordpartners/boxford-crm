@@ -16,6 +16,7 @@ import { WorkflowBuilder } from "@/components/workflow-builder"
 import { AgentHealthDashboard } from "@/components/agent-health-dashboard"
 import { ProposalsView } from "@/components/proposals-view"
 import { ReferralsView } from "@/components/referrals-view"
+import { ProspectingView } from "@/components/prospecting-view"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -33,6 +34,8 @@ function MainContent() {
       return <InboxView />
     case "analytics":
       return <AnalyticsView />
+    case "prospecting":
+      return <ProspectingView />
     case "referrals":
       return <ReferralsView />
     case "settings":
