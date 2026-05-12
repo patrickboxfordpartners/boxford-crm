@@ -301,10 +301,26 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
             Mark as Sent
           </button>
           <button
-            onClick={() => window.print()}
+            onClick={async () => {
+              const res = await fetch(`/api/proposals/${proposalId}/pdf`)
+              if (!res.ok) { alert('PDF generation failed'); return }
+              const blob = await res.blob()
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `Boxford-Proposal-${proposal.companyName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`
+              a.click()
+              URL.revokeObjectURL(url)
+            }}
             className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:opacity-90 transition-colors"
           >
-            Export PDF
+            Download PDF
+          </button>
+          <button
+            onClick={() => window.print()}
+            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+          >
+            Print
           </button>
         </div>
       </div>

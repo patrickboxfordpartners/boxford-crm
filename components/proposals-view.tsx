@@ -591,6 +591,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
     companyUrl: '',
     brief: '',
     discountTier: 'none' as 'none' | 'friends' | 'family',
+    pricingNotes: '',
   })
   const [generating, setGenerating] = useState(false)
   const [status, setStatus] = useState('')
@@ -613,6 +614,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
         companyUrl: contact.metadata?.website || '',
         brief: '',
         discountTier: 'none',
+        pricingNotes: '',
       })
     }
   }
@@ -640,6 +642,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
           companyUrl: form.companyUrl || null,
           brief: form.brief,
           discountTier: form.discountTier,
+          pricingNotes: form.pricingNotes || null,
         }),
       })
 
@@ -798,6 +801,16 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
                 {form.discountTier === 'family' && 'For immediate family members'}
                 {form.discountTier === 'none' && 'Standard rates apply'}
               </p>
+            </div>
+            <div className="col-span-2">
+              <label className="block text-sm font-medium mb-1.5">Pricing Notes <span className="text-muted-foreground font-normal">(internal, not shown to client)</span></label>
+              <textarea
+                value={form.pricingNotes}
+                onChange={(e) => setForm(f => ({ ...f, pricingNotes: e.target.value }))}
+                placeholder="e.g. 'This is a custom app build, not a website. Minimum $15k. They mentioned a $25k budget.' or 'Price aggressively, we want this deal.'"
+                rows={2}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+              />
             </div>
           </div>
 

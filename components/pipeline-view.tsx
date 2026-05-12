@@ -32,6 +32,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   const contact = contacts.find(c => c.id === item.contactId)
   const [companyUrl, setCompanyUrl] = useState(contact?.metadata?.website as string || '')
   const [brief, setBrief] = useState('')
+  const [pricingNotes, setPricingNotes] = useState('')
   const [friendsAndFamily, setFriendsAndFamily] = useState(false)
   const [loading, setLoading] = useState(false)
   const [status, setStatus] = useState('')
@@ -57,6 +58,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
           companyUrl: companyUrl || undefined,
           brief,
           friendsAndFamily,
+          pricingNotes: pricingNotes || null,
         }),
       })
 
@@ -132,6 +134,17 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
               required
               rows={4}
               placeholder="What does the client need? Website rebuild, AI integration, CRM, email automation..."
+              className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1.5">Pricing Notes <span className="font-normal">(internal only)</span></label>
+            <textarea
+              value={pricingNotes}
+              onChange={e => setPricingNotes(e.target.value)}
+              rows={2}
+              placeholder="e.g. 'Custom app build, min $15k' or 'Budget is $25k' or 'Price aggressively'"
               className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border focus:outline-none focus:ring-1 focus:ring-primary resize-none"
             />
           </div>

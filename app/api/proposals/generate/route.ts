@@ -2,20 +2,93 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
-import { trackedAICall } from '@/lib/ai-usage'
-import { analyzeSite, type SiteAnalysis } from '@/lib/site-analyzer'
+import { generateWithClaude } from '@/lib/claude'
+import { type SiteAnalysis } from '@/lib/site-analyzer'
+import { deepSiteAudit, type DeepSiteAnalysis } from '@/lib/site-audit'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const XAI_API_KEY = process.env.XAI_API_KEY
+const PROPOSAL_SYSTEM_PROMPT = `You are a senior consultant at Boxford Partners, a technology consulting firm that modernizes businesses through website rebuilds, AI integration, CRM systems, and marketing automation.
+
+You generate client-facing proposals as JSON. The tone is professional and strategic — speak in business outcomes, not technical jargon. The client does not need to know about meta tags or HSTS headers; they need to understand what is costing them leads, customers, and revenue.
+
+## CRITICAL: Pricing Instructions Override Everything
+
+If the user provides "Pricing Notes" in the client section below, those are INTERNAL INSTRUCTIONS from the consultant. They override all other pricing logic. Follow them exactly. They may specify:
+- A minimum or maximum price
+- A specific tier structure
+- That this is a custom application (not a website)
+- Budget the client has shared
+- Any other pricing constraint
+
+If no pricing notes are given, determine price yourself using these rules:
+
+## Pricing Must Be Unique Per Client
+
+Every proposal MUST have different pricing. You determine price by:
+
+1. SCOPE: Count the actual deliverables requested in the brief. More deliverables = higher price.
+2. COMPLEXITY: A custom AI tool costs more than a contact form. An e-commerce site costs more than a brochure site. Integration with 3rd-party systems adds cost.
+3. COMPANY SIGNALS: If the site runs on enterprise platforms (Salesforce, HubSpot Enterprise, custom), price higher. If it is a WordPress brochure site for a local business, price lower.
+4. URGENCY: If the brief mentions deadlines or speed, factor in rush pricing.
+5. SITE HEALTH: A site scoring below 40 needs more remediation work. A site above 70 needs less foundational work.
+
+NEVER default to the same prices. A local plumber needing a basic website gets $3,500-$7,000. A mid-market SaaS needing AI + CRM + redesign gets $18,000-$45,000. Price from the deliverables UP, not from a template down.
+
+## Tier Strategy
+
+Create three tiers where each tier genuinely differs in what it delivers:
+- Tier 1 (entry): Solves the most urgent problem only. Stripped to essentials.
+- Tier 2 (recommended, highlighted: true): Solves the brief comprehensively. This is what you would actually recommend.
+- Tier 3 (premium): Adds ongoing value, retainer components, or stretch goals beyond the brief.
+
+Name the tiers based on what they actually deliver (e.g., "Quick Win", "Full Rebuild", "Growth Engine") — NOT generic names like "Foundation/Growth/Enterprise" every time.
+
+The gap between tiers should be meaningful: Tier 2 should be 1.5-2.5x Tier 1. Tier 3 should be 1.5-2x Tier 2.
+
+## Pricing Reference (use as guardrails, not defaults)
+- Simple brochure site (5 pages, no integrations): $3,000-$6,000
+- Business site with forms + analytics: $5,000-$10,000
+- Site + CRM + email sequences: $8,000-$18,000
+- E-commerce or complex web app: $12,000-$30,000
+- Full transformation (site + AI + CRM + automation): $18,000-$45,000
+- Enterprise ongoing (retainer + builds): $30,000-$60,000+
+
+## Output Format
+Return ONLY a JSON object with this structure:
+{
+  "executiveSummary": "2-3 paragraphs. Frame the current situation as a business opportunity — what they are losing, what is possible, why now is the right time. Be specific to the company. Do NOT use technical terms.",
+  "currentState": {
+    "overview": "Plain-language description of where their digital presence is today and what it means for their business.",
+    "strengths": ["genuine business strengths visible from the site and brief"],
+    "issues": ["business-impact framing of top problems — e.g. 'No analytics means every marketing dollar is a guess' not 'missing gtag.js'"]
+  },
+  "proposedSolution": {
+    "overview": "Strategic overview of the recommended approach — phases, priorities, and why this sequence.",
+    "phases": [{ "name": "...", "description": "...", "deliverables": ["..."], "timeline": "X weeks" }]
+  },
+  "pricing": [
+    { "name": "Descriptive Tier Name", "price": "$X,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["specific items THIS tier includes"], "highlighted": false },
+    { "name": "Descriptive Tier Name", "price": "$X,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["specific items THIS tier includes"], "highlighted": true },
+    { "name": "Descriptive Tier Name", "price": "$XX,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["specific items THIS tier includes"], "highlighted": false }
+  ],
+  "whyBoxford": ["3-5 reasons — outcomes-focused, not feature lists"],
+  "nextSteps": ["3-4 concrete steps"]
+}
+
+## Always Include
+Add to nextSteps or whyBoxford: "Referral Reward: For every client you refer to Boxford Partners, $200 comes off your monthly rebilling for 6 months, $1,200 in savings per referral."
+
+Return ONLY JSON, no markdown fences, no explanation.`
 
 
 // ── AI Generation (client-facing, 30k ft view) ───────────────
 
 async function generateProposal(
   companyName: string, contactName: string, contactEmail: string,
-  brief: string, analysis: SiteAnalysis, discountTier: 'none' | 'friends' | 'family'
+  brief: string, analysis: SiteAnalysis, discountTier: 'none' | 'friends' | 'family',
+  pricingNotes?: string
 ) {
   const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 
@@ -29,11 +102,19 @@ async function generateProposal(
 
   const hasWebsite = analysis.url && analysis.scores.overall > 0
 
-  const prompt = `You are a senior consultant at Boxford Partners, a technology consulting firm that modernizes businesses through website rebuilds, AI integration, CRM systems, and marketing automation.
+  const discountInstruction = discountTier === 'friends'
+    ? '\n- Friends Discount: Apply 20% discount to ALL tiers. Format: "$X,XXX (Friends: $X,XXX)" where second number is 80% of first. Mention friends pricing warmly in the executive summary.'
+    : discountTier === 'family'
+      ? '\n- Family Discount: Apply 35% discount to ALL tiers. Format: "$X,XXX (Family: $X,XXX)" where second number is 65% of first. Mention family pricing warmly in the executive summary.'
+      : ''
 
-Generate a client-facing proposal as JSON. The tone is professional and strategic — speak in business outcomes, not technical jargon. The client does not need to know about meta tags or HSTS headers; they need to understand what is costing them leads, customers, and revenue.
+  const issueCount = analysis.issues.length
+  const hasAnalytics = analysis.analytics?.length > 0
+  const hasSocialPresence = analysis.socialLinks?.length > 0
+  const pageCount = analysis.seo?.h1Count || 0
+  const imageCount = analysis.performance?.imageCount || 0
 
-## Client
+  const userPrompt = `## Client
 - Company: ${companyName}
 - Contact: ${contactName} (${contactEmail || 'no email'})
 - Website: ${analysis.url || 'No website currently (greenfield opportunity)'}
@@ -41,100 +122,44 @@ Generate a client-facing proposal as JSON. The tone is professional and strategi
 ${hasWebsite ? `- Overall digital health score: ${analysis.scores.overall}/100` : '- Status: No existing website — greenfield build'}
 
 ${hasWebsite ? `## Key Business Signals
-- Analytics: ${analysis.analytics.length ? analysis.analytics.join(', ') : 'None detected — no visibility into traffic or conversions'}
+- Analytics: ${hasAnalytics ? analysis.analytics.join(', ') : 'None detected — no visibility into traffic or conversions'}
 - Load time: ${analysis.loadTimeMs}ms${analysis.loadTimeMs > 3000 ? ' (visitors are leaving before the page loads)' : ''}
 - Mobile-ready: ${analysis.mobile.hasViewport ? 'Yes' : 'No — over 60% of web traffic is mobile'}
 - Platform: ${analysis.techStack.join(', ')}
-- Social presence: ${analysis.socialLinks.length ? analysis.socialLinks.join(', ') : 'Not detected'}
+- Social presence: ${hasSocialPresence ? analysis.socialLinks.join(', ') : 'Not detected'}
 - ${criticalCount} critical issue(s), ${warningCount} warnings identified
+- Total issues found: ${issueCount}
+- Images on page: ${imageCount}
+- Has blog/content section: ${analysis.content?.hasBlog ? 'Yes' : 'No'}
+- Has email capture: ${analysis.content?.hasEmailCapture ? 'Yes' : 'No'}
+- Has live chat: ${analysis.content?.hasLiveChat ? 'Yes' : 'No'}
+- Security score: ${analysis.scores.security}/100
+- SEO score: ${analysis.scores.seo}/100
+
+## Pricing Signals (use these to differentiate)
+- Complexity hint: ${analysis.techStack.includes('WordPress') || analysis.techStack.includes('Wix') || analysis.techStack.includes('Squarespace') ? 'Basic platform — likely a simpler business' : analysis.techStack.includes('React') || analysis.techStack.includes('Next.js') || analysis.techStack.includes('Angular') ? 'Modern framework — likely a tech-savvy or larger business' : 'Custom or unknown — assess from brief'}
+- Content volume: ${imageCount > 20 ? 'High (20+ images) — content-heavy site, migration will be significant' : imageCount > 5 ? 'Medium — moderate content' : 'Low — lightweight site'}
+- Integration complexity: ${hasAnalytics ? 'Already has tracking — some integrations in place' : 'No existing integrations — starting from zero'}
 
 ## Top Issues (frame as business problems, not technical ones)
 ${topIssues || 'No major issues detected'}` : `## Opportunity
-This is a greenfield build — no legacy technical debt, no migration constraints. You can build the right foundation from day one:
+This is a greenfield build — no legacy technical debt, no migration constraints. Build the right foundation from day one:
 - Modern tech stack optimized for performance and SEO
 - Analytics and conversion tracking baked in from launch
 - Mobile-first design (60%+ of traffic is mobile)
 - Scalable architecture that grows with the business
 - No compromise on security or best practices`}
+${discountInstruction}
+${pricingNotes ? `\n## Pricing Notes (INTERNAL — follow these instructions exactly, do NOT include them in the proposal text)\n${pricingNotes}` : ''}
 
-## Output Format
-Return ONLY a JSON object:
-{
-  "executiveSummary": "2-3 paragraphs. Frame the current situation as a business opportunity — what they are losing, what is possible, why now is the right time. Be specific to ${companyName}. ${hasWebsite ? 'Mention the digital health score naturally.' : 'Frame the greenfield opportunity positively — no legacy debt, clean slate, modern foundation.'} Do NOT use technical terms.",
-  "currentState": {
-    "overview": "Plain-language description of where their digital presence is today and what it means for their business.${hasWebsite ? '' : ' For greenfield: explain the competitive advantage of starting fresh vs inheriting legacy problems.'}",
-    "strengths": ["${hasWebsite ? 'genuine business strengths visible from the site and brief' : 'business strengths from brief, industry positioning, market opportunity'}"],
-    "issues": ["${hasWebsite ? 'business-impact framing of top problems — e.g. \'No analytics means every marketing dollar is a guess\' not \'missing gtag.js\'' : 'business gaps without a website — e.g. \'No online presence means missing 70% of customers who research before buying\', \'Relying on word-of-mouth limits growth velocity\''}"]
-  },
-  "proposedSolution": {
-    "overview": "Strategic overview of the recommended approach — phases, priorities, and why this sequence.",
-    "phases": [{ "name": "...", "description": "...", "deliverables": ["..."], "timeline": "X weeks" }]
-  },
-  "pricing": [
-    { "name": "Foundation", "price": "$X,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["..."], "highlighted": false },
-    { "name": "Growth", "price": "$X,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["..."], "highlighted": true },
-    { "name": "Enterprise", "price": "$XX,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["..."], "highlighted": false }
-  ],
-  "whyBoxford": ["3-5 reasons — outcomes-focused, not feature lists"],
-  "nextSteps": ["3-4 concrete steps"]
-}
+Generate the proposal JSON for ${companyName} now. Remember: price from the ACTUAL scope and complexity described above, not from defaults.`
 
-## Pricing
-- Base ranges: Simple rebuild $3k–$8k | Site + CRM/email $8k–$15k | Full transformation $15k–$35k | Enterprise $25k–$60k+
-${discountTier === 'friends' ? '- Friends Discount: Apply 20% discount to ALL tiers. Format: "$X,XXX (Friends: $X,XXX)" where second number is 80% of first. Mention friends pricing warmly in the executive summary.' : ''}
-${discountTier === 'family' ? '- Family Discount: Apply 35% discount to ALL tiers. Format: "$X,XXX (Family: $X,XXX)" where second number is 65% of first. Mention family pricing warmly in the executive summary.' : ''}
-- Mark recommended tier as highlighted: true
+  const proposalData = await generateWithClaude(PROPOSAL_SYSTEM_PROMPT, userPrompt, {
+    project: 'boxford-crm',
+    feature: 'proposals',
+  })
 
-## Always Include
-Add to nextSteps or whyBoxford: "Referral Reward: For every client you refer to Boxford Partners, $200 comes off your monthly rebilling for 6 months — $1,200 in savings per referral."
-
-Return ONLY JSON, no markdown.`
-
-  // Wrapped in AI usage tracking
-  const proposal = await trackedAICall(
-    {
-      provider: 'xai',
-      model: 'grok-3',
-      operation: 'text-generation',
-      project: 'boxford-crm',
-      feature: 'proposals',
-    },
-    async () => {
-      const res = await fetch('https://api.x.ai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
-        body: JSON.stringify({
-          model: 'grok-3-latest',
-          messages: [
-            { role: 'system', content: 'You respond with valid JSON only. No markdown, no explanation.' },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.7,
-          max_tokens: 4000,
-        }),
-      })
-
-      if (!res.ok) throw new Error(`Grok API error: ${res.status}`)
-      const data = await res.json()
-      const content = data.choices?.[0]?.message?.content?.trim()
-      if (!content) throw new Error('Empty AI response')
-
-      const jsonStr = content.replace(/^```json?\n?/i, '').replace(/\n?```$/i, '')
-      const proposalData = JSON.parse(jsonStr)
-
-      // Extract token usage from response
-      const inputTokens = data.usage?.prompt_tokens || prompt.length / 4
-      const outputTokens = data.usage?.completion_tokens || content.length / 4
-
-      return {
-        result: { ...proposalData, date: today, companyName, contactName, contactEmail },
-        inputTokens,
-        outputTokens,
-      }
-    }
-  )
-
-  return proposal
+  return { ...proposalData, date: today, companyName, contactName, contactEmail }
 }
 
 // ── Internal Audit Email ──────────────────────────────────────
@@ -352,13 +377,9 @@ export async function POST(request: NextRequest) {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!XAI_API_KEY) {
-    return NextResponse.json({ error: 'XAI_API_KEY not configured' }, { status: 500 })
-  }
-
   try {
     const body = await request.json()
-    const { contactId, pipelineItemId, companyName, contactName, contactEmail, companyUrl, brief, discountTier } = body
+    const { contactId, pipelineItemId, companyName, contactName, contactEmail, companyUrl, brief, discountTier, templateId, pricingNotes } = body
 
     if (!companyName || !contactName || !brief) {
       return NextResponse.json({ error: 'companyName, contactName, and brief are required' }, { status: 400 })
@@ -377,31 +398,34 @@ export async function POST(request: NextRequest) {
       scores: { seo: 0, performance: 0, mobile: 0, security: 0, content: 0, overall: 0 },
     }
 
-    // Step 1: Analyze site
-    let analysis: SiteAnalysis = fallbackAnalysis
+    // Step 1: Deep site audit (Playwright + Lighthouse)
+    let analysis: SiteAnalysis | DeepSiteAnalysis = fallbackAnalysis
+    let screenshotBase64: string | null = null
     if (companyUrl) {
       try {
-        analysis = await analyzeSite(companyUrl)
+        const deepAnalysis = await deepSiteAudit(companyUrl)
+        analysis = deepAnalysis
+        screenshotBase64 = deepAnalysis.screenshot || null
       } catch (error) {
-        console.error('[proposals/generate] Site analysis failed:', error)
+        console.error('[proposals/generate] Site audit failed:', error)
         analysis = {
           ...fallbackAnalysis,
           url: companyUrl,
-          issues: [{ category: 'Access', severity: 'warning', detail: `Could not fetch website: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+          issues: [{ category: 'Access', severity: 'warning', detail: `Could not audit website: ${error instanceof Error ? error.message : 'Unknown error'}` }],
           ssl: companyUrl.startsWith('https://'),
         }
       }
     }
 
-    // Step 2: Generate client-facing proposal
+    // Step 2: Generate client-facing proposal with Claude
     const proposalData = await generateProposal(
-      companyName, contactName, contactEmail || '', brief, analysis, discountTier || 'none'
+      companyName, contactName, contactEmail || '', brief, analysis, discountTier || 'none', pricingNotes || undefined
     )
 
-    // Step 3: Save to database
+    // Step 3: Save to database (with screenshot + template reference)
     const result = await sql`
-      INSERT INTO proposals (contact_id, pipeline_item_id, company_name, contact_name, contact_email, company_url, brief, proposal_data, analysis_data)
-      VALUES (${contactId || null}, ${pipelineItemId || null}, ${companyName}, ${contactName}, ${contactEmail || null}, ${companyUrl || null}, ${brief}, ${JSON.stringify(proposalData)}, ${JSON.stringify(analysis)})
+      INSERT INTO proposals (contact_id, pipeline_item_id, company_name, contact_name, contact_email, company_url, brief, proposal_data, analysis_data, template_id, screenshot_base64)
+      VALUES (${contactId || null}, ${pipelineItemId || null}, ${companyName}, ${contactName}, ${contactEmail || null}, ${companyUrl || null}, ${brief}, ${JSON.stringify(proposalData)}, ${JSON.stringify(analysis)}, ${templateId || null}, ${screenshotBase64})
       RETURNING *`
 
     const proposal = result[0]
@@ -421,7 +445,7 @@ export async function POST(request: NextRequest) {
       await sql`UPDATE contacts SET last_activity_at = NOW() WHERE id = ${contactId}`
     }
 
-    // Step 6: Send internal audit email (fire-and-forget — don't block the response)
+    // Step 6: Send internal audit email (fire-and-forget)
     if (companyUrl && analysis.url) {
       sendInternalAuditEmail(companyName, contactName, contactEmail || '', companyUrl, brief, analysis, proposal.id)
         .catch(err => console.error('[audit-email] Failed to send:', err))
