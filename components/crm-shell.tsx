@@ -22,6 +22,7 @@ import { DealHealthView } from "@/components/deal-health-view"
 import { DeliverabilityView } from "@/components/deliverability-view"
 import { PerformanceView } from "@/components/performance-view"
 import { PipelineVelocityView } from "@/components/pipeline-velocity-view"
+import { CommandCenter } from "@/components/command-center"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -65,8 +66,10 @@ function MainContent() {
       return <AskCopilot />
     case "deal-health":
       return <DealHealthView />
+    case "command-center":
+      return <CommandCenter />
     default:
-      return <ContactsView />
+      return <CommandCenter />
   }
 }
 

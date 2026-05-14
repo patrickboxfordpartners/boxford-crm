@@ -1,10 +1,11 @@
 "use client"
 
 import { useCRM } from "@/lib/crm-context"
-import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, Activity, Cpu, MessageSquare, Workflow, TestTube, Heart, FileText, GitMerge, Crosshair, Sparkles, ShieldAlert, Send, TrendingUp, Zap } from "lucide-react"
+import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, Activity, Cpu, MessageSquare, Workflow, TestTube, Heart, FileText, GitMerge, Crosshair, Sparkles, ShieldAlert, Send, TrendingUp, Zap, LayoutDashboard } from "lucide-react"
 import agentConfig from "@/agent.config"
 
 const NAV_ITEMS = [
+  { id: "command-center", label: "Command Center", icon: LayoutDashboard },
   { id: "contacts",    label: "Contacts",    icon: Users },
   { id: "pipeline",    label: "Pipeline",    icon: Kanban },
   { id: "deal-health", label: "Deal Health", icon: ShieldAlert },
