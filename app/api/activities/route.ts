@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { extractTasksFromActivity, advanceStageFromActivity } from '@/lib/auto-actions'
 
 export async function POST(request: NextRequest) {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   try {
-    const { contact_id, type, description } = await request.json()
+    const { contact_id, type, description, workspace } = await request.json()
     if (!contact_id || !type || !description) {
       return NextResponse.json({ error: 'contact_id, type, description required' }, { status: 400 })
     }
@@ -17,7 +18,19 @@ export async function POST(request: NextRequest) {
       VALUES (${contact_id}, ${type}, ${description}, ${today})
       RETURNING *`
     await sql`UPDATE contacts SET last_activity_at = NOW(), updated_at = NOW() WHERE id = ${contact_id}`
-    return NextResponse.json({ activity: result[0] })
+
+    const activity = result[0] as any
+    const ws = workspace || 'Real Estate'
+
+    // Fire-and-forget: extract tasks + advance stage based on activity type
+    if (type === 'note' || type === 'email' || type === 'call' || type === 'meeting') {
+      extractTasksFromActivity(activity.id, contact_id, description, ws).catch(() => {})
+    }
+    if (type === 'meeting' || type === 'email') {
+      advanceStageFromActivity(contact_id, type).catch(() => {})
+    }
+
+    return NextResponse.json({ activity })
   } catch (error) {
     console.error('POST /api/activities error:', error)
     return NextResponse.json({ error: 'Failed to log activity' }, { status: 500 })

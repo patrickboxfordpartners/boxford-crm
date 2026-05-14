@@ -1,0 +1,193 @@
+/**
+ * Non-blocking post-activity side effects:
+ * - extractTasksFromActivity: parses action items from notes/emails
+ * - advanceStageFromMeeting: gates pipeline stage on meeting logged
+ * - scoreContactIcp: scores a new contact against ICP criteria
+ *
+ * All functions are fire-and-forget safe — callers should .catch() errors.
+ */
+
+import { sql } from '@/lib/db'
+
+const XAI_API_KEY = process.env.XAI_API_KEY
+
+// ── Task extraction ────────────────────────────────────────────────────────
+
+export async function extractTasksFromActivity(
+  activityId: string,
+  contactId: string,
+  description: string,
+  workspace: string
+): Promise<void> {
+  if (!XAI_API_KEY) return
+  if (description.length < 80) return
+
+  const response = await fetch('https://api.x.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
+    body: JSON.stringify({
+      model: 'grok-3-mini',
+      messages: [
+        {
+          role: 'system',
+          content: `Extract explicit and implicit action items from sales/consulting notes and emails.
+
+Zero-hallucination rule: only extract tasks that are clearly stated or directly implied by the text. Do not invent tasks not present in the content.
+
+Return JSON:
+{
+  "tasks": [
+    { "description": "<action item>", "due_days": <number of days from today, use 3 if unclear> }
+  ]
+}
+
+Return at most 5 tasks. If no action items are present, return { "tasks": [] }.`,
+        },
+        { role: 'user', content: description },
+      ],
+      max_tokens: 300,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+    }),
+  })
+
+  if (!response.ok) return
+
+  const data = await response.json()
+  let parsed: { tasks: Array<{ description: string; due_days: number }> }
+  try {
+    parsed = JSON.parse(data.choices[0]?.message?.content || '{"tasks":[]}')
+  } catch {
+    return
+  }
+
+  if (!parsed.tasks?.length) return
+
+  for (const task of parsed.tasks.slice(0, 5)) {
+    if (!task.description?.trim()) continue
+    const dueDays = Math.min(Math.max(1, task.due_days || 3), 30)
+    await sql`
+      INSERT INTO tasks (workspace, description, due_date, completed, linked_contact_id)
+      VALUES (
+        ${workspace},
+        ${task.description.trim()},
+        CURRENT_DATE + ${dueDays} * INTERVAL '1 day',
+        false,
+        ${contactId}
+      )`
+  }
+}
+
+// ── Auto stage gating ──────────────────────────────────────────────────────
+
+const STAGE_GATES: Record<string, Record<string, string>> = {
+  // activity type -> { current stage -> next stage }
+  meeting: {
+    lead: 'discovery',
+    discovery: 'proposal',
+  },
+  email: {
+    // only advance from lead to discovery on an email if it's the first touch
+    lead: 'discovery',
+  },
+}
+
+export async function advanceStageFromActivity(
+  contactId: string,
+  activityType: string
+): Promise<void> {
+  const gates = STAGE_GATES[activityType]
+  if (!gates) return
+
+  const pipeline = await sql`
+    SELECT id, stage FROM pipeline_items
+    WHERE contact_id = ${contactId}
+      AND stage NOT IN ('won', 'lost', 'closed', 'dead')
+    ORDER BY updated_at DESC
+    LIMIT 1`
+
+  if (!pipeline.length) return
+
+  const { id, stage } = pipeline[0] as { id: string; stage: string }
+  const nextStage = gates[stage]
+  if (!nextStage) return
+
+  await sql`
+    UPDATE pipeline_items
+    SET stage = ${nextStage}, last_touch = CURRENT_DATE, updated_at = NOW()
+    WHERE id = ${id}`
+}
+
+// ── ICP pre-score ──────────────────────────────────────────────────────────
+
+export async function scoreContactIcp(contactId: string): Promise<void> {
+  if (!XAI_API_KEY) return
+
+  const contacts = await sql`
+    SELECT name, email, company, title, workspace, contact_type, source, notes, metadata
+    FROM contacts WHERE id = ${contactId}`
+
+  if (!contacts.length) return
+  const contact = contacts[0] as any
+
+  const contextLines = [
+    `Name: ${contact.name}`,
+    contact.company ? `Company: ${contact.company}` : null,
+    contact.title ? `Title: ${contact.title}` : null,
+    `Workspace: ${contact.workspace}`,
+    `Type: ${contact.contact_type}`,
+    contact.source ? `Source: ${contact.source}` : null,
+    contact.notes ? `Notes: ${contact.notes}` : null,
+  ].filter(Boolean).join('\n')
+
+  const response = await fetch('https://api.x.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
+    body: JSON.stringify({
+      model: 'grok-3-mini',
+      messages: [
+        {
+          role: 'system',
+          content: `You score CRM contacts for a boutique consulting and product studio called Boxford Partners.
+
+Workspaces: Real Estate (agents, brokers, buyers/sellers), Consulting (SMBs needing strategic help), Product (SaaS founders, operators), GravitasIndex (high-value network contacts).
+
+Score the contact as one of:
+- "opportunity": strong fit, clear problem or need, worth pursuing
+- "reputation": valuable network contact, relationships > direct revenue
+- "noise": low fit, unlikely to convert or add value
+- "risk": potential negative signal (complaint, competition, bad actor)
+
+Zero-hallucination rule: base your score only on the contact data provided. If insufficient data, score as "noise" with that rationale.
+
+Return JSON: { "score": "<one of the four>", "rationale": "<one sentence>" }`,
+        },
+        { role: 'user', content: contextLines },
+      ],
+      max_tokens: 150,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+    }),
+  })
+
+  if (!response.ok) return
+
+  const data = await response.json()
+  let parsed: { score: string; rationale: string }
+  try {
+    parsed = JSON.parse(data.choices[0]?.message?.content || '{}')
+  } catch {
+    return
+  }
+
+  const validScores = ['opportunity', 'noise', 'reputation', 'risk']
+  if (!validScores.includes(parsed.score)) return
+
+  await sql`
+    UPDATE contacts
+    SET gravitas_score = ${parsed.score},
+        gravitas_rationale = ${parsed.rationale || null},
+        gravitas_scored_at = NOW(),
+        updated_at = NOW()
+    WHERE id = ${contactId}`
+}

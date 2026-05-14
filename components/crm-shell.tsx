@@ -17,6 +17,11 @@ import { AgentHealthDashboard } from "@/components/agent-health-dashboard"
 import { ProposalsView } from "@/components/proposals-view"
 import { ReferralsView } from "@/components/referrals-view"
 import { ProspectingView } from "@/components/prospecting-view"
+import { AskCopilot } from "@/components/ask-copilot"
+import { DealHealthView } from "@/components/deal-health-view"
+import { DeliverabilityView } from "@/components/deliverability-view"
+import { PerformanceView } from "@/components/performance-view"
+import { PipelineVelocityView } from "@/components/pipeline-velocity-view"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -50,6 +55,16 @@ function MainContent() {
       return <WorkflowBuilder />
     case "agent-health":
       return <AgentHealthDashboard />
+    case "deliverability":
+      return <DeliverabilityView />
+    case "performance":
+      return <PerformanceView />
+    case "pipeline-velocity":
+      return <PipelineVelocityView />
+    case "ask":
+      return <AskCopilot />
+    case "deal-health":
+      return <DealHealthView />
     default:
       return <ContactsView />
   }

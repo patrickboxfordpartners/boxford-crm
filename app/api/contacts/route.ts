@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { scoreContactIcp } from '@/lib/auto-actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,7 +61,10 @@ export async function POST(request: NextRequest) {
         ${b.tags || []}, ${b.notes || null}, ${b.metadata || {}},
         ${b.next_action || null}, ${b.next_action_date || null}, NOW()
       ) RETURNING *`
-    return NextResponse.json({ contact: result[0] })
+    const contact = result[0] as any
+    // Fire-and-forget ICP pre-score
+    scoreContactIcp(contact.id).catch(() => {})
+    return NextResponse.json({ contact })
   } catch (error) {
     console.error('POST /api/contacts error:', error)
     return NextResponse.json({ error: 'Failed to create contact' }, { status: 500 })
