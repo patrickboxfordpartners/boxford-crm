@@ -38,3 +38,7 @@ next-env.d.ts
 
 # Middleware disabled for local dev
 middleware.ts.disabled
+.env.production
+
+.env.vercel.production
+.env.vercel.check
