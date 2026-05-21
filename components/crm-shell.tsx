@@ -23,6 +23,9 @@ import { DeliverabilityView } from "@/components/deliverability-view"
 import { PerformanceView } from "@/components/performance-view"
 import { PipelineVelocityView } from "@/components/pipeline-velocity-view"
 import { CommandCenter } from "@/components/command-center"
+import { FinanceView } from "@/components/finance-view"
+import { InvoicesView } from "@/components/invoices-view"
+import { ContractsView } from "@/components/contracts-view"
 
 function MainContent() {
   const { activePage } = useCRM()
@@ -66,6 +69,12 @@ function MainContent() {
       return <AskCopilot />
     case "deal-health":
       return <DealHealthView />
+    case "finance":
+      return <FinanceView />
+    case "invoices":
+      return <InvoicesView />
+    case "contracts":
+      return <ContractsView />
     case "command-center":
       return <CommandCenter />
     default:

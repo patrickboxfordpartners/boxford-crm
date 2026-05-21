@@ -48,6 +48,57 @@ export interface Contact {
   lastActivityAt: string
 
   activities: Activity[]
+
+  // Frappe CRM fields
+  annualRevenue?: string
+  noOfEmployees?: string
+  website?: string
+  industry?: string
+  communicationStatus?: 'open' | 'replied' | 'waiting' | 'resolved'
+  lostReason?: string
+  lostNotes?: string
+  slaStatus?: 'fulfilled' | 'failed' | 'overdue' | 'none'
+  firstResponseAt?: string
+  lastResponseAt?: string
+  responseDueBy?: string
+}
+
+export interface StageLogEntry {
+  id: string
+  pipelineItemId: string
+  contactId?: string
+  fromStage?: string
+  toStage: string
+  changedAt: string
+  changedBy?: string
+  note?: string
+}
+
+export interface DealContact {
+  id: string
+  pipelineItemId: string
+  contactId: string
+  role: string
+  isPrimary: boolean
+  addedAt: string
+  // joined
+  name?: string
+  email?: string
+  title?: string
+  company?: string
+}
+
+export interface SavedView {
+  id: string
+  name: string
+  entityType: 'contacts' | 'pipeline' | 'tasks'
+  filters: Record<string, unknown>
+  columns: string[]
+  sortBy?: string
+  sortDir: 'asc' | 'desc'
+  isPublic: boolean
+  createdBy?: string
+  createdAt: string
 }
 
 export interface PipelineItem {
@@ -64,6 +115,14 @@ export interface PipelineItem {
   nextAction: string
   gravitasScore: GravitasScore | null
   metadata: Record<string, unknown>
+
+  // Frappe CRM fields
+  lostReason?: string
+  lostNotes?: string
+  communicationStatus?: 'open' | 'replied' | 'waiting' | 'resolved'
+  slaStatus?: 'fulfilled' | 'failed' | 'overdue' | 'none'
+  stageLog?: StageLogEntry[]
+  dealContacts?: DealContact[]
 }
 
 export interface Task {
@@ -74,6 +133,10 @@ export interface Task {
   workspace?: Workspace
   linkedContactId?: string
   linkedContactName?: string
+  priority?: 'low' | 'medium' | 'high'
+  assignedTo?: string
+  startDate?: string
+  pipelineItemId?: string
 }
 
 export interface InboxItem {
@@ -123,6 +186,18 @@ interface DBContact {
   next_action_date: string | null
   last_activity_at: string | null
   activities: DBActivity[] | null
+  // Frappe CRM fields
+  annual_revenue: string | null
+  no_of_employees: string | null
+  website: string | null
+  industry: string | null
+  communication_status: string | null
+  lost_reason: string | null
+  lost_notes: string | null
+  sla_status: string | null
+  first_response_at: string | null
+  last_response_at: string | null
+  response_due_by: string | null
 }
 
 interface DBPipelineItem {
@@ -149,6 +224,10 @@ interface DBTask {
   completed: boolean
   linked_contact_id: string | null
   linked_contact_name: string | null
+  priority: string | null
+  assigned_to: string | null
+  start_date: string | null
+  pipeline_item_id: string | null
 }
 
 interface DBInboxItem {
@@ -178,6 +257,10 @@ function mapTask(t: DBTask): Task {
     workspace: t.workspace ? (t.workspace as Workspace) : undefined,
     linkedContactId: t.linked_contact_id || undefined,
     linkedContactName: t.linked_contact_name || undefined,
+    priority: t.priority ? (t.priority as 'low' | 'medium' | 'high') : undefined,
+    assignedTo: t.assigned_to || undefined,
+    startDate: t.start_date ? String(t.start_date).split('T')[0] : undefined,
+    pipelineItemId: t.pipeline_item_id || undefined,
   }
 }
 
@@ -209,6 +292,17 @@ function mapContact(c: DBContact): Contact {
       description: a.description,
       date: a.date ? String(a.date).split('T')[0] : '',
     })),
+    annualRevenue: c.annual_revenue || undefined,
+    noOfEmployees: c.no_of_employees || undefined,
+    website: c.website || undefined,
+    industry: c.industry || undefined,
+    communicationStatus: c.communication_status ? (c.communication_status as 'open' | 'replied' | 'waiting' | 'resolved') : undefined,
+    lostReason: c.lost_reason || undefined,
+    lostNotes: c.lost_notes || undefined,
+    slaStatus: c.sla_status ? (c.sla_status as 'fulfilled' | 'failed' | 'overdue' | 'none') : undefined,
+    firstResponseAt: c.first_response_at || undefined,
+    lastResponseAt: c.last_response_at || undefined,
+    responseDueBy: c.response_due_by || undefined,
   }
 }
 

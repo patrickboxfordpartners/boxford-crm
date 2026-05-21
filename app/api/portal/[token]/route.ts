@@ -37,8 +37,8 @@ export async function GET(
 
   const contactId = row.contact_id
 
-  // Fetch pipeline items and activities in parallel
-  const [pipelineItems, activities] = await Promise.all([
+  // Fetch pipeline, activities, and invoices in parallel
+  const [pipelineItems, activities, invoices] = await Promise.all([
     sql`
       SELECT id, stage, deal_name, deal_value, close_date, probability, next_action
       FROM pipeline_items
@@ -52,7 +52,16 @@ export async function GET(
       ORDER BY created_at DESC
       LIMIT 20
     `,
+    sql`
+      SELECT id, invoice_number, title, status, total_cents, issued_date, due_date, paid_date
+      FROM invoices
+      WHERE contact_id = ${contactId}
+        AND status NOT IN ('void', 'cancelled', 'draft')
+      ORDER BY issued_date DESC
+    `,
   ])
+
+  const calcomUrl = process.env.CALCOM_URL || 'https://cal.com/boxfordpartners'
 
   return NextResponse.json({
     contact: {
@@ -79,5 +88,16 @@ export async function GET(
       description: a.description,
       date: a.created_at,
     })),
+    invoices: invoices.map((i: Record<string, unknown>) => ({
+      id: i.id,
+      invoiceNumber: i.invoice_number,
+      title: i.title,
+      status: i.status,
+      totalCents: i.total_cents,
+      issuedDate: i.issued_date,
+      dueDate: i.due_date,
+      paidDate: i.paid_date,
+    })),
+    calcomUrl,
   })
 }

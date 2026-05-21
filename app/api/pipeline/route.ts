@@ -51,17 +51,36 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json()
     const today = new Date().toISOString().split('T')[0]
+
+    // Fetch current pipeline item so we can detect stage changes and log them
+    const current = await sql`SELECT stage, contact_id FROM pipeline_items WHERE id = ${id}`
+    if (!current.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const currentStage = current[0].stage as string
+    const contactId = current[0].contact_id as string | null
+
     await sql`
       UPDATE pipeline_items SET
-        stage       = COALESCE(${body.stage ?? null}, stage),
-        next_action = COALESCE(${body.nextAction ?? null}, next_action),
-        deal_name   = COALESCE(${body.dealName ?? null}, deal_name),
-        deal_value  = COALESCE(${body.dealValue ?? null}, deal_value),
-        close_date  = COALESCE(${body.closeDate ?? null}, close_date),
-        probability = COALESCE(${body.probability ?? null}, probability),
-        last_touch  = ${today},
-        updated_at  = NOW()
+        stage                = COALESCE(${body.stage ?? null}, stage),
+        next_action          = COALESCE(${body.nextAction ?? null}, next_action),
+        deal_name            = COALESCE(${body.dealName ?? null}, deal_name),
+        deal_value           = COALESCE(${body.dealValue ?? null}, deal_value),
+        close_date           = COALESCE(${body.closeDate ?? null}, close_date),
+        probability          = COALESCE(${body.probability ?? null}, probability),
+        lost_reason          = COALESCE(${body.lostReason ?? null}, lost_reason),
+        lost_notes           = COALESCE(${body.lostNotes ?? null}, lost_notes),
+        communication_status = COALESCE(${body.communicationStatus ?? null}, communication_status),
+        sla_status           = COALESCE(${body.slaStatus ?? null}, sla_status),
+        last_touch           = ${today},
+        updated_at           = NOW()
       WHERE id = ${id}`
+
+    // Write a stage log entry if the stage changed
+    if (body.stage && body.stage !== currentStage) {
+      await sql`
+        INSERT INTO pipeline_stage_log (pipeline_item_id, contact_id, from_stage, to_stage, changed_at, changed_by)
+        VALUES (${id}, ${contactId ?? null}, ${currentStage}, ${body.stage}, NOW(), ${userId})`
+    }
+
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('PATCH /api/pipeline error:', error)

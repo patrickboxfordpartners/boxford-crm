@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { inngest } from '@/lib/inngest'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,6 +70,27 @@ export async function PATCH(request: NextRequest) {
           updated_at = NOW()
         WHERE id = ${id}`
     }
+
+    // Fire event when proposal is accepted
+    if (body.status === 'accepted') {
+      const proposal = await sql`
+        SELECT contact_id, pipeline_item_id, selected_tier_name, selected_tier_price
+        FROM proposals WHERE id = ${id} LIMIT 1
+      `
+      if (proposal.length > 0 && proposal[0].contact_id) {
+        await inngest.send({
+          name: 'proposal/accepted',
+          data: {
+            proposalId: id,
+            contactId: proposal[0].contact_id as string,
+            pipelineItemId: (proposal[0].pipeline_item_id as string | null) ?? null,
+            tierName: (proposal[0].selected_tier_name as string | null) ?? null,
+            tierPrice: (proposal[0].selected_tier_price as string | null) ?? null,
+          },
+        })
+      }
+    }
+
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('PATCH /api/proposals error:', error)

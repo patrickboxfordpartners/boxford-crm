@@ -104,12 +104,28 @@ function ProductCard({ product }: { product: ProductStatus }) {
   )
 }
 
+interface MercuryCash {
+  totalCash: number
+  cashIn: number
+  cashOut: number
+  netFlow: number
+  period: { start: string; end: string }
+  accounts: Array<{ id: string; name: string; kind: string; availableBalance: number }>
+  topInbound: Array<{ name: string; total: number }>
+  topOutbound: Array<{ name: string; total: number }>
+  recentTransactions: Array<{
+    id: string; date: string; amount: number
+    direction: 'credit' | 'debit'; counterparty: string; note: string | null; status: string
+  }>
+}
+
 interface RevenueIntel {
   mrr: number; arr: number; active_subscriptions: number
   churned_mrr_90d: number; churn_risk_count: number
   churn_risk: Array<{ name: string; product: string; mrr: number; reason: string }>
   total_customers: number; multi_product_customers: number; attach_rate: number
   crm_matches: number
+  mercury: MercuryCash | null
 }
 
 export default function OpsDashboard() {
@@ -240,6 +256,118 @@ export default function OpsDashboard() {
                       <span className="text-red-400 font-mono text-xs">${r.mrr}/mo</span>
                       <span className="text-gray-600 ml-2 text-xs">{r.reason}</span>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Mercury Cash */}
+      {revenueIntel?.mercury && (
+        <div className="bg-gray-900 rounded-xl border border-gray-800 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Mercury — Cash Position</h2>
+            <span className="text-xs text-gray-600">
+              {revenueIntel.mercury.period.start} → {revenueIntel.mercury.period.end}
+            </span>
+          </div>
+
+          {/* Top-line numbers */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Cash on Hand</div>
+              <div className="text-xl font-bold text-blue-400">
+                ${revenueIntel.mercury.totalCash.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Cash In (30d)</div>
+              <div className="text-xl font-bold text-emerald-400">
+                ${revenueIntel.mercury.cashIn.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Cash Out (30d)</div>
+              <div className="text-xl font-bold text-red-400">
+                ${revenueIntel.mercury.cashOut.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 mb-1">Net Flow (30d)</div>
+              <div className={`text-xl font-bold ${revenueIntel.mercury.netFlow >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                {revenueIntel.mercury.netFlow >= 0 ? '+' : ''}${revenueIntel.mercury.netFlow.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </div>
+            </div>
+          </div>
+
+          {/* Accounts */}
+          {revenueIntel.mercury.accounts.length > 1 && (
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-800">
+              {revenueIntel.mercury.accounts.map(a => (
+                <div key={a.id} className="flex items-center gap-2 bg-gray-800/60 rounded-lg px-3 py-1.5 text-xs">
+                  <span className="text-gray-400">{a.name}</span>
+                  <span className="text-gray-600">·</span>
+                  <span className="text-gray-200 font-mono">
+                    ${a.availableBalance.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Top counterparties */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-800">
+            {revenueIntel.mercury.topInbound.length > 0 && (
+              <div>
+                <div className="text-xs text-emerald-600 font-semibold uppercase tracking-wider mb-2">Top Inbound</div>
+                <div className="space-y-1">
+                  {revenueIntel.mercury.topInbound.map((r, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs">
+                      <span className="text-gray-400 truncate max-w-[160px]">{r.name}</span>
+                      <span className="text-emerald-400 font-mono ml-2">
+                        +${r.total.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {revenueIntel.mercury.topOutbound.length > 0 && (
+              <div>
+                <div className="text-xs text-red-600 font-semibold uppercase tracking-wider mb-2">Top Outbound</div>
+                <div className="space-y-1">
+                  {revenueIntel.mercury.topOutbound.map((r, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs">
+                      <span className="text-gray-400 truncate max-w-[160px]">{r.name}</span>
+                      <span className="text-red-400 font-mono ml-2">
+                        -${r.total.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Recent transactions */}
+          {revenueIntel.mercury.recentTransactions.length > 0 && (
+            <div className="pt-2 border-t border-gray-800">
+              <div className="text-xs text-gray-600 font-semibold uppercase tracking-wider mb-2">Recent Transactions</div>
+              <div className="space-y-1">
+                {revenueIntel.mercury.recentTransactions.slice(0, 8).map(t => (
+                  <div key={t.id} className="flex items-center justify-between text-xs bg-gray-800/40 rounded px-3 py-1.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-gray-600 font-mono shrink-0">
+                        {new Date(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      </span>
+                      <span className="text-gray-300 truncate">{t.counterparty}</span>
+                      {t.note && <span className="text-gray-600 truncate hidden sm:inline">{t.note}</span>}
+                    </div>
+                    <span className={`font-mono ml-3 shrink-0 ${t.direction === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {t.direction === 'credit' ? '+' : '-'}${t.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                    </span>
                   </div>
                 ))}
               </div>

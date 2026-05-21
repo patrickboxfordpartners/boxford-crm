@@ -1,8 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
-import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, Building2, FileText } from "lucide-react"
+import { extractDomain } from "@/lib/utils"
+import { CompanyLogo } from "@/components/company-logo"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, Building2, FileText, ChevronRight, Users, Search, Loader2 } from "lucide-react"
 
 const STAGE_LABELS: Record<string, string> = {
   lead:         "Lead",
@@ -10,7 +12,65 @@ const STAGE_LABELS: Record<string, string> = {
   proposal:     "Proposal",
   negotiation:  "Negotiation",
   closed:       "Closed",
+  lost:         "Lost",
 }
+
+// ── Types for new features ─────────────────────────────────────
+interface StageLogEntry {
+  id: string
+  from_stage: string | null
+  to_stage: string
+  changed_at: string
+}
+
+interface DealContact {
+  contact_id: string
+  name: string
+  title: string | null
+  role: string | null
+  is_primary: boolean
+}
+
+type CommStatus = 'open' | 'replied' | 'waiting' | 'resolved'
+type SlaStatus = 'overdue' | 'failed' | 'fulfilled' | 'none'
+
+const COMM_STATUS_BADGE: Record<CommStatus, string> = {
+  open:     'bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30',
+  replied:  'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30',
+  waiting:  'bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30',
+  resolved: 'bg-secondary text-muted-foreground ring-1 ring-border',
+}
+
+const COMM_STATUS_LABELS: Record<CommStatus, string> = {
+  open:     'Open',
+  replied:  'Replied',
+  waiting:  'Waiting',
+  resolved: 'Resolved',
+}
+
+const SLA_STATUS_BADGE: Record<SlaStatus, string> = {
+  overdue:   'bg-red-500/15 text-red-400 ring-1 ring-red-500/30',
+  failed:    'bg-red-500/15 text-red-400 ring-1 ring-red-500/30',
+  fulfilled: 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30',
+  none:      '',
+}
+
+const SLA_STATUS_LABELS: Record<SlaStatus, string> = {
+  overdue:   'SLA Overdue',
+  failed:    'SLA Failed',
+  fulfilled: 'SLA Met',
+  none:      '',
+}
+
+const LOST_REASON_OPTIONS = [
+  'No budget',
+  'No authority',
+  'No need',
+  'Timeline',
+  'Lost to competitor',
+  'No response',
+  'Other',
+]
 
 const STAGE_COLORS: Record<string, string> = {
   lead:        "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
@@ -25,6 +85,516 @@ const GRAVITAS_BADGE: Record<string, string> = {
   reputation:  "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
   risk:        "bg-red-500/15 text-red-400 ring-1 ring-red-500/30",
   noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
+}
+
+// ── Feature 1: Stage History ───────────────────────────────────
+function StageHistory({ itemId }: { itemId: string }) {
+  const [open, setOpen] = useState(false)
+  const [entries, setEntries] = useState<StageLogEntry[]>([])
+  const [loading, setLoading] = useState(false)
+  const [fetched, setFetched] = useState(false)
+
+  const load = async () => {
+    if (fetched) return
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/pipeline/stage-log?pipeline_item_id=${itemId}`)
+      const data = await res.json()
+      setEntries(data.entries || [])
+    } catch {
+      setEntries([])
+    } finally {
+      setLoading(false)
+      setFetched(true)
+    }
+  }
+
+  const toggle = () => {
+    if (!open) load()
+    setOpen(v => !v)
+  }
+
+  return (
+    <div className="border-t border-border/30 pt-3 mt-3">
+      <button
+        onClick={toggle}
+        className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wider"
+      >
+        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
+        Stage History
+      </button>
+      {open && (
+        <div className="mt-2 space-y-1">
+          {loading && (
+            <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Loading...
+            </div>
+          )}
+          {!loading && entries.length === 0 && (
+            <p className="text-xs text-muted-foreground/60 py-2">No stage changes yet</p>
+          )}
+          {!loading && entries.map((entry, idx) => (
+            <div key={entry.id} className="flex gap-2.5">
+              <div className="flex flex-col items-center">
+                <div className="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0" />
+                {idx < entries.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
+              </div>
+              <div className="pb-2 flex-1">
+                <div className="flex items-center gap-1.5 text-xs">
+                  {entry.from_stage && (
+                    <>
+                      <span className="text-muted-foreground">{STAGE_LABELS[entry.from_stage] ?? entry.from_stage}</span>
+                      <span className="text-muted-foreground/50">→</span>
+                    </>
+                  )}
+                  <span className="font-medium text-foreground">{STAGE_LABELS[entry.to_stage] ?? entry.to_stage}</span>
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  {new Date(entry.changed_at).toLocaleDateString()}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Feature 2: Lost Reason Form ────────────────────────────────
+function LostReasonForm({ item, onSaved }: { item: PipelineItem; onSaved: () => void }) {
+  const lostReason = (item.metadata?.lost_reason as string) || ''
+  const lostNotes = (item.metadata?.lost_notes as string) || ''
+  const [editing, setEditing] = useState(!lostReason)
+  const [reason, setReason] = useState(lostReason || LOST_REASON_OPTIONS[0])
+  const [notes, setNotes] = useState(lostNotes)
+  const [saving, setSaving] = useState(false)
+
+  if (!editing && lostReason) {
+    return (
+      <div className="mt-3 p-3 rounded-lg bg-secondary/50 border border-border/50 space-y-1">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Lost Reason</span>
+          <button onClick={() => setEditing(true)} className="text-[10px] text-primary hover:underline">Edit</button>
+        </div>
+        <p className="text-xs font-medium text-foreground">{lostReason}</p>
+        {lostNotes && <p className="text-xs text-muted-foreground">{lostNotes}</p>}
+      </div>
+    )
+  }
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      await fetch(`/api/pipeline?id=${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lostReason: reason, lostNotes: notes }),
+      })
+      setEditing(false)
+      onSaved()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mt-3 p-3 rounded-lg bg-secondary/50 border border-border/50 space-y-2">
+      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Why was this lost?</p>
+      <select
+        value={reason}
+        onChange={e => setReason(e.target.value)}
+        className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+      >
+        {LOST_REASON_OPTIONS.map(o => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+      </select>
+      <textarea
+        value={notes}
+        onChange={e => setNotes(e.target.value)}
+        rows={2}
+        placeholder="Additional context..."
+        className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+      />
+      <button
+        onClick={save}
+        disabled={saving}
+        className="px-3 py-1.5 text-xs font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+      >
+        {saving ? 'Saving...' : 'Save'}
+      </button>
+    </div>
+  )
+}
+
+// ── Feature 3 & 4: Comm Status + SLA badges ────────────────────
+function CommStatusBadge({
+  status,
+  itemId,
+  editable = false,
+  onChanged,
+}: {
+  status: CommStatus | null | undefined
+  itemId: string
+  editable?: boolean
+  onChanged?: (s: CommStatus) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  if (!status) return null
+
+  const change = async (s: CommStatus) => {
+    setOpen(false)
+    if (s === status) return
+    setSaving(true)
+    try {
+      await fetch(`/api/pipeline?id=${itemId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ communicationStatus: s }),
+      })
+      onChanged?.(s)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="relative">
+      {editable ? (
+        <>
+          <button
+            onClick={() => setOpen(v => !v)}
+            disabled={saving}
+            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider cursor-pointer ${COMM_STATUS_BADGE[status]}`}
+          >
+            {COMM_STATUS_LABELS[status]}
+          </button>
+          {open && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+              <div className="absolute left-0 top-full mt-1 w-36 rounded-xl border border-border bg-popover/95 backdrop-blur-sm shadow-xl z-50 overflow-hidden">
+                <div className="p-1">
+                  {(Object.keys(COMM_STATUS_LABELS) as CommStatus[]).map(s => (
+                    <button
+                      key={s}
+                      onClick={() => change(s)}
+                      className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors hover:bg-secondary/50 ${s === status ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      {COMM_STATUS_LABELS[s]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${COMM_STATUS_BADGE[status]}`}>
+          {COMM_STATUS_LABELS[status]}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function SlaBadge({ status }: { status: SlaStatus | null | undefined }) {
+  if (!status || status === 'none') return null
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${SLA_STATUS_BADGE[status]}`}>
+      {SLA_STATUS_LABELS[status]}
+    </span>
+  )
+}
+
+// ── Feature 5: Stakeholders panel ─────────────────────────────
+function StakeholdersPanel({ itemId }: { itemId: string }) {
+  const [open, setOpen] = useState(false)
+  const [contacts, setContacts] = useState<DealContact[]>([])
+  const [loading, setLoading] = useState(false)
+  const [fetched, setFetched] = useState(false)
+  const [searchQ, setSearchQ] = useState('')
+  const [searchResults, setSearchResults] = useState<{ id: string; name: string; title: string | null; email: string }[]>([])
+  const [searching, setSearching] = useState(false)
+  const [addingId, setAddingId] = useState<string | null>(null)
+  const [showSearch, setShowSearch] = useState(false)
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = async () => {
+    if (fetched) return
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/pipeline/contacts?pipeline_item_id=${itemId}`)
+      const data = await res.json()
+      setContacts(data.contacts || [])
+    } catch {
+      setContacts([])
+    } finally {
+      setLoading(false)
+      setFetched(true)
+    }
+  }
+
+  const toggle = () => {
+    if (!open) load()
+    setOpen(v => !v)
+  }
+
+  const search = (q: string) => {
+    setSearchQ(q)
+    if (searchTimeout.current) clearTimeout(searchTimeout.current)
+    if (!q.trim()) { setSearchResults([]); return }
+    searchTimeout.current = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const res = await fetch(`/api/contacts?q=${encodeURIComponent(q)}&limit=10`)
+        const data = await res.json()
+        setSearchResults((data.contacts || []).map((c: { id: string; name: string; title: string | null; email: string }) => ({
+          id: c.id,
+          name: c.name,
+          title: c.title,
+          email: c.email,
+        })))
+      } finally {
+        setSearching(false)
+      }
+    }, 300)
+  }
+
+  const add = async (contactId: string) => {
+    setAddingId(contactId)
+    try {
+      await fetch('/api/pipeline/contacts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pipeline_item_id: itemId, contact_id: contactId }),
+      })
+      setFetched(false)
+      setShowSearch(false)
+      setSearchQ('')
+      setSearchResults([])
+      load()
+    } finally {
+      setAddingId(null)
+    }
+  }
+
+  const remove = async (contactId: string) => {
+    try {
+      await fetch(`/api/pipeline/contacts?pipeline_item_id=${itemId}&contact_id=${contactId}`, { method: 'DELETE' })
+      setContacts(prev => prev.filter(c => c.contact_id !== contactId))
+    } catch {
+      // ignore
+    }
+  }
+
+  const initials = (name: string) => name.split(' ').map(p => p[0]).join('').toUpperCase().slice(0, 2)
+
+  return (
+    <div className="border-t border-border/30 pt-3 mt-3">
+      <button
+        onClick={toggle}
+        className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wider"
+      >
+        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
+        <Users className="h-3.5 w-3.5" />
+        Stakeholders
+      </button>
+      {open && (
+        <div className="mt-2 space-y-1.5">
+          {loading && (
+            <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Loading...
+            </div>
+          )}
+          {!loading && contacts.slice(0, 5).map(c => (
+            <div key={c.contact_id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-secondary/50 border border-border/50 group">
+              <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">
+                {initials(c.name)}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-foreground truncate">{c.name}</span>
+                  {c.is_primary && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-primary/10 text-primary ring-1 ring-primary/20 shrink-0">Primary</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {c.title && <span className="text-[10px] text-muted-foreground truncate">{c.title}</span>}
+                  {c.role && <span className="text-[10px] text-muted-foreground/60">· {c.role}</span>}
+                </div>
+              </div>
+              <button
+                onClick={() => remove(c.contact_id)}
+                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md text-muted-foreground hover:text-red-400 hover:bg-red-500/10"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+          {!loading && contacts.length > 5 && (
+            <p className="text-[10px] text-muted-foreground px-2">+{contacts.length - 5} more</p>
+          )}
+          {showSearch ? (
+            <div className="space-y-1.5 mt-1">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  autoFocus
+                  value={searchQ}
+                  onChange={e => search(e.target.value)}
+                  placeholder="Search contacts..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                {searching && <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 animate-spin text-muted-foreground" />}
+              </div>
+              {searchResults.map(r => (
+                <button
+                  key={r.id}
+                  onClick={() => add(r.id)}
+                  disabled={addingId === r.id}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-secondary/50 transition-colors disabled:opacity-50"
+                >
+                  <div className="w-5 h-5 rounded-md bg-primary/10 text-primary text-[9px] font-bold flex items-center justify-center shrink-0">
+                    {initials(r.name)}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-medium text-foreground truncate block">{r.name}</span>
+                    {r.title && <span className="text-muted-foreground">{r.title}</span>}
+                  </div>
+                </button>
+              ))}
+              <button
+                onClick={() => { setShowSearch(false); setSearchQ(''); setSearchResults([]) }}
+                className="text-[10px] text-muted-foreground hover:text-foreground px-1"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setShowSearch(true)}
+              className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 transition-colors mt-1"
+            >
+              <Plus className="h-3 w-3" />
+              Add Stakeholder
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Deal Detail Panel ──────────────────────────────────────────
+function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () => void }) {
+  const { movePipelineItem } = useCRM()
+  const [stage, setStage] = useState(item.stage)
+  const [commStatus, setCommStatus] = useState<CommStatus | null>(
+    (item.metadata?.communication_status as CommStatus) || null
+  )
+  const slaStatus = (item.metadata?.sla_status as SlaStatus) || null
+  const lostReasonSaved = useRef(0)
+
+  const handleStageChange = async (s: string) => {
+    setStage(s)
+    await movePipelineItem(item.id, s)
+  }
+
+  const stages = Object.keys(STAGE_LABELS)
+
+  return (
+    <div className="w-[360px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
+        <div className="flex items-start gap-2.5 flex-1 min-w-0">
+          <CompanyLogo
+            domain={extractDomain(
+              typeof item.metadata?.website === 'string' && item.metadata.website
+                ? item.metadata.website
+                : null
+            )}
+            fallback={item.contactName}
+            size={28}
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground truncate">{item.contactName}</p>
+            {item.dealName && <p className="text-xs text-muted-foreground truncate">{item.dealName}</p>}
+          </div>
+        </div>
+        <button onClick={onClose} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors shrink-0">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Stage selector */}
+        <div className="space-y-2">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Stage</p>
+          <select
+            value={stage}
+            onChange={e => handleStageChange(e.target.value)}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+          >
+            {stages.map(s => (
+              <option key={s} value={s}>{STAGE_LABELS[s]}</option>
+            ))}
+          </select>
+
+          {/* Comm Status + SLA badges */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <CommStatusBadge
+              status={commStatus}
+              itemId={item.id}
+              editable
+              onChanged={s => setCommStatus(s)}
+            />
+            <SlaBadge status={slaStatus} />
+          </div>
+        </div>
+
+        {/* Lost reason form shown when stage is lost or closed */}
+        {(stage === 'lost' || stage === 'closed') && (
+          <LostReasonForm
+            key={lostReasonSaved.current}
+            item={{ ...item, stage }}
+            onSaved={() => { lostReasonSaved.current += 1 }}
+          />
+        )}
+
+        {/* Deal info */}
+        <div className="space-y-2">
+          {item.dealValue != null && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-lg bg-secondary/30">
+              <DollarSign className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="font-medium text-foreground">${item.dealValue.toLocaleString()}</span>
+              {item.probability != null && <span className="text-muted-foreground">({item.probability}%)</span>}
+            </div>
+          )}
+          {item.closeDate && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-lg bg-secondary/30">
+              <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>{item.closeDate}</span>
+            </div>
+          )}
+          {item.nextAction && (
+            <p className="text-xs text-muted-foreground leading-relaxed bg-secondary/50 rounded-lg px-2.5 py-2 border border-border/50">
+              {item.nextAction}
+            </p>
+          )}
+        </div>
+
+        {/* Stakeholders */}
+        <StakeholdersPanel itemId={item.id} />
+
+        {/* Stage History */}
+        <StageHistory itemId={item.id} />
+      </div>
+    </div>
+  )
 }
 
 function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose: () => void }) {
@@ -191,12 +761,14 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   )
 }
 
-function PipelineCard({ item }: { item: PipelineItem }) {
+function PipelineCard({ item, onSelect }: { item: PipelineItem; onSelect: (item: PipelineItem) => void }) {
   const { movePipelineItem, removePipelineItem } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [showProposalModal, setShowProposalModal] = useState(false)
 
+  const commStatus = (item.metadata?.communication_status as CommStatus) || null
+  const slaStatus = (item.metadata?.sla_status as SlaStatus) || null
   const stages = Object.keys(STAGE_LABELS)
 
   const handleMove = async (stage: string) => {
@@ -204,21 +776,37 @@ function PipelineCard({ item }: { item: PipelineItem }) {
     await movePipelineItem(item.id, stage)
   }
 
-  const handleRemove = async () => {
+  const handleRemove = async (e: React.MouseEvent) => {
+    e.stopPropagation()
     setRemoving(true)
     await removePipelineItem(item.id)
   }
 
   return (
-    <div className="group relative p-4 rounded-xl bg-card/50 backdrop-blur-sm border border-border/50 hover:border-primary/30 hover:bg-card/70 transition-all hover:shadow-lg hover:shadow-primary/5">
+    <div
+      className="group relative p-4 rounded-xl bg-card/50 backdrop-blur-sm border border-border/50 hover:border-primary/30 hover:bg-card/70 transition-all hover:shadow-lg hover:shadow-primary/5 cursor-pointer"
+      onClick={() => onSelect(item)}
+    >
       <div className="flex items-start justify-between mb-3">
-        <div className="flex-1 min-w-0 pr-2">
+        <div className="flex items-start gap-2 flex-1 min-w-0 pr-2">
+          <CompanyLogo
+            domain={extractDomain(
+              typeof item.metadata?.website === "string" && item.metadata.website
+                ? item.metadata.website
+                : null
+            )}
+            fallback={item.contactName}
+            size={16}
+            className="mt-0.5"
+          />
+          <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">{item.contactName}</p>
           {item.dealName && (
             <p className="text-xs text-muted-foreground truncate">{item.dealName}</p>
           )}
+          </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
           <div className="relative">
             <button
               onClick={() => setShowMove(s => !s)}
@@ -243,7 +831,8 @@ function PipelineCard({ item }: { item: PipelineItem }) {
                           s === "qualified"   ? "bg-violet-400" :
                           s === "proposal"    ? "bg-amber-400" :
                           s === "negotiation" ? "bg-orange-400" :
-                          s === "closed"      ? "bg-emerald-400" : "bg-muted-foreground"
+                          s === "closed"      ? "bg-emerald-400" :
+                          s === "lost"        ? "bg-red-400" : "bg-muted-foreground"
                         }`} />
                         {STAGE_LABELS[s]}
                       </button>
@@ -254,7 +843,7 @@ function PipelineCard({ item }: { item: PipelineItem }) {
             )}
           </div>
           <button
-            onClick={() => setShowProposalModal(true)}
+            onClick={e => { e.stopPropagation(); setShowProposalModal(true) }}
             className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10"
             title="Generate Proposal"
           >
@@ -272,6 +861,22 @@ function PipelineCard({ item }: { item: PipelineItem }) {
       </div>
 
       <div className="space-y-2.5">
+        {/* Comm + SLA badges */}
+        {(commStatus || (slaStatus && slaStatus !== 'none')) && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {commStatus && (
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${COMM_STATUS_BADGE[commStatus]}`}>
+                {COMM_STATUS_LABELS[commStatus]}
+              </span>
+            )}
+            {slaStatus && slaStatus !== 'none' && (
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${SLA_STATUS_BADGE[slaStatus]}`}>
+                {SLA_STATUS_LABELS[slaStatus]}
+              </span>
+            )}
+          </div>
+        )}
+
         {item.dealValue != null && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <DollarSign className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -315,6 +920,7 @@ function PipelineBoard({ pipeline, workspace }: {
   workspace: Workspace
 }) {
   const { setActivePage } = useCRM()
+  const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
   const stages = Object.keys(STAGE_LABELS)
   const workspacePipeline = pipeline.filter(p => p.workspace === workspace)
 
@@ -348,36 +954,48 @@ function PipelineBoard({ pipeline, workspace }: {
   }
 
   return (
-    <div className="flex-1 overflow-x-auto overflow-y-hidden">
-      <div className="flex gap-4 p-6 min-w-max h-full">
-        {stages.map(stage => {
-          const stageItems = workspacePipeline.filter(p => p.stage === stage)
-          return (
-            <div key={stage} className="w-72 shrink-0 flex flex-col">
-              <div className="flex items-center justify-between mb-4 px-1">
-                <span className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${STAGE_COLORS[stage] ?? 'bg-secondary text-muted-foreground'}`}>
-                  {STAGE_LABELS[stage]}
-                </span>
-                <span className="px-2 py-1 rounded-md text-xs font-semibold bg-secondary/80 text-muted-foreground ring-1 ring-border">
-                  {stageItems.length}
-                </span>
-              </div>
+    <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 overflow-x-auto overflow-y-hidden">
+        <div className="flex gap-4 p-6 min-w-max h-full">
+          {stages.map(stage => {
+            const stageItems = workspacePipeline.filter(p => p.stage === stage)
+            return (
+              <div key={stage} className="w-72 shrink-0 flex flex-col">
+                <div className="flex items-center justify-between mb-4 px-1">
+                  <span className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${STAGE_COLORS[stage] ?? 'bg-secondary text-muted-foreground'}`}>
+                    {STAGE_LABELS[stage]}
+                  </span>
+                  <span className="px-2 py-1 rounded-md text-xs font-semibold bg-secondary/80 text-muted-foreground ring-1 ring-border">
+                    {stageItems.length}
+                  </span>
+                </div>
 
-              <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-                {stageItems.map(item => (
-                  <PipelineCard key={item.id} item={item} />
-                ))}
+                <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+                  {stageItems.map(item => (
+                    <PipelineCard
+                      key={item.id}
+                      item={item}
+                      onSelect={i => setSelectedItem(prev => prev?.id === i.id ? null : i)}
+                    />
+                  ))}
 
-                {stageItems.length === 0 && (
-                  <div className="p-8 rounded-xl border-2 border-dashed border-border/50 text-center bg-secondary/20">
-                    <p className="text-xs text-muted-foreground">Empty</p>
-                  </div>
-                )}
+                  {stageItems.length === 0 && (
+                    <div className="p-8 rounded-xl border-2 border-dashed border-border/50 text-center bg-secondary/20">
+                      <p className="text-xs text-muted-foreground">Empty</p>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )
-        })}
+            )
+          })}
+        </div>
       </div>
+      {selectedItem && (
+        <DealDetailPanel
+          item={selectedItem}
+          onClose={() => setSelectedItem(null)}
+        />
+      )}
     </div>
   )
 }

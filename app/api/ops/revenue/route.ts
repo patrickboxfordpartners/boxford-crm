@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { getMercuryCashSummary } from '@/lib/mercury'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,11 +12,23 @@ export async function GET() {
   const stripeKey = process.env.STRIPE_SECRET_KEY
   if (!stripeKey) return NextResponse.json({ error: 'Stripe not configured' }, { status: 500 })
 
+  const mercuryKey = process.env.MERCURY_API_KEY
+
   try {
-    // Fetch subscriptions with expanded customer and price data
-    const res = await fetch('https://api.stripe.com/v1/subscriptions?status=active&limit=100&expand[]=data.customer&expand[]=data.items.data.price', {
-      headers: { Authorization: `Bearer ${stripeKey}` },
-    })
+    // Fetch Stripe and Mercury in parallel
+    const [stripeRes, mercuryCash] = await Promise.all([
+      fetch('https://api.stripe.com/v1/subscriptions?status=active&limit=100&expand[]=data.customer&expand[]=data.items.data.price', {
+        headers: { Authorization: `Bearer ${stripeKey}` },
+      }),
+      mercuryKey
+        ? getMercuryCashSummary(mercuryKey, 30).catch(err => {
+            console.error('[revenue] Mercury fetch failed:', err)
+            return null
+          })
+        : Promise.resolve(null),
+    ])
+
+    const res = stripeRes
     const data = await res.json()
     const subscriptions = data.data || []
 
@@ -119,6 +132,7 @@ export async function GET() {
       attach_rate: totalCustomers > 0 ? Math.round((multiProductCustomers / totalCustomers) * 100) : 0,
       subscriptions: subDetails,
       crm_matches: crmMatches.length,
+      mercury: mercuryCash,
     })
   } catch (error) {
     console.error('GET /api/ops/revenue error:', error)

@@ -11,6 +11,33 @@ import { sql } from '@/lib/db'
 
 const XAI_API_KEY = process.env.XAI_API_KEY
 
+async function safeExecuteTool<T>(
+  toolName: string,
+  fn: () => Promise<T>,
+  fallback: T
+): Promise<T> {
+  try {
+    return await fn()
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error(`[auto-actions] ${toolName} failed: ${message}`)
+    return fallback
+  }
+}
+
+function parseLLMJson<T>(raw: string, fallback: T): T {
+  try { return JSON.parse(raw) } catch { /* fall through */ }
+  try {
+    const repaired = raw
+      .replace(/,\s*([}\]])/g, "$1")
+      .replace(/```json\n?([\s\S]*?)\n?```/, "$1")
+    return JSON.parse(repaired)
+  } catch {
+    console.warn("[auto-actions] JSON parse failed, using fallback")
+    return fallback
+  }
+}
+
 // ── Task extraction ────────────────────────────────────────────────────────
 
 export async function extractTasksFromActivity(
@@ -22,15 +49,18 @@ export async function extractTasksFromActivity(
   if (!XAI_API_KEY) return
   if (description.length < 80) return
 
-  const response = await fetch('https://api.x.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
-    body: JSON.stringify({
-      model: 'grok-3-mini',
-      messages: [
-        {
-          role: 'system',
-          content: `Extract explicit and implicit action items from sales/consulting notes and emails.
+  await safeExecuteTool(
+    'extractTasksFromActivity',
+    async () => {
+      const response = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
+        body: JSON.stringify({
+          model: 'grok-3-mini',
+          messages: [
+            {
+              role: 'system',
+              content: `Extract explicit and implicit action items from sales/consulting notes and emails.
 
 Zero-hallucination rule: only extract tasks that are clearly stated or directly implied by the text. Do not invent tasks not present in the content.
 
@@ -42,40 +72,41 @@ Return JSON:
 }
 
 Return at most 5 tasks. If no action items are present, return { "tasks": [] }.`,
-        },
-        { role: 'user', content: description },
-      ],
-      max_tokens: 300,
-      temperature: 0,
-      response_format: { type: 'json_object' },
-    }),
-  })
+            },
+            { role: 'user', content: description },
+          ],
+          max_tokens: 300,
+          temperature: 0,
+          response_format: { type: 'json_object' },
+        }),
+      })
 
-  if (!response.ok) return
+      if (!response.ok) return
 
-  const data = await response.json()
-  let parsed: { tasks: Array<{ description: string; due_days: number }> }
-  try {
-    parsed = JSON.parse(data.choices[0]?.message?.content || '{"tasks":[]}')
-  } catch {
-    return
-  }
+      const data = await response.json() as { choices: Array<{ message: { content: string } }> }
+      const parsed = parseLLMJson<{ tasks: Array<{ description: string; due_days: number }> }>(
+        data.choices[0]?.message?.content || '{"tasks":[]}',
+        { tasks: [] }
+      )
 
-  if (!parsed.tasks?.length) return
+      if (!parsed.tasks?.length) return
 
-  for (const task of parsed.tasks.slice(0, 5)) {
-    if (!task.description?.trim()) continue
-    const dueDays = Math.min(Math.max(1, task.due_days || 3), 30)
-    await sql`
-      INSERT INTO tasks (workspace, description, due_date, completed, linked_contact_id)
-      VALUES (
-        ${workspace},
-        ${task.description.trim()},
-        CURRENT_DATE + ${dueDays} * INTERVAL '1 day',
-        false,
-        ${contactId}
-      )`
-  }
+      for (const task of parsed.tasks.slice(0, 5)) {
+        if (!task.description?.trim()) continue
+        const dueDays = Math.min(Math.max(1, task.due_days || 3), 30)
+        await sql`
+          INSERT INTO tasks (workspace, description, due_date, completed, linked_contact_id)
+          VALUES (
+            ${workspace},
+            ${task.description.trim()},
+            CURRENT_DATE + ${dueDays} * INTERVAL '1 day',
+            false,
+            ${contactId}
+          )`
+      }
+    },
+    undefined
+  )
 }
 
 // ── Auto stage gating ──────────────────────────────────────────────────────
@@ -128,7 +159,17 @@ export async function scoreContactIcp(contactId: string): Promise<void> {
     FROM contacts WHERE id = ${contactId}`
 
   if (!contacts.length) return
-  const contact = contacts[0] as any
+  const contact = contacts[0] as {
+    name: string
+    email: string
+    company: string | null
+    title: string | null
+    workspace: string
+    contact_type: string
+    source: string | null
+    notes: string | null
+    metadata: unknown
+  }
 
   const contextLines = [
     `Name: ${contact.name}`,
@@ -140,15 +181,18 @@ export async function scoreContactIcp(contactId: string): Promise<void> {
     contact.notes ? `Notes: ${contact.notes}` : null,
   ].filter(Boolean).join('\n')
 
-  const response = await fetch('https://api.x.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
-    body: JSON.stringify({
-      model: 'grok-3-mini',
-      messages: [
-        {
-          role: 'system',
-          content: `You score CRM contacts for a boutique consulting and product studio called Boxford Partners.
+  await safeExecuteTool(
+    'scoreContactIcp',
+    async () => {
+      const response = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_API_KEY}` },
+        body: JSON.stringify({
+          model: 'grok-3-mini',
+          messages: [
+            {
+              role: 'system',
+              content: `You score CRM contacts for a boutique consulting and product studio called Boxford Partners.
 
 Workspaces: Real Estate (agents, brokers, buyers/sellers), Consulting (SMBs needing strategic help), Product (SaaS founders, operators), GravitasIndex (high-value network contacts).
 
@@ -161,33 +205,34 @@ Score the contact as one of:
 Zero-hallucination rule: base your score only on the contact data provided. If insufficient data, score as "noise" with that rationale.
 
 Return JSON: { "score": "<one of the four>", "rationale": "<one sentence>" }`,
-        },
-        { role: 'user', content: contextLines },
-      ],
-      max_tokens: 150,
-      temperature: 0,
-      response_format: { type: 'json_object' },
-    }),
-  })
+            },
+            { role: 'user', content: contextLines },
+          ],
+          max_tokens: 150,
+          temperature: 0,
+          response_format: { type: 'json_object' },
+        }),
+      })
 
-  if (!response.ok) return
+      if (!response.ok) return
 
-  const data = await response.json()
-  let parsed: { score: string; rationale: string }
-  try {
-    parsed = JSON.parse(data.choices[0]?.message?.content || '{}')
-  } catch {
-    return
-  }
+      const data = await response.json() as { choices: Array<{ message: { content: string } }> }
+      const parsed = parseLLMJson<{ score: string; rationale: string }>(
+        data.choices[0]?.message?.content || '{}',
+        { score: '', rationale: '' }
+      )
 
-  const validScores = ['opportunity', 'noise', 'reputation', 'risk']
-  if (!validScores.includes(parsed.score)) return
+      const validScores = ['opportunity', 'noise', 'reputation', 'risk']
+      if (!validScores.includes(parsed.score)) return
 
-  await sql`
-    UPDATE contacts
-    SET gravitas_score = ${parsed.score},
-        gravitas_rationale = ${parsed.rationale || null},
-        gravitas_scored_at = NOW(),
-        updated_at = NOW()
-    WHERE id = ${contactId}`
+      await sql`
+        UPDATE contacts
+        SET gravitas_score = ${parsed.score},
+            gravitas_rationale = ${parsed.rationale || null},
+            gravitas_scored_at = NOW(),
+            updated_at = NOW()
+        WHERE id = ${contactId}`
+    },
+    undefined
+  )
 }

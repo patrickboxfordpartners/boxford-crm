@@ -42,3 +42,4 @@ middleware.ts.disabled
 
 .env.vercel.production
 .env.vercel.check
+.gstack/

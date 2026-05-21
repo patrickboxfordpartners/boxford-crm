@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
+    "eval": "npm run eval:tasks"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.95.2",
@@ -49,6 +51,7 @@
     "date-fns": "^4.1.0",
     "diff": "^9.0.0",
     "embla-carousel-react": "8.5.1",
+    "inngest": "^4.4.0",
     "input-otp": "1.4.1",
     "lucide-react": "^0.544.0",
     "next": "16.1.6",

@@ -1,11 +1,174 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useCRM, type Contact, type Activity, type GravitasScore } from "@/lib/crm-context"
+import { extractDomain } from "@/lib/utils"
+import { CompanyLogo } from "@/components/company-logo"
 import {
   Search, Plus, User, Phone, Mail, Tag, ChevronRight, X, Calendar, Shield,
   Trash2, Pencil, Check, Download, GitBranch, MessageSquare, AlertCircle, Upload, PhoneCall, Copy,
+  Zap, Settings, FileText, Link,
 } from "lucide-react"
+
+// ── Activity type icons ────────────────────────────────────────
+type ActivityIconType = 'call' | 'email' | 'meeting' | 'note' | 'gravitas' | 'system'
+
+const ACTIVITY_ICONS: Record<ActivityIconType, React.ElementType> = {
+  call:     Phone,
+  email:    Mail,
+  meeting:  Calendar,
+  note:     FileText,
+  gravitas: Zap,
+  system:   Settings,
+}
+
+function ActivityIcon({ type }: { type: string }) {
+  const Icon = ACTIVITY_ICONS[type as ActivityIconType] ?? FileText
+  return <Icon className="h-3.5 w-3.5 shrink-0" />
+}
+
+// ── Comm status badge (read-only for contacts) ─────────────────
+type CommStatus = 'open' | 'replied' | 'waiting' | 'resolved'
+
+const COMM_STATUS_BADGE: Record<CommStatus, string> = {
+  open:     'bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30',
+  replied:  'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30',
+  waiting:  'bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30',
+  resolved: 'bg-secondary text-muted-foreground ring-1 ring-border',
+}
+
+const COMM_STATUS_LABELS: Record<CommStatus, string> = {
+  open:     'Open',
+  replied:  'Replied',
+  waiting:  'Waiting',
+  resolved: 'Resolved',
+}
+
+function CommBadge({ status }: { status: string | null | undefined }) {
+  if (!status) return null
+  const s = status as CommStatus
+  const cls = COMM_STATUS_BADGE[s]
+  if (!cls) return null
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${cls}`}>
+      {COMM_STATUS_LABELS[s]}
+    </span>
+  )
+}
+
+// ── Saved Views ────────────────────────────────────────────────
+interface SavedView {
+  id: string
+  name: string
+  filters: {
+    type?: string
+    workspace?: string
+    status?: string
+  }
+}
+
+function SavedViewsRow({
+  views,
+  activeViewId,
+  onSelect,
+  onDelete,
+  onSave,
+  currentFilters,
+}: {
+  views: SavedView[]
+  activeViewId: string | null
+  onSelect: (v: SavedView) => void
+  onDelete: (id: string) => void
+  onSave: (name: string) => Promise<void>
+  currentFilters: { type: string; workspace: string; status: string }
+}) {
+  const [showSavePopover, setShowSavePopover] = useState(false)
+  const [viewName, setViewName] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const save = async () => {
+    if (!viewName.trim()) return
+    setSaving(true)
+    await onSave(viewName.trim())
+    setViewName('')
+    setShowSavePopover(false)
+    setSaving(false)
+  }
+
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      {/* All Contacts — always the default */}
+      <button
+        onClick={() => onSelect({ id: '__all__', name: 'All Contacts', filters: {} })}
+        className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
+          activeViewId === null || activeViewId === '__all__'
+            ? 'bg-primary/10 text-primary ring-1 ring-primary/30'
+            : 'bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/50'
+        }`}
+      >
+        All Contacts
+      </button>
+
+      {views.slice(0, 5).map(v => (
+        <div key={v.id} className="relative group flex items-center">
+          <button
+            onClick={() => onSelect(v)}
+            className={`pl-3 pr-7 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
+              activeViewId === v.id
+                ? 'bg-primary/10 text-primary ring-1 ring-primary/30'
+                : 'bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/50'
+            }`}
+          >
+            {v.name}
+          </button>
+          <button
+            onClick={e => { e.stopPropagation(); onDelete(v.id) }}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded text-muted-foreground hover:text-red-400"
+          >
+            <X className="h-2.5 w-2.5" />
+          </button>
+        </div>
+      ))}
+
+      {/* Save current view button */}
+      <div className="relative">
+        <button
+          onClick={() => setShowSavePopover(v => !v)}
+          className="p-1.5 rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+          title="Save current view"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+        {showSavePopover && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setShowSavePopover(false)} />
+            <div className="absolute left-0 top-full mt-1 w-52 rounded-xl border border-border bg-popover/95 backdrop-blur-sm shadow-xl z-50 p-3 space-y-2">
+              <p className="text-xs font-semibold text-foreground">Save current filters</p>
+              <p className="text-[10px] text-muted-foreground">
+                Type: {currentFilters.type}, Status: {currentFilters.status}, Workspace: {currentFilters.workspace}
+              </p>
+              <input
+                autoFocus
+                value={viewName}
+                onChange={e => setViewName(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && save()}
+                placeholder="View name..."
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <button
+                onClick={save}
+                disabled={!viewName.trim() || saving}
+                className="w-full px-3 py-1.5 text-xs font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {saving ? 'Saving...' : 'Save View'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
 
 const GRAVITAS_BADGE: Record<GravitasScore, string> = {
   opportunity: "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30",
@@ -239,7 +402,7 @@ function LogActivityModal({ contact, onClose }: { contact: Contact; onClose: () 
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1.5">Type</label>
             <div className="flex gap-2 flex-wrap">
-              {(["call", "email", "meeting", "note"] as Activity["type"][]).map(t => (
+              {(["call", "email", "meeting", "note", "gravitas"] as Activity["type"][]).map(t => (
                 <button
                   key={t}
                   onClick={() => setType(t)}
@@ -304,6 +467,8 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   })
   const [addingToPipeline, setAddingToPipeline] = useState(false)
   const [pushingToSDR, setPushingToSDR] = useState(false)
+  const [portalCopied, setPortalCopied] = useState(false)
+  const [generatingPortal, setGeneratingPortal] = useState(false)
   const [callBrief, setCallBrief] = useState<Record<string, unknown> | null>(null)
   const [callBriefLoading, setCallBriefLoading] = useState(false)
   const [showCallBrief, setShowCallBrief] = useState(false)
@@ -366,6 +531,28 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     navigator.clipboard.writeText(text)
     setCopiedBrief(true)
     setTimeout(() => setCopiedBrief(false), 2000)
+  }
+
+  const generatePortalLink = async () => {
+    setGeneratingPortal(true)
+    try {
+      const res = await fetch('/api/portal/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contactId: contact.id, label: contact.name }),
+      })
+      const data = await res.json()
+      if (data.url) {
+        const full = `${window.location.origin}${data.url}`
+        await navigator.clipboard.writeText(full)
+        setPortalCopied(true)
+        setTimeout(() => setPortalCopied(false), 2500)
+      }
+    } catch {
+      alert('Failed to generate portal link')
+    } finally {
+      setGeneratingPortal(false)
+    }
   }
 
   const [scratchpad, setScratchpad] = useState(contact.notes || '')
@@ -454,7 +641,17 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   return (
     <div className="w-[420px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
       <div className="flex items-center justify-between px-5 py-4 border-b border-border/50">
-        <div>
+        <div className="flex items-start gap-3">
+          <CompanyLogo
+            domain={extractDomain(
+              typeof contact.metadata?.website === "string" && contact.metadata.website
+                ? contact.metadata.website
+                : contact.email
+            )}
+            fallback={contact.company || contact.name}
+            size={32}
+          />
+          <div>
           <div className="flex items-center gap-1.5">
             <h3 className="text-base font-semibold text-foreground">{contact.name}</h3>
             {isOverdue && (
@@ -463,7 +660,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 mt-1">
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
             <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
               contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
               contact.status === "inactive" ? "bg-secondary text-muted-foreground ring-1 ring-border" :
@@ -474,6 +671,8 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/20">
               {contact.contactType}
             </span>
+            <CommBadge status={contact.metadata?.communication_status != null ? String(contact.metadata.communication_status) : null} />
+          </div>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -529,6 +728,15 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
             {pushingToSDR ? 'Pushing...' : 'SDR'}
           </button>
         )}
+        <button
+          onClick={generatePortalLink}
+          disabled={generatingPortal}
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+          title="Generate client portal link and copy to clipboard"
+        >
+          {portalCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Link className="h-3.5 w-3.5" />}
+          {portalCopied ? 'Copied!' : generatingPortal ? 'Generating...' : 'Portal'}
+        </button>
       </div>
 
       {/* Call brief modal */}
@@ -732,7 +940,16 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
               {contact.activities.map((activity, idx) => (
                 <div key={activity.id} className="flex gap-3">
                   <div className="flex flex-col items-center">
-                    <div className={`w-2.5 h-2.5 rounded-full mt-1.5 ${activity.type === "gravitas" ? "bg-primary" : "bg-muted-foreground"}`} />
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center mt-0.5 shrink-0 ${
+                      activity.type === 'gravitas' ? 'bg-primary/15 text-primary' :
+                      activity.type === 'call'     ? 'bg-blue-500/15 text-blue-400' :
+                      activity.type === 'email'    ? 'bg-violet-500/15 text-violet-400' :
+                      activity.type === 'meeting'  ? 'bg-amber-500/15 text-amber-400' :
+                      activity.type === 'system'   ? 'bg-secondary text-muted-foreground' :
+                      'bg-secondary text-muted-foreground'
+                    }`}>
+                      <ActivityIcon type={activity.type} />
+                    </div>
                     {idx < contact.activities.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
                   </div>
                   <div className="pb-3 flex-1">
@@ -916,6 +1133,62 @@ export function ContactsView() {
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const today = new Date().toISOString().split("T")[0]
 
+  // Saved Views
+  const [savedViews, setSavedViews] = useState<SavedView[]>([])
+  const [activeViewId, setActiveViewId] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetch('/api/saved-views?entity_type=contacts')
+      .then(r => r.json())
+      .then(data => setSavedViews(data.views || []))
+      .catch(() => {})
+  }, [])
+
+  const handleSelectView = (v: SavedView) => {
+    if (v.id === '__all__') {
+      setActiveViewId(null)
+      setTypeFilter('all')
+      setStatusFilter('all')
+      setWorkspaceFilter('all')
+      return
+    }
+    setActiveViewId(v.id)
+    if (v.filters.type) setTypeFilter(v.filters.type)
+    if (v.filters.status) setStatusFilter(v.filters.status)
+    if (v.filters.workspace) setWorkspaceFilter(v.filters.workspace)
+  }
+
+  const handleSaveView = async (name: string) => {
+    try {
+      const res = await fetch('/api/saved-views', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          entity_type: 'contacts',
+          filters: { type: typeFilter, workspace: workspaceFilter, status: statusFilter },
+          columns: [],
+          sort_by: 'created_at',
+          sort_dir: 'desc',
+        }),
+      })
+      const data = await res.json()
+      if (data.view) setSavedViews(prev => [...prev, data.view as SavedView])
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleDeleteView = async (id: string) => {
+    setSavedViews(prev => prev.filter(v => v.id !== id))
+    if (activeViewId === id) setActiveViewId(null)
+    try {
+      await fetch(`/api/saved-views?id=${id}`, { method: 'DELETE' })
+    } catch {
+      // ignore
+    }
+  }
+
   const filtered = contacts.filter(c => {
     const q = search.toLowerCase()
     const matchesSearch = !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
@@ -1006,6 +1279,18 @@ export function ContactsView() {
                 </button>
               )
             })}
+          </div>
+
+          {/* Saved Views */}
+          <div className="px-6 py-2.5 border-b border-border/30 bg-card/20">
+            <SavedViewsRow
+              views={savedViews}
+              activeViewId={activeViewId}
+              onSelect={handleSelectView}
+              onDelete={handleDeleteView}
+              onSave={handleSaveView}
+              currentFilters={{ type: typeFilter, workspace: workspaceFilter, status: statusFilter }}
+            />
           </div>
 
           {/* Toolbar */}
@@ -1109,9 +1394,20 @@ export function ContactsView() {
                     >
                       <td className="px-6 py-4">
                         <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-medium text-foreground">{contact.name}</span>
-                            {overdue && <AlertCircle className="h-3.5 w-3.5 text-red-400 shrink-0" />}
+                          <div className="flex items-center gap-2">
+                            <CompanyLogo
+                              domain={extractDomain(
+                                typeof contact.metadata?.website === "string" && contact.metadata.website
+                                  ? contact.metadata.website
+                                  : contact.email
+                              )}
+                              fallback={contact.company || contact.name}
+                              size={20}
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-medium text-foreground">{contact.name}</span>
+                              {overdue && <AlertCircle className="h-3.5 w-3.5 text-red-400 shrink-0" />}
+                            </div>
                           </div>
                           <div className="text-xs text-muted-foreground mt-0.5">{contact.email}</div>
                         </div>
@@ -1131,6 +1427,12 @@ export function ContactsView() {
                           }`}>
                             {contact.status}
                           </span>
+                          {contact.metadata?.communication_status != null && (
+                            <>
+                              <br />
+                              <CommBadge status={String(contact.metadata.communication_status)} />
+                            </>
+                          )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
