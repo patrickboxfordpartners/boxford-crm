@@ -6,12 +6,29 @@ import { Home } from "lucide-react"
 import agentConfig from "@/agent.config"
 
 const PAGE_TITLES: Record<string, string> = {
-  contacts: "Contacts",
-  pipeline: "Pipeline",
-  tasks: "Tasks",
-  inbox: "Inbox",
-  analytics: "Analytics",
-  settings: "Settings",
+  "command-center":    "Command Center",
+  contacts:            "Contacts",
+  pipeline:            "Pipeline",
+  "deal-health":       "Deal Health",
+  proposals:           "Proposals",
+  prospecting:         "Prospecting",
+  tasks:               "Tasks",
+  inbox:               "Inbox",
+  analytics:           "Analytics",
+  finance:             "Finance",
+  invoices:            "Invoices",
+  contracts:           "Contracts",
+  referrals:           "Referrals",
+  deliverability:      "Deliverability",
+  performance:         "Performance",
+  "pipeline-velocity": "Pipeline Velocity",
+  ask:                 "Ask Copilot",
+  settings:            "Settings",
+  "agent-performance": "Agent Performance",
+  "agent-activity":    "Agent Activity",
+  conversation:        "Conversation Analyzer",
+  "workflow-builder":  "Workflow Builder",
+  "agent-health":      "Agent Health",
 }
 
 export function TopBar() {
@@ -30,7 +47,7 @@ export function TopBar() {
       </div>
 
       <div className="flex-1 flex justify-center">
-        <span className="text-sm font-medium text-foreground/80">{PAGE_TITLES[activePage] || "Contacts"}</span>
+        <span className="text-sm font-medium text-foreground/80">{PAGE_TITLES[activePage] ?? activePage}</span>
       </div>
 
       <UserButton afterSignOutUrl="/sign-in" />

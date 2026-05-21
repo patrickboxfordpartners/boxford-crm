@@ -20,6 +20,17 @@ interface Activity {
   date: string
 }
 
+interface Invoice {
+  id: string
+  invoiceNumber: string
+  title: string
+  status: string
+  totalCents: number
+  issuedDate: string
+  dueDate: string | null
+  paidDate: string | null
+}
+
 interface PortalData {
   contact: {
     name: string
@@ -32,10 +43,11 @@ interface PortalData {
   }
   pipeline: PipelineItem[]
   activities: Activity[]
+  invoices: Invoice[]
+  calcomUrl: string
 }
 
 const STAGE_ORDER = ['lead', 'qualified', 'proposal', 'negotiation', 'closed']
-
 const STAGE_LABELS: Record<string, string> = {
   lead: 'Lead',
   qualified: 'Qualified',
@@ -44,37 +56,82 @@ const STAGE_LABELS: Record<string, string> = {
   closed: 'Closed',
 }
 
-function formatDate(iso: string | null): string {
-  if (!iso) return '-'
+function fmt(iso: string | null): string {
+  if (!iso) return '—'
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function StageIndicator({ currentStage }: { currentStage: string }) {
-  const currentIdx = STAGE_ORDER.indexOf(currentStage)
+function fmtMoney(cents: number): string {
+  return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 })
+}
 
+function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-1">
+    <div
+      className="text-[10px] font-semibold uppercase tracking-widest mb-4"
+      style={{ color: '#94a3b8' }}
+    >
+      {children}
+    </div>
+  )
+}
+
+function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      className={`rounded-lg ${className}`}
+      style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0' }}
+    >
+      {children}
+    </div>
+  )
+}
+
+function EngagementTracker({ currentStage }: { currentStage: string }) {
+  const currentIdx = STAGE_ORDER.indexOf(currentStage)
+  return (
+    <div className="flex items-start gap-0 w-full">
       {STAGE_ORDER.map((stage, i) => {
-        const isActive = i <= currentIdx
-        const isCurrent = i === currentIdx
+        const done = i < currentIdx
+        const active = i === currentIdx
+        const pct = done ? 100 : active ? 50 : 0
         return (
-          <div key={stage} className="flex items-center gap-1">
-            <div className="flex flex-col items-center">
+          <div key={stage} className="flex-1 flex flex-col items-center gap-2">
+            <div className="w-full flex items-center">
+              {i > 0 && (
+                <div className="flex-1 h-0.5" style={{ backgroundColor: done ? '#1e3a5f' : '#e2e8f0' }} />
+              )}
               <div
-                className={`h-3 w-3 rounded-full border-2 ${
-                  isCurrent
-                    ? 'bg-blue-600 border-blue-600'
-                    : isActive
-                    ? 'bg-blue-400 border-blue-400'
-                    : 'bg-white border-gray-300'
-                }`}
-              />
-              <span className={`text-[10px] mt-1 ${isCurrent ? 'font-semibold text-blue-700' : 'text-gray-400'}`}>
-                {STAGE_LABELS[stage] || stage}
-              </span>
+                className="h-3 w-3 rounded-full shrink-0 flex items-center justify-center"
+                style={{
+                  backgroundColor: active ? '#1e3a5f' : done ? '#1e3a5f' : '#ffffff',
+                  border: `2px solid ${active || done ? '#1e3a5f' : '#cbd5e1'}`,
+                  boxShadow: active ? '0 0 0 3px rgba(30,58,95,0.12)' : 'none',
+                }}
+              >
+                {done && (
+                  <svg className="h-1.5 w-1.5 text-white fill-current" viewBox="0 0 8 8">
+                    <path d="M1.5 4L3.5 6L6.5 2" stroke="white" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                  </svg>
+                )}
+              </div>
+              {i < STAGE_ORDER.length - 1 && (
+                <div className="flex-1 h-0.5" style={{ backgroundColor: active ? '#e2e8f0' : done ? '#1e3a5f' : '#e2e8f0' }} />
+              )}
             </div>
-            {i < STAGE_ORDER.length - 1 && (
-              <div className={`h-0.5 w-6 mb-4 ${i < currentIdx ? 'bg-blue-400' : 'bg-gray-200'}`} />
+            <span
+              className="text-[10px] font-medium text-center leading-tight"
+              style={{ color: active ? '#1e3a5f' : done ? '#64748b' : '#94a3b8' }}
+            >
+              {STAGE_LABELS[stage]}
+            </span>
+            {active && (
+              <span
+                className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded"
+                style={{ backgroundColor: '#eff6ff', color: '#1e40af' }}
+              >
+                Current
+              </span>
             )}
           </div>
         )
@@ -83,20 +140,32 @@ function StageIndicator({ currentStage }: { currentStage: string }) {
   )
 }
 
-function ActivityIcon({ type }: { type: string }) {
-  const colors: Record<string, string> = {
-    call: 'bg-green-100 text-green-700',
-    email: 'bg-blue-100 text-blue-700',
-    meeting: 'bg-purple-100 text-purple-700',
-    note: 'bg-gray-100 text-gray-600',
-    system: 'bg-amber-100 text-amber-700',
-  }
-  const cls = colors[type] || colors.system
+const ACTIVITY_LABELS: Record<string, { label: string; bg: string; color: string }> = {
+  call:    { label: 'Call',    bg: '#f0fdf4', color: '#15803d' },
+  email:   { label: 'Email',   bg: '#eff6ff', color: '#1d4ed8' },
+  meeting: { label: 'Mtg',     bg: '#faf5ff', color: '#7e22ce' },
+  note:    { label: 'Note',    bg: '#f8fafc', color: '#475569' },
+  system:  { label: 'Sys',     bg: '#fefce8', color: '#a16207' },
+}
+
+function ActivityDot({ type }: { type: string }) {
+  const meta = ACTIVITY_LABELS[type] ?? ACTIVITY_LABELS.system
   return (
-    <span className={`inline-flex items-center justify-center h-6 w-6 rounded-full text-[10px] font-medium ${cls}`}>
-      {type.charAt(0).toUpperCase()}
+    <span
+      className="inline-flex items-center justify-center h-6 w-6 rounded text-[9px] font-bold shrink-0"
+      style={{ backgroundColor: meta.bg, color: meta.color }}
+    >
+      {meta.label.slice(0, 3).toUpperCase()}
     </span>
   )
+}
+
+const STATUS_STYLE: Record<string, { bg: string; color: string; label: string }> = {
+  paid:    { bg: '#f0fdf4', color: '#15803d', label: 'Paid' },
+  sent:    { bg: '#eff6ff', color: '#1d4ed8', label: 'Sent' },
+  viewed:  { bg: '#faf5ff', color: '#7e22ce', label: 'Viewed' },
+  overdue: { bg: '#fef2f2', color: '#dc2626', label: 'Overdue' },
+  draft:   { bg: '#f8fafc', color: '#64748b', label: 'Draft' },
 }
 
 export default function PortalPage() {
@@ -166,156 +235,330 @@ export default function PortalPage() {
   }
 
   if (loading) {
-    return <div className="text-center py-20 text-gray-400">Loading your portal...</div>
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-4">
+        <div
+          className="h-8 w-8 rounded-full border-2 border-t-transparent animate-spin"
+          style={{ borderColor: '#1e3a5f', borderTopColor: 'transparent' }}
+        />
+        <p className="text-sm" style={{ color: '#94a3b8' }}>Loading your portal...</p>
+      </div>
+    )
   }
 
   if (error) {
     return (
-      <div className="text-center py-20">
-        <h2 className="text-lg font-medium text-gray-700 mb-2">Access Denied</h2>
-        <p className="text-sm text-gray-500">{error}</p>
+      <div className="flex flex-col items-center justify-center py-24 gap-3">
+        <div
+          className="h-12 w-12 rounded-full flex items-center justify-center text-xl"
+          style={{ backgroundColor: '#fef2f2', color: '#dc2626' }}
+        >
+          &#33;
+        </div>
+        <h2 className="text-base font-semibold" style={{ color: '#0f172a' }}>Access Denied</h2>
+        <p className="text-sm" style={{ color: '#64748b' }}>{error}</p>
       </div>
     )
   }
 
   if (!data) return null
 
-  const { contact, pipeline, activities } = data
+  const { contact, pipeline, activities, invoices, calcomUrl } = data
+
+  const totalBilled = invoices.reduce((s, i) => s + i.totalCents, 0)
+  const totalPaid = invoices.filter(i => i.status === 'paid').reduce((s, i) => s + i.totalCents, 0)
+  const totalOutstanding = invoices.filter(i => i.status !== 'paid' && i.status !== 'draft').reduce((s, i) => s + i.totalCents, 0)
 
   return (
-    <div className="space-y-8">
-      {/* Contact overview */}
-      <div>
-        <h2 className="text-2xl font-semibold text-gray-900">Welcome, {contact.name}</h2>
-        <p className="text-sm text-gray-500 mt-1">
-          {contact.company && `${contact.company} \u00b7 `}{contact.workspace}
-        </p>
+    <div className="space-y-10">
+
+      {/* Hero header */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight" style={{ color: '#0f172a' }}>
+            Welcome back, {contact.name.split(' ')[0]}.
+          </h1>
+          <p className="text-sm mt-1" style={{ color: '#64748b' }}>
+            {contact.company && <span>{contact.company}&ensp;&middot;&ensp;</span>}
+            <span>Engagement managed by Boxford Partners</span>
+          </p>
+        </div>
+        {contact.status && (
+          <span
+            className="text-[10px] font-semibold uppercase tracking-widest px-3 py-1.5 rounded"
+            style={{ backgroundColor: '#f1f5f9', color: '#475569' }}
+          >
+            {contact.status}
+          </span>
+        )}
       </div>
 
-      {/* Next action */}
+      {/* Next action callout */}
       {contact.nextAction && (
-        <div className="rounded-lg bg-blue-50 border border-blue-100 p-4">
-          <p className="text-xs font-medium text-blue-700 mb-1">Next Action</p>
-          <p className="text-sm text-blue-900">{contact.nextAction}</p>
-          {contact.nextActionDate && (
-            <p className="text-xs text-blue-600 mt-1">Due: {formatDate(contact.nextActionDate)}</p>
-          )}
+        <div
+          className="rounded-lg p-5 flex items-start gap-4"
+          style={{ backgroundColor: '#f0f7ff', border: '1px solid #bfdbfe' }}
+        >
+          <div
+            className="h-8 w-8 rounded flex items-center justify-center text-white text-sm shrink-0 font-bold"
+            style={{ backgroundColor: '#1e3a5f' }}
+          >
+            →
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest mb-1" style={{ color: '#1d4ed8' }}>
+              Next Step
+            </p>
+            <p className="text-sm font-medium" style={{ color: '#0f172a' }}>{contact.nextAction}</p>
+            {contact.nextActionDate && (
+              <p className="text-xs mt-1" style={{ color: '#3b82f6' }}>
+                Due {fmt(contact.nextActionDate)}
+              </p>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Pipeline */}
+      {/* Engagement tracker */}
       {pipeline.length > 0 && (
         <div className="space-y-4">
-          <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wide">Pipeline</h3>
+          <SectionLabel>Engagement Status</SectionLabel>
           {pipeline.map((item) => (
-            <div key={item.id} className="rounded-lg border border-gray-200 p-5 space-y-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="font-medium text-gray-900">{item.dealName}</p>
-                  {item.dealValue && (
-                    <p className="text-sm text-gray-500">${item.dealValue.toLocaleString()}</p>
+            <Card key={item.id}>
+              <div className="p-6 space-y-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="font-semibold text-base" style={{ color: '#0f172a' }}>{item.dealName}</p>
+                    {item.dealValue && (
+                      <p className="text-sm mt-0.5" style={{ color: '#64748b' }}>
+                        Engagement value: <span className="font-semibold" style={{ color: '#0f172a' }}>{fmtMoney(item.dealValue * 100)}</span>
+                      </p>
+                    )}
+                  </div>
+                  {item.closeDate && (
+                    <div className="text-right shrink-0">
+                      <p className="text-[10px] uppercase tracking-widest font-semibold" style={{ color: '#94a3b8' }}>Est. Completion</p>
+                      <p className="text-sm font-medium mt-0.5" style={{ color: '#475569' }}>{fmt(item.closeDate)}</p>
+                    </div>
                   )}
                 </div>
-                {item.closeDate && (
-                  <p className="text-xs text-gray-400">Est. close: {formatDate(item.closeDate)}</p>
+                <EngagementTracker currentStage={item.stage} />
+                {item.nextAction && (
+                  <div
+                    className="rounded px-4 py-3 text-sm"
+                    style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}
+                  >
+                    <span className="font-medium" style={{ color: '#475569' }}>Upcoming: </span>
+                    <span style={{ color: '#0f172a' }}>{item.nextAction}</span>
+                  </div>
                 )}
               </div>
-              <StageIndicator currentStage={item.stage} />
-              {item.nextAction && (
-                <p className="text-xs text-gray-500">
-                  <span className="font-medium">Next:</span> {item.nextAction}
-                </p>
-              )}
-            </div>
+            </Card>
           ))}
         </div>
       )}
 
+      {/* Financial summary */}
+      {invoices.length > 0 && (
+        <div className="space-y-4">
+          <SectionLabel>Financial Summary</SectionLabel>
+
+          <div className="grid grid-cols-3 gap-4">
+            {[
+              { label: 'Total Billed', value: fmtMoney(totalBilled), accent: '#0f172a' },
+              { label: 'Amount Paid',  value: fmtMoney(totalPaid),   accent: '#15803d' },
+              { label: 'Outstanding',  value: fmtMoney(totalOutstanding), accent: totalOutstanding > 0 ? '#dc2626' : '#15803d' },
+            ].map(({ label, value, accent }) => (
+              <Card key={label} className="p-5">
+                <p className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#94a3b8' }}>{label}</p>
+                <p className="text-2xl font-bold mt-1 tabular-nums" style={{ color: accent }}>{value}</p>
+              </Card>
+            ))}
+          </div>
+
+          <Card>
+            <div className="divide-y" style={{ borderColor: '#f1f5f9' }}>
+              {invoices.map((inv, i) => {
+                const st = STATUS_STYLE[inv.status] ?? { bg: '#f8fafc', color: '#64748b', label: inv.status }
+                const isOverdue = inv.status !== 'paid' && inv.dueDate && new Date(inv.dueDate) < new Date()
+                return (
+                  <div
+                    key={inv.id}
+                    className="px-6 py-4 flex items-center gap-6"
+                    style={isOverdue ? { backgroundColor: '#fef9f9' } : {}}
+                  >
+                    <div className="w-24 shrink-0">
+                      <p className="text-xs font-mono" style={{ color: '#94a3b8' }}>{inv.invoiceNumber}</p>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: '#0f172a' }}>{inv.title}</p>
+                      <p className="text-xs mt-0.5" style={{ color: '#94a3b8' }}>
+                        Issued {fmt(inv.issuedDate)}
+                        {inv.dueDate && <>&ensp;&middot;&ensp;Due {fmt(inv.dueDate)}</>}
+                        {inv.paidDate && <>&ensp;&middot;&ensp;Paid {fmt(inv.paidDate)}</>}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <p className="text-sm font-bold tabular-nums" style={{ color: '#0f172a' }}>
+                        {fmtMoney(inv.totalCents)}
+                      </p>
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded"
+                        style={{ backgroundColor: st.bg, color: st.color }}
+                      >
+                        {st.label}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Schedule a call */}
+      <Card className="p-7 flex items-center justify-between gap-6">
+        <div>
+          <p className="font-semibold text-base" style={{ color: '#0f172a' }}>Schedule a call</p>
+          <p className="text-sm mt-1" style={{ color: '#64748b' }}>
+            Book time directly on the Boxford Partners calendar at your convenience.
+          </p>
+        </div>
+        <a
+          href={calcomUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="shrink-0 px-5 py-2.5 rounded text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          style={{ backgroundColor: '#1e3a5f' }}
+        >
+          Book a Call
+        </a>
+      </Card>
+
       {/* Activity timeline */}
       {activities.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wide">Recent Activity</h3>
-          <div className="space-y-3">
-            {activities.map((activity) => (
-              <div key={activity.id} className="flex items-start gap-3">
-                <ActivityIcon type={activity.type} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-gray-800">{activity.description}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">{formatDate(activity.date)}</p>
+        <div className="space-y-4">
+          <SectionLabel>Activity Log</SectionLabel>
+          <Card>
+            <div className="divide-y" style={{ borderColor: '#f1f5f9' }}>
+              {activities.map((activity) => (
+                <div key={activity.id} className="px-6 py-4 flex items-start gap-4">
+                  <ActivityDot type={activity.type} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm" style={{ color: '#0f172a' }}>{activity.description}</p>
+                    <p className="text-xs mt-0.5" style={{ color: '#94a3b8' }}>{fmt(activity.date)}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </Card>
         </div>
       )}
 
-      {pipeline.length === 0 && activities.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-sm text-gray-500">No activity yet. Check back soon.</p>
+      {/* Messages */}
+      <div className="space-y-4">
+        <SectionLabel>Messages</SectionLabel>
+        <Card>
+          <div className="p-6 space-y-4">
+            {comments.length > 0 && (
+              <div className="space-y-3">
+                {comments.map(c => (
+                  <div
+                    key={c.id}
+                    className={`rounded-lg px-4 py-3 ${c.from_client ? 'ml-8' : 'mr-8'}`}
+                    style={c.from_client
+                      ? { backgroundColor: '#eff6ff', border: '1px solid #bfdbfe' }
+                      : { backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }
+                    }
+                  >
+                    <p className="text-sm" style={{ color: '#0f172a' }}>{c.comment}</p>
+                    <p className="text-xs mt-1.5" style={{ color: '#94a3b8' }}>
+                      {c.from_client ? 'You' : 'Boxford Partners'}&ensp;&middot;&ensp;{fmt(c.created_at)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-3 pt-2" style={comments.length > 0 ? { borderTop: '1px solid #f1f5f9' } : {}}>
+              <textarea
+                value={newComment}
+                onChange={e => setNewComment(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && e.metaKey) submitComment() }}
+                placeholder="Leave a message or ask a question..."
+                rows={2}
+                className="flex-1 px-4 py-3 text-sm rounded resize-none focus:outline-none focus:ring-2"
+                style={{
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  color: '#0f172a',
+                  // @ts-expect-error css var
+                  '--tw-ring-color': '#93c5fd',
+                }}
+              />
+              <button
+                onClick={submitComment}
+                disabled={commentSending || !newComment.trim()}
+                className="px-5 py-2.5 text-sm font-semibold rounded text-white self-end transition-opacity hover:opacity-90 disabled:opacity-40"
+                style={{ backgroundColor: '#1e3a5f' }}
+              >
+                {commentSending ? 'Sending...' : 'Send'}
+              </button>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Documents */}
+      <div className="space-y-4">
+        <SectionLabel>Documents</SectionLabel>
+        <Card>
+          <div className="p-6 space-y-4">
+            {documents.length > 0 && (
+              <div className="divide-y" style={{ borderColor: '#f1f5f9' }}>
+                {documents.map(d => {
+                  const ext = d.file_name.split('.').pop()?.toUpperCase().slice(0, 4) || 'DOC'
+                  return (
+                    <div key={d.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+                      <div
+                        className="h-9 w-9 rounded flex items-center justify-center text-[10px] font-bold shrink-0"
+                        style={{ backgroundColor: '#eff6ff', color: '#1d4ed8' }}
+                      >
+                        {ext}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate" style={{ color: '#0f172a' }}>{d.file_name}</p>
+                        <p className="text-xs mt-0.5" style={{ color: '#94a3b8' }}>
+                          {d.file_size_bytes ? `${Math.round(d.file_size_bytes / 1024)} KB` : ''}&ensp;&middot;&ensp;{fmt(d.uploaded_at)}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            <div className={documents.length > 0 ? 'pt-3 border-t' : ''} style={{ borderColor: '#f1f5f9' }}>
+              <input ref={fileInputRef} type="file" className="hidden" onChange={uploadFile} accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.txt" />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                className="text-sm font-medium px-4 py-2 rounded transition-colors disabled:opacity-40"
+                style={{ backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' }}
+              >
+                {uploading ? 'Uploading...' : '+ Upload Document'}
+              </button>
+              <p className="text-xs mt-1.5" style={{ color: '#94a3b8' }}>PDF, Word, images up to 5MB</p>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {pipeline.length === 0 && activities.length === 0 && invoices.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-16 gap-2">
+          <p className="text-sm font-medium" style={{ color: '#475569' }}>No activity on file yet.</p>
+          <p className="text-xs" style={{ color: '#94a3b8' }}>Check back soon or send us a message above.</p>
         </div>
       )}
-
-      {/* Comments */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wide">Messages</h3>
-        {comments.length > 0 && (
-          <div className="space-y-2">
-            {comments.map(c => (
-              <div key={c.id} className={`rounded-lg p-3 text-sm ${c.from_client ? 'bg-blue-50 border border-blue-100 ml-6' : 'bg-gray-50 border border-gray-200 mr-6'}`}>
-                <p className="text-gray-800">{c.comment}</p>
-                <p className="text-xs text-gray-400 mt-1">{c.from_client ? 'You' : 'Boxford'} · {formatDate(c.created_at)}</p>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <textarea
-            value={newComment}
-            onChange={e => setNewComment(e.target.value)}
-            placeholder="Leave a message or question..."
-            rows={2}
-            className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
-          />
-          <button
-            onClick={submitComment}
-            disabled={commentSending || !newComment.trim()}
-            className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 self-end"
-          >
-            {commentSending ? '...' : 'Send'}
-          </button>
-        </div>
-      </div>
-
-      {/* Document upload */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wide">Documents</h3>
-        {documents.length > 0 && (
-          <div className="space-y-2">
-            {documents.map(d => (
-              <div key={d.id} className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 bg-gray-50">
-                <div className="h-8 w-8 rounded bg-blue-100 flex items-center justify-center text-xs font-bold text-blue-700">
-                  {d.file_name.split('.').pop()?.toUpperCase().slice(0, 3) || 'DOC'}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-gray-800 truncate">{d.file_name}</p>
-                  <p className="text-xs text-gray-400">{d.file_size_bytes ? `${Math.round(d.file_size_bytes / 1024)}KB` : ''} · {formatDate(d.uploaded_at)}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div>
-          <input ref={fileInputRef} type="file" className="hidden" onChange={uploadFile} accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.txt" />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-          >
-            {uploading ? 'Uploading...' : '+ Upload Document'}
-          </button>
-          <p className="text-xs text-gray-400 mt-1">PDF, Word, images up to 5MB</p>
-        </div>
-      </div>
     </div>
   )
 }
