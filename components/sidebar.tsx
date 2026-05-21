@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useCRM } from "@/lib/crm-context"
 import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, Activity, MessageSquare, Workflow, Heart, FileText, GitMerge, Crosshair, Sparkles, ShieldAlert, Send, TrendingUp, Zap, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown } from "lucide-react"
 import agentConfig from "@/agent.config"
@@ -108,13 +108,11 @@ function AccordionGroup({
   badge?: (id: string) => number | undefined
 }) {
   const hasActive = group.items.some(i => i.id === activePage)
-  const [open, setOpen] = useState(group.defaultOpen || hasActive)
-  const [prevHasActive, setPrevHasActive] = useState(hasActive)
+  const [open, setOpen] = useState(() => !!(group.defaultOpen || hasActive))
 
-  if (hasActive !== prevHasActive) {
-    setPrevHasActive(hasActive)
+  useEffect(() => {
     if (hasActive) setOpen(true)
-  }
+  }, [hasActive])
 
   return (
     <div>
