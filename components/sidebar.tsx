@@ -20,6 +20,7 @@ const NAV_GROUPS: NavGroup[] = [
     section: "CRM",
     defaultOpen: true,
     items: [
+      { id: "dashboard",   label: "Dashboard",   icon: LayoutDashboard },
       { id: "contacts",    label: "Contacts",    icon: Users },
       { id: "pipeline",    label: "Pipeline",    icon: Kanban },
       { id: "deal-health", label: "Deal Health", icon: ShieldAlert },

@@ -26,11 +26,14 @@ import { CommandCenter } from "@/components/command-center"
 import { FinanceView } from "@/components/finance-view"
 import { InvoicesView } from "@/components/invoices-view"
 import { ContractsView } from "@/components/contracts-view"
+import { CrmDashboard } from "@/components/crm-dashboard"
 
 function MainContent() {
   const { activePage } = useCRM()
 
   switch (activePage) {
+    case "dashboard":
+      return <CrmDashboard />
     case "contacts":
       return <ContactsView />
     case "pipeline":

@@ -953,15 +953,39 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
                     {idx < contact.activities.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
                   </div>
                   <div className="pb-3 flex-1">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className={`text-[10px] px-2 py-1 rounded-md font-semibold uppercase tracking-wider ${
-                        activity.type === "gravitas" ? "bg-primary/15 text-primary ring-1 ring-primary/30" : "bg-secondary text-muted-foreground"
+                        activity.type === "gravitas" ? "bg-primary/15 text-primary ring-1 ring-primary/30" :
+                        activity.type === "email"    ? "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/20" :
+                        "bg-secondary text-muted-foreground"
                       }`}>
                         {activity.type}
                       </span>
+                      {/* Email direction badge */}
+                      {activity.type === "email" && (() => {
+                        const desc = activity.description ?? ""
+                        const isInbound  = desc.startsWith("Inbound:")
+                        const isOutbound = desc.startsWith("Outbound:")
+                        if (!isInbound && !isOutbound) return null
+                        return (
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase tracking-wider ${
+                            isInbound ? "bg-blue-500/15 text-blue-400" : "bg-violet-500/15 text-violet-400"
+                          }`}>
+                            {isInbound ? "In" : "Out"}
+                          </span>
+                        )
+                      })()}
                       <span className="text-xs text-muted-foreground">{activity.date}</span>
                     </div>
-                    <p className="text-sm text-foreground/90">{activity.description}</p>
+                    {/* For email activities, render subject prominently */}
+                    {activity.type === "email" ? (() => {
+                      const desc = activity.description ?? ""
+                      const subjectMatch = desc.match(/^(?:Inbound|Outbound):\s*(.+)$/)
+                      const subject = subjectMatch ? subjectMatch[1] : desc
+                      return <p className="text-sm text-foreground/90 font-medium truncate">{subject}</p>
+                    })() : (
+                      <p className="text-sm text-foreground/90">{activity.description}</p>
+                    )}
                   </div>
                 </div>
               ))}

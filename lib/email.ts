@@ -1,7 +1,4 @@
-/**
- * Postmark email client for boxford-crm
- * Replaces AWS SES for all outbound emails
- */
+import { sql } from '@/lib/db'
 
 const POSTMARK_API_URL = 'https://api.postmarkapp.com/email'
 
@@ -15,6 +12,8 @@ interface EmailParams {
   tag?: string
   trackOpens?: boolean
   trackLinks?: 'None' | 'HtmlAndText' | 'HtmlOnly' | 'TextOnly'
+  /** If provided, the sent email is logged to email_threads for this contact */
+  contactId?: string
 }
 
 export async function sendEmail({
@@ -27,6 +26,7 @@ export async function sendEmail({
   tag,
   trackOpens = true,
   trackLinks = 'HtmlAndText',
+  contactId,
 }: EmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const POSTMARK_API_KEY = process.env.POSTMARK_API_KEY
 
@@ -67,7 +67,27 @@ export async function sendEmail({
     }
 
     const data = await res.json()
-    return { success: true, messageId: data.MessageID }
+    const messageId = data.MessageID as string | undefined
+
+    // Track outbound in email_threads (fire-and-forget, non-blocking)
+    const fromEmail = from.match(/<([^>]+)>/) ? from.match(/<([^>]+)>/)![1].toLowerCase() : from.toLowerCase()
+    const toEmail = to.toLowerCase().trim()
+    sql`
+      INSERT INTO email_threads (contact_id, message_id, direction, from_email, to_email, subject, body_text, tag)
+      VALUES (
+        ${contactId ?? null},
+        ${messageId ?? null},
+        'outbound',
+        ${fromEmail},
+        ${toEmail},
+        ${subject},
+        ${textBody?.slice(0, 2000) ?? null},
+        ${tag ?? null}
+      )
+      ON CONFLICT (message_id) DO NOTHING
+    `.catch(e => console.error('[email] Failed to log outbound thread:', e))
+
+    return { success: true, messageId }
   } catch (error) {
     console.error('[email] Send failed:', error)
     return {

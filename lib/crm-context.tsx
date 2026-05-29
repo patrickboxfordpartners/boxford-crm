@@ -46,6 +46,7 @@ export interface Contact {
   nextAction: string
   nextActionDate: string
   lastActivityAt: string
+  createdAt: string
 
   activities: Activity[]
 
@@ -185,6 +186,7 @@ interface DBContact {
   next_action: string | null
   next_action_date: string | null
   last_activity_at: string | null
+  created_at: string | null
   activities: DBActivity[] | null
   // Frappe CRM fields
   annual_revenue: string | null
@@ -286,6 +288,7 @@ function mapContact(c: DBContact): Contact {
     nextAction: c.next_action || '',
     nextActionDate: c.next_action_date ? String(c.next_action_date).split('T')[0] : '',
     lastActivityAt: c.last_activity_at ? String(c.last_activity_at).split('T')[0] : '',
+    createdAt: c.created_at ? String(c.created_at).split('T')[0] : '',
     activities: (c.activities || []).map((a: DBActivity) => ({
       id: a.id,
       type: a.type as ActivityType,
