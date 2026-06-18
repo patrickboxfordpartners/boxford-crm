@@ -50,7 +50,7 @@ const WHITE = rgb(1, 1, 1)
 
 async function fetchLogoBytes(): Promise<Uint8Array | null> {
   try {
-    const res = await fetch('https://boxford-crm.vercel.app/logo-white.png')
+    const res = await fetch('https://boxford-crm.vercel.app/logo-dark.png')
     if (!res.ok) return null
     const buf = await res.arrayBuffer()
     return new Uint8Array(buf)
@@ -142,14 +142,14 @@ export async function generateConsultingContract(input: ContractInput): Promise<
     wrapped(str, M + 24, TW - 24, 10, reg, 15)
   }
 
-  // ── Header band ────────────────────────────────────────────────────────
+  // ── Header band (light) ────────────────────────────────────────────────
   const BAND_H = 96
-  page.drawRectangle({ x: 0, y: H - BAND_H, width: W, height: BAND_H, color: DARK })
+  page.drawRectangle({ x: 0, y: H - BAND_H, width: W, height: BAND_H, color: WHITE })
+  page.drawLine({ start: { x: 0, y: H - BAND_H }, end: { x: W, y: H - BAND_H }, thickness: 1, color: LGRAY })
 
   if (logoImg) {
-    // Fit logo into ~140x48px keeping aspect ratio
     const dims = logoImg.scale(1)
-    const maxW = 140, maxH = 48
+    const maxW = 160, maxH = 44
     const scale = Math.min(maxW / dims.width, maxH / dims.height)
     const lw = dims.width * scale
     const lh = dims.height * scale
@@ -159,15 +159,17 @@ export async function generateConsultingContract(input: ContractInput): Promise<
       width: lw,
       height: lh,
     })
-    // Contract title to the right of logo
-    const tx = M + lw + 16
-    page.drawText('CONSULTING SERVICES AGREEMENT', { x: tx, y: H - 34, size: 12, font: bold, color: WHITE })
-    page.drawText(`Effective: ${fmtDate(effectiveDate)}`, { x: tx, y: H - 52, size: 8.5, font: ital, color: rgb(0.65, 0.65, 0.78) })
+    // Contract title right-aligned
+    const title = 'CONSULTING SERVICES AGREEMENT'
+    const titleW = bold.widthOfTextAtSize(title, 11)
+    page.drawText(title, { x: W - M - titleW, y: H - 38, size: 11, font: bold, color: DARK })
+    const sub = `Effective: ${fmtDate(effectiveDate)}`
+    const subW = ital.widthOfTextAtSize(sub, 8.5)
+    page.drawText(sub, { x: W - M - subW, y: H - 54, size: 8.5, font: ital, color: GRAY })
   } else {
-    // Fallback: wordmark as text
-    page.drawText('BOXFORD PARTNERS', { x: M, y: H - 32, size: 11, font: bold, color: WHITE })
-    page.drawText('CONSULTING SERVICES AGREEMENT', { x: M, y: H - 50, size: 13, font: bold, color: WHITE })
-    page.drawText(`Effective: ${fmtDate(effectiveDate)}`, { x: M, y: H - 68, size: 8.5, font: ital, color: rgb(0.65, 0.65, 0.78) })
+    page.drawText('BOXFORD PARTNERS', { x: M, y: H - 32, size: 11, font: bold, color: DARK })
+    page.drawText('CONSULTING SERVICES AGREEMENT', { x: M, y: H - 50, size: 13, font: bold, color: DARK })
+    page.drawText(`Effective: ${fmtDate(effectiveDate)}`, { x: M, y: H - 68, size: 8.5, font: ital, color: GRAY })
   }
 
   y = H - BAND_H - 14
