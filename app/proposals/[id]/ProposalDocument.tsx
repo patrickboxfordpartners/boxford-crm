@@ -381,7 +381,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-bold mb-4">
-            Digital Transformation Proposal
+            Proposal for {proposal.companyName}
           </h1>
           <p className="text-xl text-gray-500">
             Prepared for{' '}
