@@ -101,7 +101,7 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
   )
 }
 
-export function ProposalDocument({ proposal, status, proposalId, contactEmail, depositAmountCents, selectedTierName }: {
+export function ProposalDocument({ proposal, status, proposalId, contactEmail, depositAmountCents, selectedTierName, isOwner }: {
   proposal: ProposalData
   analysis: Record<string, unknown> | null
   status: string
@@ -109,6 +109,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
   contactEmail?: string | null
   depositAmountCents?: number | null
   selectedTierName?: string | null
+  isOwner: boolean
 }) {
   const searchParams = useSearchParams()
   const depositStatus = searchParams.get('deposit')
@@ -229,101 +230,103 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
 
   return (
     <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-      {/* Action bar (no-print) */}
-      <div className="no-print sticky top-0 z-50 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <a href="/" className="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
-            &larr; Back to CRM
-          </a>
-          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-            status === 'draft' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' :
-            status === 'sent' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' :
-            status === 'accepted' ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' :
-            status === 'declined' ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' :
-            'bg-gray-100 text-gray-600'
-          }`}>
-            {status}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowEdit(true)}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Edit
-          </button>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(window.location.href)
-              alert('Link copied!')
-            }}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Copy Link
-          </button>
-          <button
-            onClick={handleEmailClient}
-            disabled={emailSending || !contactEmail}
-            className="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
-            title={contactEmail ? `Send to ${contactEmail}` : 'No email on file'}
-          >
-            {emailSending ? 'Sending...' : 'Email to Client'}
-          </button>
-          {status === 'accepted' && depositAmountCents && (
+      {/* Action bar (no-print, owner only) */}
+      {isOwner && (
+        <div className="no-print sticky top-0 z-50 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800 px-6 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <a href="/" className="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
+              &larr; Back to CRM
+            </a>
+            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+              status === 'draft' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' :
+              status === 'sent' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' :
+              status === 'accepted' ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' :
+              status === 'declined' ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' :
+              'bg-gray-100 text-gray-600'
+            }`}>
+              {status}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
             <button
-              onClick={handleFinalPayment}
-              disabled={finalLoading}
-              className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
-              title={`Request final payment of $${(depositAmountCents / 100).toLocaleString()}${selectedTierName ? ` for ${selectedTierName}` : ''}`}
-            >
-              {finalLoading ? 'Redirecting...' : 'Request Final Payment'}
-            </button>
-          )}
-          {status === 'accepted' && (
-            <button
-              onClick={() => setShowRetainer(true)}
+              onClick={() => setShowEdit(true)}
               className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
             >
-              Set Up Retainer
+              Edit
             </button>
-          )}
-          <button
-            onClick={async () => {
-              await fetch(`/api/proposals?id=${proposalId}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ status: 'sent' }),
-              })
-              window.location.reload()
-            }}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Mark as Sent
-          </button>
-          <button
-            onClick={async () => {
-              const res = await fetch(`/api/proposals/${proposalId}/pdf`)
-              if (!res.ok) { alert('PDF generation failed'); return }
-              const blob = await res.blob()
-              const url = URL.createObjectURL(blob)
-              const a = document.createElement('a')
-              a.href = url
-              a.download = `Boxford-Proposal-${proposal.companyName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`
-              a.click()
-              URL.revokeObjectURL(url)
-            }}
-            className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:opacity-90 transition-colors"
-          >
-            Download PDF
-          </button>
-          <button
-            onClick={() => window.print()}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Print
-          </button>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(window.location.href)
+                alert('Link copied!')
+              }}
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+            >
+              Copy Link
+            </button>
+            <button
+              onClick={handleEmailClient}
+              disabled={emailSending || !contactEmail}
+              className="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
+              title={contactEmail ? `Send to ${contactEmail}` : 'No email on file'}
+            >
+              {emailSending ? 'Sending...' : 'Email to Client'}
+            </button>
+            {status === 'accepted' && depositAmountCents && (
+              <button
+                onClick={handleFinalPayment}
+                disabled={finalLoading}
+                className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
+                title={`Request final payment of $${(depositAmountCents / 100).toLocaleString()}${selectedTierName ? ` for ${selectedTierName}` : ''}`}
+              >
+                {finalLoading ? 'Redirecting...' : 'Request Final Payment'}
+              </button>
+            )}
+            {status === 'accepted' && (
+              <button
+                onClick={() => setShowRetainer(true)}
+                className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+              >
+                Set Up Retainer
+              </button>
+            )}
+            <button
+              onClick={async () => {
+                await fetch(`/api/proposals?id=${proposalId}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ status: 'sent' }),
+                })
+                window.location.reload()
+              }}
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+            >
+              Mark as Sent
+            </button>
+            <button
+              onClick={async () => {
+                const res = await fetch(`/api/proposals/${proposalId}/pdf`)
+                if (!res.ok) { alert('PDF generation failed'); return }
+                const blob = await res.blob()
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = `Boxford-Proposal-${proposal.companyName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`
+                a.click()
+                URL.revokeObjectURL(url)
+              }}
+              className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:opacity-90 transition-colors"
+            >
+              Download PDF
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+            >
+              Print
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Deposit status banner */}
       {depositStatus === 'success' && (
@@ -521,7 +524,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       </div>
 
       {/* Edit panel */}
-      {showEdit && (
+      {isOwner && showEdit && (
         <div className="no-print fixed inset-0 z-50 flex">
           <div className="flex-1 bg-black/40" onClick={() => setShowEdit(false)} />
           <div className="w-full max-w-lg bg-white dark:bg-gray-950 border-l border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
@@ -599,7 +602,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       )}
 
       {/* Retainer modal */}
-      {showRetainer && (
+      {isOwner && showRetainer && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowRetainer(false)} />
           <div className="relative bg-white dark:bg-gray-950 rounded-xl border border-gray-200 dark:border-gray-800 w-full max-w-sm p-6">
