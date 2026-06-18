@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import Stripe from 'stripe'
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { generateConsultingContract } from '@/lib/contract-pdf'
+import { sendContractForSigning } from '@/lib/documenso'
 
 export const dynamic = 'force-dynamic'
 
@@ -118,6 +120,68 @@ async function sendWelcomeEmail(
   }))
 }
 
+async function sendContract(
+  proposalId: string,
+  contactId: string | null,
+  contactName: string,
+  contactEmail: string,
+  companyName: string,
+  tierName: string,
+  tierPrice: string,
+  depositAmountCents: number,
+): Promise<void> {
+  // Fetch full proposal data for PDF generation
+  const rows = await sql`SELECT proposal_data FROM proposals WHERE id = ${proposalId}`
+  if (!rows.length) return
+
+  const proposalData = typeof rows[0].proposal_data === 'string'
+    ? JSON.parse(rows[0].proposal_data)
+    : rows[0].proposal_data
+
+  const { pdfBytes, pageCount } = await generateConsultingContract({
+    companyName,
+    contactName,
+    contactEmail,
+    proposalData,
+    selectedTierName: tierName,
+    selectedTierPrice: tierPrice,
+    depositAmountCents,
+    depositPaidAt: new Date(),
+  })
+
+  const { documentId } = await sendContractForSigning({
+    pdfBytes,
+    pageCount,
+    title: `Boxford Partners — ${companyName} Consulting Agreement`,
+    externalId: proposalId,
+    clientName: contactName,
+    clientEmail: contactEmail,
+  })
+
+  // Record in contracts table
+  const created = await sql`
+    INSERT INTO contracts (
+      contact_id, proposal_id, documenso_document_id, title, status
+    ) VALUES (
+      ${contactId},
+      ${proposalId},
+      ${String(documentId)},
+      ${`Boxford Partners — ${companyName} Consulting Agreement`},
+      'sent'
+    )
+    RETURNING id`
+
+  const contractId = created[0]?.id as string
+
+  if (contactId && contractId) {
+    await sql`
+      INSERT INTO activities (contact_id, type, description)
+      VALUES (${contactId}, 'system', ${`Contract sent for e-signature: ${companyName} — ${tierName}`})`
+  }
+
+  console.log(`[stripe-webhook] Contract sent — documentId=${documentId} contractId=${contractId}`)
+}
+
 export async function POST(request: NextRequest) {
   const body = await request.text()
   const sig = request.headers.get('stripe-signature')
@@ -170,7 +234,6 @@ export async function POST(request: NextRequest) {
     const { pipeline_item_id, contact_id, contact_email } = rows[0]
 
     if (paymentType === 'deposit') {
-      // Update proposal: accepted + save deposit details
       await sql`
         UPDATE proposals SET
           status = 'accepted',
@@ -181,7 +244,6 @@ export async function POST(request: NextRequest) {
           updated_at = NOW()
         WHERE id = ${proposalId}`
 
-      // Move pipeline to negotiation
       if (pipeline_item_id) {
         await sql`
           UPDATE pipeline_items SET
@@ -204,19 +266,14 @@ export async function POST(request: NextRequest) {
           WHERE id = ${contact_id}`
       }
 
-      // Send welcome email + generate portal token for client
+      // Welcome email + portal token
       if (contact_email && contact_id) {
-        // Generate portal token
         const portalResult = await sql`
           INSERT INTO portal_tokens (contact_id, label, expires_at)
           VALUES (${contact_id}, ${'Client Portal — ' + companyName}, NULL)
           RETURNING token`
-
         const portalToken = portalResult[0]?.token
-        const portalUrl = portalToken
-          ? `https://boxford-crm.vercel.app/portal/${portalToken}`
-          : null
-
+        const portalUrl = portalToken ? `https://boxford-crm.vercel.app/portal/${portalToken}` : null
         sendWelcomeEmail(contactName, contact_email, companyName, tierName, amountPaid, proposalId, portalUrl)
           .catch(err => console.error('[stripe-webhook] welcome email failed:', err))
       } else if (contact_email) {
@@ -224,14 +281,24 @@ export async function POST(request: NextRequest) {
           .catch(err => console.error('[stripe-webhook] welcome email failed:', err))
       }
 
+      // Generate + send contract (fire-and-forget)
+      if (contact_email) {
+        sendContract(
+          proposalId,
+          contact_id as string | null,
+          contactName,
+          contact_email as string,
+          companyName,
+          tierName,
+          tierPrice,
+          amountCents,
+        ).catch(err => console.error('[stripe-webhook] contract send failed:', err))
+      }
+
       console.log(`[stripe-webhook] Deposit received for proposal ${proposalId}: ${amountPaid}`)
 
     } else if (paymentType === 'final') {
-      // Final payment — move pipeline to closed
-      await sql`
-        UPDATE proposals SET
-          updated_at = NOW()
-        WHERE id = ${proposalId}`
+      await sql`UPDATE proposals SET updated_at = NOW() WHERE id = ${proposalId}`
 
       if (pipeline_item_id) {
         await sql`
