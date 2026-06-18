@@ -101,7 +101,14 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
   )
 }
 
-export function ProposalDocument({ proposal, status, proposalId, contactEmail, depositAmountCents, selectedTierName, isOwner }: {
+function parsePriceCents(priceStr: string | null | undefined): number {
+  if (!priceStr) return 0
+  const m = priceStr.match(/\$([0-9,]+)/)
+  if (!m) return 0
+  return parseInt(m[1].replace(/,/g, ''), 10) * 100
+}
+
+export function ProposalDocument({ proposal, analysis: _analysis, status, proposalId, contactEmail, depositAmountCents, selectedTierName, selectedTierPrice, isOwner }: {
   proposal: ProposalData
   analysis: Record<string, unknown> | null
   status: string
@@ -109,6 +116,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
   contactEmail?: string | null
   depositAmountCents?: number | null
   selectedTierName?: string | null
+  selectedTierPrice?: string | null
   isOwner: boolean
 }) {
   const searchParams = useSearchParams()
@@ -127,6 +135,9 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
   const [retainerLoading, setRetainerLoading] = useState(false)
   const finalStatus = searchParams.get('final')
   const retainerStatus = searchParams.get('retainer')
+
+  const totalCents = parsePriceCents(selectedTierPrice)
+  const balanceCents = Math.max(0, totalCents - (depositAmountCents ?? 0))
 
   async function handleSaveEdit() {
     setEditSaving(true)
@@ -308,9 +319,9 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
                 onClick={handleFinalPayment}
                 disabled={finalLoading}
                 className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
-                title={`Request final payment of $${(depositAmountCents / 100).toLocaleString()}${selectedTierName ? ` for ${selectedTierName}` : ''}`}
+                title={`Request final payment — $${(balanceCents / 100).toLocaleString()} remaining${selectedTierName ? ` for ${selectedTierName}` : ''}`}
               >
-                {finalLoading ? 'Redirecting...' : 'Request Final Payment'}
+                {finalLoading ? 'Redirecting...' : `Request Final Payment ($${(balanceCents / 100).toLocaleString()})`}
               </button>
             )}
             {status === 'accepted' && (

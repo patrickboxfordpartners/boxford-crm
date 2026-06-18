@@ -25,5 +25,5 @@ export default async function ProposalPage({ params }: Props) {
   }
   const analysis = typeof row.analysis_data === 'string' ? JSON.parse(row.analysis_data) : row.analysis_data
 
-  return <ProposalDocument proposal={proposal} analysis={analysis} status={row.status} proposalId={id} contactEmail={row.contact_email} depositAmountCents={row.deposit_amount_cents} selectedTierName={row.selected_tier_name} isOwner={userId !== null} />
+  return <ProposalDocument proposal={proposal} analysis={analysis} status={row.status} proposalId={id} contactEmail={row.contact_email} depositAmountCents={row.deposit_amount_cents} selectedTierName={row.selected_tier_name} selectedTierPrice={row.selected_tier_price as string | null} isOwner={userId !== null} />
 }
