@@ -27,7 +27,8 @@ export async function POST(
       company_name,
       selected_tier_name,
       selected_tier_price,
-      deposit_amount_cents
+      deposit_amount_cents,
+      deposit_paid_at
     FROM proposals
     WHERE id = ${id}
   `
@@ -44,6 +45,7 @@ export async function POST(
   const companyName = (row.company_name as string) || ''
   const contactId = row.contact_id as string | null
   const depositAmountCents = (row.deposit_amount_cents as number | null) ?? 0
+  const depositPaidAtRaw = row.deposit_paid_at as string | null
 
   if (!contactEmail) {
     return NextResponse.json({ error: 'Proposal has no contact email.' }, { status: 422 })
@@ -68,7 +70,7 @@ export async function POST(
     selectedTierName,
     selectedTierPrice,
     depositAmountCents,
-    depositPaidAt: new Date(),
+    depositPaidAt: depositPaidAtRaw ? new Date(depositPaidAtRaw) : new Date(),
   })
 
   const { documentId } = await sendContractForSigning({
@@ -79,6 +81,11 @@ export async function POST(
     clientName: contactName,
     clientEmail: contactEmail,
   })
+
+  const existing = await sql`SELECT id FROM contracts WHERE proposal_id = ${id} AND status = 'sent' LIMIT 1`
+  if (existing.length > 0) {
+    return NextResponse.json({ error: 'A contract has already been sent for this proposal.' }, { status: 409 })
+  }
 
   await sql`
     INSERT INTO contracts (

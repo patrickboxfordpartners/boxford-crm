@@ -167,7 +167,8 @@ export function ProposalsView() {
     }
   }
 
-  async function handleSendContract(id: string) {
+  async function handleSendContract(id: string, clientName: string) {
+    if (!confirm(`Send contract for e-signature to ${clientName}?`)) return
     setContractSending(id)
     try {
       const res = await fetch(`/api/proposals/${id}/contract`, { method: 'POST' })
@@ -369,7 +370,7 @@ export function ProposalsView() {
                       </button>
                       {p.status === 'accepted' && (
                         <button
-                          onClick={() => handleSendContract(p.id)}
+                          onClick={() => handleSendContract(p.id, p.contact_name)}
                           disabled={contractSending === p.id}
                           className="p-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-muted-foreground hover:text-indigo-600 transition-colors disabled:opacity-50"
                           title="Send contract for e-signature"
