@@ -130,6 +130,14 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
   const [editPricing, setEditPricing] = useState(
     proposal.pricing.map(t => ({ name: t.name, price: t.price, description: t.description, highlighted: !!t.highlighted }))
   )
+  const [editPhases, setEditPhases] = useState(proposal.proposedSolution.phases.map(p => ({
+    name: p.name,
+    description: p.description,
+    timeline: p.timeline,
+    deliverables: p.deliverables.join('\n'),
+  })))
+  const [editWhyBoxford, setEditWhyBoxford] = useState(proposal.whyBoxford.join('\n'))
+  const [editNextSteps, setEditNextSteps] = useState(proposal.nextSteps.join('\n'))
   const [showRetainer, setShowRetainer] = useState(false)
   const [retainerAmount, setRetainerAmount] = useState('')
   const [retainerLoading, setRetainerLoading] = useState(false)
@@ -145,6 +153,16 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       const updatedProposalData = {
         ...proposal,
         executiveSummary: editSummary,
+        proposedSolution: {
+          ...proposal.proposedSolution,
+          phases: editPhases.map((p, idx) => ({
+            ...proposal.proposedSolution.phases[idx] ?? {},
+            name: p.name,
+            description: p.description,
+            timeline: p.timeline,
+            deliverables: p.deliverables.split('\n').map(d => d.trim()).filter(Boolean),
+          })),
+        },
         pricing: proposal.pricing.map((t, i) => ({
           ...t,
           name: editPricing[i]?.name ?? t.name,
@@ -152,6 +170,8 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
           description: editPricing[i]?.description ?? t.description,
           highlighted: editPricing[i]?.highlighted ?? t.highlighted,
         })),
+        whyBoxford: editWhyBoxford.split('\n').map(s => s.trim()).filter(Boolean),
+        nextSteps: editNextSteps.split('\n').map(s => s.trim()).filter(Boolean),
       }
       await fetch(`/api/proposals?id=${proposalId}`, {
         method: 'PATCH',
@@ -623,6 +643,60 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
                     </div>
                   ))}
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-3">Phases</label>
+                <div className="space-y-4">
+                  {editPhases.map((phase, i) => (
+                    <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3">
+                      <p className="text-xs font-semibold text-gray-500">Phase {i + 1}</p>
+                      <input
+                        value={phase.name}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, name: e.target.value } : p))}
+                        className="w-full text-sm font-semibold rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Phase name"
+                      />
+                      <input
+                        value={phase.timeline}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, timeline: e.target.value } : p))}
+                        className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Timeline (e.g. 2 weeks)"
+                      />
+                      <textarea
+                        value={phase.description}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, description: e.target.value } : p))}
+                        rows={3}
+                        className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Phase description"
+                      />
+                      <textarea
+                        value={phase.deliverables}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, deliverables: e.target.value } : p))}
+                        rows={3}
+                        className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder={"Deliverables (one per line)"}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">Why Boxford Partners <span className="font-normal">(one reason per line)</span></label>
+                <textarea
+                  value={editWhyBoxford}
+                  onChange={e => setEditWhyBoxford(e.target.value)}
+                  rows={5}
+                  className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">Next Steps <span className="font-normal">(one step per line)</span></label>
+                <textarea
+                  value={editNextSteps}
+                  onChange={e => setEditNextSteps(e.target.value)}
+                  rows={4}
+                  className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
             </div>
             <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-800 flex gap-2">
