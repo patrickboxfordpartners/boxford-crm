@@ -114,6 +114,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
   const searchParams = useSearchParams()
   const depositStatus = searchParams.get('deposit')
   const [emailSending, setEmailSending] = useState(false)
+  const [contractSending, setContractSending] = useState(false)
   const [finalLoading, setFinalLoading] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
   const [editSaving, setEditSaving] = useState(false)
@@ -228,6 +229,27 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
     }
   }
 
+  async function handleSendContract() {
+    if (!confirm('Send contract for e-signature?')) return
+    setContractSending(true)
+    try {
+      const res = await fetch(`/api/proposals/${proposalId}/contract`, {
+        method: 'POST',
+      })
+      const data = await res.json()
+      if (data.success) {
+        alert('Contract sent for e-signature.')
+        window.location.reload()
+      } else {
+        alert(data.error || 'Failed to send contract')
+      }
+    } catch {
+      alert('Network error. Please try again.')
+    } finally {
+      setContractSending(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
       {/* Action bar (no-print, owner only) */}
@@ -271,6 +293,16 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
             >
               {emailSending ? 'Sending...' : 'Email to Client'}
             </button>
+            {status === 'accepted' && (
+              <button
+                onClick={handleSendContract}
+                disabled={contractSending || !contactEmail}
+                className="px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                title={contactEmail ? 'Send contract for e-signature' : 'No email on file'}
+              >
+                {contractSending ? 'Sending...' : 'Send Contract'}
+              </button>
+            )}
             {status === 'accepted' && depositAmountCents && (
               <button
                 onClick={handleFinalPayment}

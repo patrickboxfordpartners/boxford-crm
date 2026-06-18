@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search } from "lucide-react"
+import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
 import { useCRM } from "@/lib/crm-context"
 
 interface Proposal {
@@ -46,6 +46,7 @@ export function ProposalsView() {
   const [smsPhone, setSmsPhone] = useState('')
   const [smsMessage, setSmsMessage] = useState('')
   const [smsLoading, setSmsLoading] = useState(false)
+  const [contractSending, setContractSending] = useState<string | null>(null)
   const [showGenerateModal, setShowGenerateModal] = useState(false)
 
   useEffect(() => {
@@ -163,6 +164,24 @@ export function ProposalsView() {
       alert('Network error. Please try again.')
     } finally {
       setSmsLoading(false)
+    }
+  }
+
+  async function handleSendContract(id: string) {
+    setContractSending(id)
+    try {
+      const res = await fetch(`/api/proposals/${id}/contract`, { method: 'POST' })
+      const data = await res.json()
+      if (data.success) {
+        alert('Contract sent for e-signature.')
+        fetchProposals()
+      } else {
+        alert(data.error || 'Failed to send contract')
+      }
+    } catch {
+      alert('Network error. Please try again.')
+    } finally {
+      setContractSending(null)
     }
   }
 
@@ -348,6 +367,16 @@ export function ProposalsView() {
                       >
                         <MessageSquare className="h-3.5 w-3.5" />
                       </button>
+                      {p.status === 'accepted' && (
+                        <button
+                          onClick={() => handleSendContract(p.id)}
+                          disabled={contractSending === p.id}
+                          className="p-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-muted-foreground hover:text-indigo-600 transition-colors disabled:opacity-50"
+                          title="Send contract for e-signature"
+                        >
+                          <FileSignature className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {(p.status === 'viewed' || p.status === 'sent') && (
                         <button
                           onClick={() => openCounter(p.id, p.company_name)}
