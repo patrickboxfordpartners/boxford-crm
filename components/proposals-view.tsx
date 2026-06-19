@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
+import { toast } from "sonner"
 import { useCRM } from "@/lib/crm-context"
 
 interface Proposal {
@@ -107,12 +108,12 @@ export function ProposalsView() {
       body: JSON.stringify({ proposal_id: versionsModal.id, version_id: versionId }),
     })
     setVersionsModal(null)
-    alert('Version restored.')
+    toast.success('Version restored.')
   }
 
   async function handleEmail(id: string, contactEmail: string | null) {
     if (!contactEmail) {
-      alert("No email address on file for this contact.")
+      toast.error("No email address on file for this contact.")
       return
     }
     if (!confirm(`Send proposal link to ${contactEmail}?`)) return
@@ -125,13 +126,13 @@ export function ProposalsView() {
       })
       const data = await res.json()
       if (data.success) {
-        alert(`Sent to ${contactEmail}`)
+        toast.success(`Sent to ${contactEmail}`)
         fetchProposals()
       } else {
-        alert(data.error || "Failed to send email")
+        toast.error(data.error || "Failed to send email")
       }
     } catch {
-      alert("Network error. Please try again.")
+      toast.error("Network error. Please try again.")
     } finally {
       setEmailing(null)
     }
@@ -152,16 +153,16 @@ export function ProposalsView() {
       })
       const data = await res.json()
       if (data.success) {
-        alert(`SMS sent to ${smsPhone}`)
+        toast.success(`SMS sent to ${smsPhone}`)
         setSmsModal(null)
         setSmsPhone('')
         setSmsMessage('')
         fetchProposals()
       } else {
-        alert(data.error || 'Failed to send SMS')
+        toast.error(data.error || 'Failed to send SMS')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setSmsLoading(false)
     }
@@ -174,13 +175,13 @@ export function ProposalsView() {
       const res = await fetch(`/api/proposals/${id}/contract`, { method: 'POST' })
       const data = await res.json()
       if (data.success) {
-        alert('Contract sent for e-signature.')
+        toast.success('Contract sent for e-signature.')
         fetchProposals()
       } else {
-        alert(data.error || 'Failed to send contract')
+        toast.error(data.error || 'Failed to send contract')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setContractSending(null)
     }
@@ -198,10 +199,10 @@ export function ProposalsView() {
       if (data.url) {
         window.open(data.url, '_blank')
       } else {
-        alert(data.error || 'Failed to create final payment checkout')
+        toast.error(data.error || 'Failed to create final payment checkout')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setFinalLoading(null)
     }
@@ -222,10 +223,10 @@ export function ProposalsView() {
         setRetainerModal(null)
         setRetainerAmount('')
       } else {
-        alert(data.error || 'Failed to create retainer')
+        toast.error(data.error || 'Failed to create retainer')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setRetainerLoading(false)
     }
@@ -342,7 +343,7 @@ export function ProposalsView() {
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(`${window.location.origin}/proposals/${p.id}`)
-                          alert("Link copied!")
+                          toast.success("Link copied!")
                         }}
                         className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
                         title="Copy link"

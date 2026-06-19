@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { toast } from "sonner"
 
 interface PricingTier {
   name: string
@@ -52,11 +53,11 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Failed to create checkout')
+        toast.error(data.error || 'Failed to create checkout')
         setLoading(false)
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
       setLoading(false)
     }
   }
@@ -181,7 +182,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       setShowEdit(false)
       window.location.reload()
     } catch {
-      alert('Failed to save. Please try again.')
+      toast.error('Failed to save. Please try again.')
     } finally {
       setEditSaving(false)
     }
@@ -189,7 +190,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
 
   async function handleRetainer() {
     if (!retainerAmount || isNaN(parseFloat(retainerAmount))) {
-      alert('Enter a valid monthly amount.')
+      toast.error('Enter a valid monthly amount.')
       return
     }
     setRetainerLoading(true)
@@ -203,11 +204,11 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Failed to create retainer')
+        toast.error(data.error || 'Failed to create retainer')
         setRetainerLoading(false)
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
       setRetainerLoading(false)
     }
   }
@@ -224,18 +225,18 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Failed to create final payment checkout')
+        toast.error(data.error || 'Failed to create final payment checkout')
         setFinalLoading(false)
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
       setFinalLoading(false)
     }
   }
 
   async function handleEmailClient() {
     if (!contactEmail) {
-      alert('No email address on file for this contact.')
+      toast.error('No email address on file for this contact.')
       return
     }
     if (!confirm(`Send proposal link to ${contactEmail}?`)) return
@@ -248,13 +249,13 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       })
       const data = await res.json()
       if (data.success) {
-        alert(`Sent to ${contactEmail}`)
+        toast.success(`Sent to ${contactEmail}`)
         window.location.reload()
       } else {
-        alert(data.error || 'Failed to send email')
+        toast.error(data.error || 'Failed to send email')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setEmailSending(false)
     }
@@ -269,13 +270,13 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       })
       const data = await res.json()
       if (data.success) {
-        alert('Contract sent for e-signature.')
+        toast.success('Contract sent for e-signature.')
         window.location.reload()
       } else {
-        alert(data.error || 'Failed to send contract')
+        toast.error(data.error || 'Failed to send contract')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setContractSending(false)
     }
@@ -310,7 +311,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
             <button
               onClick={() => {
                 navigator.clipboard.writeText(window.location.href)
-                alert('Link copied!')
+                toast.success('Link copied!')
               }}
               className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
             >
@@ -368,7 +369,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
             <button
               onClick={async () => {
                 const res = await fetch(`/api/proposals/${proposalId}/pdf`)
-                if (!res.ok) { alert('PDF generation failed'); return }
+                if (!res.ok) { toast.error('PDF generation failed'); return }
                 const blob = await res.blob()
                 const url = URL.createObjectURL(blob)
                 const a = document.createElement('a')
