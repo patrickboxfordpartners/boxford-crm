@@ -1,6 +1,5 @@
 import { inngest } from '@/lib/inngest'
 import { sql } from '@/lib/db'
-import { sendEmail } from '@/lib/email'
 
 // 1. Cal.com booking created → create follow-up task
 export const onBookingCreated = inngest.createFunction(
@@ -132,64 +131,3 @@ export const onInvoiceOverdue = inngest.createFunction(
   }
 )
 
-// 5. Scheduled: send pending proposal follow-up emails (runs every hour)
-export const sendPendingFollowUps = inngest.createFunction(
-  {
-    id: 'proposal-follow-up-sender',
-    name: 'Proposal: Send pending follow-up emails',
-    triggers: [{ cron: '0 * * * *' }],
-  },
-  async () => {
-    const now = new Date().toISOString()
-
-    const due = await sql`
-      SELECT id, proposal_id, contact_email, contact_name, company_name, step
-      FROM sequences
-      WHERE scheduled_at <= ${now}
-        AND sent_at IS NULL
-      LIMIT 50
-    `
-
-    if (due.length === 0) return { ok: true, sent: 0 }
-
-    let sent = 0
-    for (const row of due) {
-      try {
-        const subject =
-          row.step === 1
-            ? `Following up — ${row.company_name} proposal`
-            : row.step === 2
-            ? `Still thinking it over? — ${row.company_name}`
-            : `Last follow-up — ${row.company_name}`
-
-        const firstName = (row.contact_name as string).split(' ')[0]
-        const proposalUrl = `https://boxford-crm.vercel.app/proposals/${row.proposal_id}`
-
-        const htmlBody = `<!DOCTYPE html><html><body style="font-family:-apple-system,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;color:#111;">
-<p>Hi ${firstName},</p>
-<p>I wanted to follow up on the proposal I sent over for ${row.company_name}. Have you had a chance to look it over?</p>
-<p>If you have any questions about the scope, pricing, or timeline, I'm happy to jump on a call.</p>
-<p><a href="${proposalUrl}" style="display:inline-block;padding:10px 20px;background:#111827;color:#fff;border-radius:8px;text-decoration:none;font-weight:600;">View Proposal</a></p>
-<p style="margin-top:24px;color:#6b7280;font-size:13px;">Patrick Mitchell<br>Boxford Partners</p>
-</body></html>`
-
-        await sendEmail({
-          to: row.contact_email as string,
-          subject,
-          htmlBody,
-          tag: 'proposal-followup',
-          trackOpens: true,
-        })
-
-        await sql`
-          UPDATE sequences SET sent_at = NOW() WHERE id = ${row.id}
-        `
-        sent++
-      } catch (err) {
-        console.error(`[follow-up] Failed to send step ${row.step} to ${row.contact_email}:`, err)
-      }
-    }
-
-    return { ok: true, sent }
-  }
-)

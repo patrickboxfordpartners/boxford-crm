@@ -397,7 +397,7 @@ export function ProposalsView() {
                           <RefreshCw className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      {p.status === 'accepted' && p.deposit_amount_cents && (
+                      {p.status === 'accepted' && p.deposit_amount_cents != null && (
                         <button
                           onClick={() => handleFinalPayment(p.id)}
                           disabled={finalLoading === p.id}

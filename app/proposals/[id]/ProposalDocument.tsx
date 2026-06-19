@@ -131,14 +131,14 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
   const [editPricing, setEditPricing] = useState(
     proposal.pricing.map(t => ({ name: t.name, price: t.price, description: t.description, highlighted: !!t.highlighted }))
   )
-  const [editPhases, setEditPhases] = useState(proposal.proposedSolution.phases.map(p => ({
+  const [editPhases, setEditPhases] = useState((proposal.proposedSolution?.phases ?? []).map(p => ({
     name: p.name,
     description: p.description,
     timeline: p.timeline,
     deliverables: p.deliverables.join('\n'),
   })))
-  const [editWhyBoxford, setEditWhyBoxford] = useState(proposal.whyBoxford.join('\n'))
-  const [editNextSteps, setEditNextSteps] = useState(proposal.nextSteps.join('\n'))
+  const [editWhyBoxford, setEditWhyBoxford] = useState((proposal.whyBoxford ?? []).join('\n'))
+  const [editNextSteps, setEditNextSteps] = useState((proposal.nextSteps ?? []).join('\n'))
   const [showRetainer, setShowRetainer] = useState(false)
   const [retainerAmount, setRetainerAmount] = useState('')
   const [retainerLoading, setRetainerLoading] = useState(false)
@@ -335,7 +335,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
                 {contractSending ? 'Sending...' : 'Send Contract'}
               </button>
             )}
-            {status === 'accepted' && depositAmountCents && (
+            {status === 'accepted' && depositAmountCents != null && (
               <button
                 onClick={handleFinalPayment}
                 disabled={finalLoading}

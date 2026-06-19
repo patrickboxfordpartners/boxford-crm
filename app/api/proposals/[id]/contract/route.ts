@@ -58,6 +58,11 @@ export async function POST(
     )
   }
 
+  const existing = await sql`SELECT id FROM contracts WHERE proposal_id = ${id} AND status = 'sent' LIMIT 1`
+  if (existing.length > 0) {
+    return NextResponse.json({ error: 'A contract has already been sent for this proposal.' }, { status: 409 })
+  }
+
   const proposalData = typeof row.proposal_data === 'string'
     ? JSON.parse(row.proposal_data)
     : row.proposal_data
@@ -81,11 +86,6 @@ export async function POST(
     clientName: contactName,
     clientEmail: contactEmail,
   })
-
-  const existing = await sql`SELECT id FROM contracts WHERE proposal_id = ${id} AND status = 'sent' LIMIT 1`
-  if (existing.length > 0) {
-    return NextResponse.json({ error: 'A contract has already been sent for this proposal.' }, { status: 409 })
-  }
 
   await sql`
     INSERT INTO contracts (

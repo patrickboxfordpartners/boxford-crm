@@ -5,7 +5,6 @@ import {
   onContractCompleted,
   onProposalAccepted,
   onInvoiceOverdue,
-  sendPendingFollowUps,
 } from '@/inngest/functions'
 
 export const { GET, POST, PUT } = serve({
@@ -15,6 +14,5 @@ export const { GET, POST, PUT } = serve({
     onContractCompleted,
     onProposalAccepted,
     onInvoiceOverdue,
-    sendPendingFollowUps,
   ],
 })
