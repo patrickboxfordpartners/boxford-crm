@@ -1,5 +1,6 @@
 import { sql } from '@/lib/db'
 import { notFound } from 'next/navigation'
+import { auth } from '@clerk/nextjs/server'
 import { ProposalDocument } from './ProposalDocument'
 
 export const dynamic = 'force-dynamic'
@@ -10,6 +11,7 @@ interface Props {
 
 export default async function ProposalPage({ params }: Props) {
   const { id } = await params
+  const { userId } = await auth()
 
   const rows = await sql`SELECT * FROM proposals WHERE id = ${id}`
   if (rows.length === 0) notFound()
@@ -23,5 +25,5 @@ export default async function ProposalPage({ params }: Props) {
   }
   const analysis = typeof row.analysis_data === 'string' ? JSON.parse(row.analysis_data) : row.analysis_data
 
-  return <ProposalDocument proposal={proposal} analysis={analysis} status={row.status} proposalId={id} contactEmail={row.contact_email} depositAmountCents={row.deposit_amount_cents} selectedTierName={row.selected_tier_name} />
+  return <ProposalDocument proposal={proposal} analysis={analysis} status={row.status} proposalId={id} contactEmail={row.contact_email} depositAmountCents={row.deposit_amount_cents} selectedTierName={row.selected_tier_name} selectedTierPrice={row.selected_tier_price as string | null} isOwner={userId !== null} />
 }

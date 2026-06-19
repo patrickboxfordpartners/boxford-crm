@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search } from "lucide-react"
+import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
+import { toast } from "sonner"
 import { useCRM } from "@/lib/crm-context"
 
 interface Proposal {
@@ -46,6 +47,7 @@ export function ProposalsView() {
   const [smsPhone, setSmsPhone] = useState('')
   const [smsMessage, setSmsMessage] = useState('')
   const [smsLoading, setSmsLoading] = useState(false)
+  const [contractSending, setContractSending] = useState<string | null>(null)
   const [showGenerateModal, setShowGenerateModal] = useState(false)
 
   useEffect(() => {
@@ -106,12 +108,12 @@ export function ProposalsView() {
       body: JSON.stringify({ proposal_id: versionsModal.id, version_id: versionId }),
     })
     setVersionsModal(null)
-    alert('Version restored.')
+    toast.success('Version restored.')
   }
 
   async function handleEmail(id: string, contactEmail: string | null) {
     if (!contactEmail) {
-      alert("No email address on file for this contact.")
+      toast.error("No email address on file for this contact.")
       return
     }
     if (!confirm(`Send proposal link to ${contactEmail}?`)) return
@@ -124,13 +126,13 @@ export function ProposalsView() {
       })
       const data = await res.json()
       if (data.success) {
-        alert(`Sent to ${contactEmail}`)
+        toast.success(`Sent to ${contactEmail}`)
         fetchProposals()
       } else {
-        alert(data.error || "Failed to send email")
+        toast.error(data.error || "Failed to send email")
       }
     } catch {
-      alert("Network error. Please try again.")
+      toast.error("Network error. Please try again.")
     } finally {
       setEmailing(null)
     }
@@ -151,18 +153,37 @@ export function ProposalsView() {
       })
       const data = await res.json()
       if (data.success) {
-        alert(`SMS sent to ${smsPhone}`)
+        toast.success(`SMS sent to ${smsPhone}`)
         setSmsModal(null)
         setSmsPhone('')
         setSmsMessage('')
         fetchProposals()
       } else {
-        alert(data.error || 'Failed to send SMS')
+        toast.error(data.error || 'Failed to send SMS')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setSmsLoading(false)
+    }
+  }
+
+  async function handleSendContract(id: string, clientName: string) {
+    if (!confirm(`Send contract for e-signature to ${clientName}?`)) return
+    setContractSending(id)
+    try {
+      const res = await fetch(`/api/proposals/${id}/contract`, { method: 'POST' })
+      const data = await res.json()
+      if (data.success) {
+        toast.success('Contract sent for e-signature.')
+        fetchProposals()
+      } else {
+        toast.error(data.error || 'Failed to send contract')
+      }
+    } catch {
+      toast.error('Network error. Please try again.')
+    } finally {
+      setContractSending(null)
     }
   }
 
@@ -178,10 +199,10 @@ export function ProposalsView() {
       if (data.url) {
         window.open(data.url, '_blank')
       } else {
-        alert(data.error || 'Failed to create final payment checkout')
+        toast.error(data.error || 'Failed to create final payment checkout')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setFinalLoading(null)
     }
@@ -202,10 +223,10 @@ export function ProposalsView() {
         setRetainerModal(null)
         setRetainerAmount('')
       } else {
-        alert(data.error || 'Failed to create retainer')
+        toast.error(data.error || 'Failed to create retainer')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setRetainerLoading(false)
     }
@@ -322,7 +343,7 @@ export function ProposalsView() {
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(`${window.location.origin}/proposals/${p.id}`)
-                          alert("Link copied!")
+                          toast.success("Link copied!")
                         }}
                         className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
                         title="Copy link"
@@ -348,6 +369,16 @@ export function ProposalsView() {
                       >
                         <MessageSquare className="h-3.5 w-3.5" />
                       </button>
+                      {p.status === 'accepted' && (
+                        <button
+                          onClick={() => handleSendContract(p.id, p.contact_name)}
+                          disabled={contractSending === p.id}
+                          className="p-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-muted-foreground hover:text-indigo-600 transition-colors disabled:opacity-50"
+                          title="Send contract for e-signature"
+                        >
+                          <FileSignature className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {(p.status === 'viewed' || p.status === 'sent') && (
                         <button
                           onClick={() => openCounter(p.id, p.company_name)}
@@ -366,7 +397,7 @@ export function ProposalsView() {
                           <RefreshCw className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      {p.status === 'accepted' && p.deposit_amount_cents && (
+                      {p.status === 'accepted' && p.deposit_amount_cents != null && (
                         <button
                           onClick={() => handleFinalPayment(p.id)}
                           disabled={finalLoading === p.id}

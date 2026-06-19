@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { toast } from "sonner"
 
 interface PricingTier {
   name: string
@@ -52,11 +53,11 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Failed to create checkout')
+        toast.error(data.error || 'Failed to create checkout')
         setLoading(false)
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
       setLoading(false)
     }
   }
@@ -101,7 +102,14 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
   )
 }
 
-export function ProposalDocument({ proposal, status, proposalId, contactEmail, depositAmountCents, selectedTierName }: {
+function parsePriceCents(priceStr: string | null | undefined): number {
+  if (!priceStr) return 0
+  const m = priceStr.match(/\$([0-9,]+)/)
+  if (!m) return 0
+  return parseInt(m[1].replace(/,/g, ''), 10) * 100
+}
+
+export function ProposalDocument({ proposal, analysis: _analysis, status, proposalId, contactEmail, depositAmountCents, selectedTierName, selectedTierPrice, isOwner }: {
   proposal: ProposalData
   analysis: Record<string, unknown> | null
   status: string
@@ -109,10 +117,13 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
   contactEmail?: string | null
   depositAmountCents?: number | null
   selectedTierName?: string | null
+  selectedTierPrice?: string | null
+  isOwner: boolean
 }) {
   const searchParams = useSearchParams()
   const depositStatus = searchParams.get('deposit')
   const [emailSending, setEmailSending] = useState(false)
+  const [contractSending, setContractSending] = useState(false)
   const [finalLoading, setFinalLoading] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
   const [editSaving, setEditSaving] = useState(false)
@@ -120,11 +131,22 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
   const [editPricing, setEditPricing] = useState(
     proposal.pricing.map(t => ({ name: t.name, price: t.price, description: t.description, highlighted: !!t.highlighted }))
   )
+  const [editPhases, setEditPhases] = useState((proposal.proposedSolution?.phases ?? []).map(p => ({
+    name: p.name,
+    description: p.description,
+    timeline: p.timeline,
+    deliverables: p.deliverables.join('\n'),
+  })))
+  const [editWhyBoxford, setEditWhyBoxford] = useState((proposal.whyBoxford ?? []).join('\n'))
+  const [editNextSteps, setEditNextSteps] = useState((proposal.nextSteps ?? []).join('\n'))
   const [showRetainer, setShowRetainer] = useState(false)
   const [retainerAmount, setRetainerAmount] = useState('')
   const [retainerLoading, setRetainerLoading] = useState(false)
   const finalStatus = searchParams.get('final')
   const retainerStatus = searchParams.get('retainer')
+
+  const totalCents = parsePriceCents(selectedTierPrice)
+  const balanceCents = Math.max(0, totalCents - (depositAmountCents ?? 0))
 
   async function handleSaveEdit() {
     setEditSaving(true)
@@ -132,6 +154,16 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       const updatedProposalData = {
         ...proposal,
         executiveSummary: editSummary,
+        proposedSolution: {
+          ...proposal.proposedSolution,
+          phases: editPhases.map((p, idx) => ({
+            ...proposal.proposedSolution.phases[idx] ?? {},
+            name: p.name,
+            description: p.description,
+            timeline: p.timeline,
+            deliverables: p.deliverables.split('\n').map(d => d.trim()).filter(Boolean),
+          })),
+        },
         pricing: proposal.pricing.map((t, i) => ({
           ...t,
           name: editPricing[i]?.name ?? t.name,
@@ -139,6 +171,8 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
           description: editPricing[i]?.description ?? t.description,
           highlighted: editPricing[i]?.highlighted ?? t.highlighted,
         })),
+        whyBoxford: editWhyBoxford.split('\n').map(s => s.trim()).filter(Boolean),
+        nextSteps: editNextSteps.split('\n').map(s => s.trim()).filter(Boolean),
       }
       await fetch(`/api/proposals?id=${proposalId}`, {
         method: 'PATCH',
@@ -148,7 +182,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       setShowEdit(false)
       window.location.reload()
     } catch {
-      alert('Failed to save. Please try again.')
+      toast.error('Failed to save. Please try again.')
     } finally {
       setEditSaving(false)
     }
@@ -156,7 +190,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
 
   async function handleRetainer() {
     if (!retainerAmount || isNaN(parseFloat(retainerAmount))) {
-      alert('Enter a valid monthly amount.')
+      toast.error('Enter a valid monthly amount.')
       return
     }
     setRetainerLoading(true)
@@ -170,11 +204,11 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Failed to create retainer')
+        toast.error(data.error || 'Failed to create retainer')
         setRetainerLoading(false)
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
       setRetainerLoading(false)
     }
   }
@@ -191,18 +225,18 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Failed to create final payment checkout')
+        toast.error(data.error || 'Failed to create final payment checkout')
         setFinalLoading(false)
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
       setFinalLoading(false)
     }
   }
 
   async function handleEmailClient() {
     if (!contactEmail) {
-      alert('No email address on file for this contact.')
+      toast.error('No email address on file for this contact.')
       return
     }
     if (!confirm(`Send proposal link to ${contactEmail}?`)) return
@@ -215,115 +249,148 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       })
       const data = await res.json()
       if (data.success) {
-        alert(`Sent to ${contactEmail}`)
+        toast.success(`Sent to ${contactEmail}`)
         window.location.reload()
       } else {
-        alert(data.error || 'Failed to send email')
+        toast.error(data.error || 'Failed to send email')
       }
     } catch {
-      alert('Network error. Please try again.')
+      toast.error('Network error. Please try again.')
     } finally {
       setEmailSending(false)
     }
   }
 
+  async function handleSendContract() {
+    if (!confirm('Send contract for e-signature?')) return
+    setContractSending(true)
+    try {
+      const res = await fetch(`/api/proposals/${proposalId}/contract`, {
+        method: 'POST',
+      })
+      const data = await res.json()
+      if (data.success) {
+        toast.success('Contract sent for e-signature.')
+        window.location.reload()
+      } else {
+        toast.error(data.error || 'Failed to send contract')
+      }
+    } catch {
+      toast.error('Network error. Please try again.')
+    } finally {
+      setContractSending(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-      {/* Action bar (no-print) */}
-      <div className="no-print sticky top-0 z-50 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <a href="/" className="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
-            &larr; Back to CRM
-          </a>
-          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-            status === 'draft' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' :
-            status === 'sent' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' :
-            status === 'accepted' ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' :
-            status === 'declined' ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' :
-            'bg-gray-100 text-gray-600'
-          }`}>
-            {status}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowEdit(true)}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Edit
-          </button>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(window.location.href)
-              alert('Link copied!')
-            }}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Copy Link
-          </button>
-          <button
-            onClick={handleEmailClient}
-            disabled={emailSending || !contactEmail}
-            className="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
-            title={contactEmail ? `Send to ${contactEmail}` : 'No email on file'}
-          >
-            {emailSending ? 'Sending...' : 'Email to Client'}
-          </button>
-          {status === 'accepted' && depositAmountCents && (
+      {/* Action bar (no-print, owner only) */}
+      {isOwner && (
+        <div className="no-print sticky top-0 z-50 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800 px-6 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <a href="/" className="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
+              &larr; Back to CRM
+            </a>
+            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+              status === 'draft' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' :
+              status === 'sent' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' :
+              status === 'accepted' ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' :
+              status === 'declined' ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' :
+              'bg-gray-100 text-gray-600'
+            }`}>
+              {status}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
             <button
-              onClick={handleFinalPayment}
-              disabled={finalLoading}
-              className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
-              title={`Request final payment of $${(depositAmountCents / 100).toLocaleString()}${selectedTierName ? ` for ${selectedTierName}` : ''}`}
-            >
-              {finalLoading ? 'Redirecting...' : 'Request Final Payment'}
-            </button>
-          )}
-          {status === 'accepted' && (
-            <button
-              onClick={() => setShowRetainer(true)}
+              onClick={() => setShowEdit(true)}
               className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
             >
-              Set Up Retainer
+              Edit
             </button>
-          )}
-          <button
-            onClick={async () => {
-              await fetch(`/api/proposals?id=${proposalId}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ status: 'sent' }),
-              })
-              window.location.reload()
-            }}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Mark as Sent
-          </button>
-          <button
-            onClick={async () => {
-              const res = await fetch(`/api/proposals/${proposalId}/pdf`)
-              if (!res.ok) { alert('PDF generation failed'); return }
-              const blob = await res.blob()
-              const url = URL.createObjectURL(blob)
-              const a = document.createElement('a')
-              a.href = url
-              a.download = `Boxford-Proposal-${proposal.companyName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`
-              a.click()
-              URL.revokeObjectURL(url)
-            }}
-            className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:opacity-90 transition-colors"
-          >
-            Download PDF
-          </button>
-          <button
-            onClick={() => window.print()}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-          >
-            Print
-          </button>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(window.location.href)
+                toast.success('Link copied!')
+              }}
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+            >
+              Copy Link
+            </button>
+            <button
+              onClick={handleEmailClient}
+              disabled={emailSending || !contactEmail}
+              className="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
+              title={contactEmail ? `Send to ${contactEmail}` : 'No email on file'}
+            >
+              {emailSending ? 'Sending...' : 'Email to Client'}
+            </button>
+            {status === 'accepted' && (
+              <button
+                onClick={handleSendContract}
+                disabled={contractSending || !contactEmail}
+                className="px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                title={contactEmail ? 'Send contract for e-signature' : 'No email on file'}
+              >
+                {contractSending ? 'Sending...' : 'Send Contract'}
+              </button>
+            )}
+            {status === 'accepted' && depositAmountCents != null && (
+              <button
+                onClick={handleFinalPayment}
+                disabled={finalLoading}
+                className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
+                title={`Request final payment — $${(balanceCents / 100).toLocaleString()} remaining${selectedTierName ? ` for ${selectedTierName}` : ''}`}
+              >
+                {finalLoading ? 'Redirecting...' : `Request Final Payment ($${(balanceCents / 100).toLocaleString()})`}
+              </button>
+            )}
+            {status === 'accepted' && (
+              <button
+                onClick={() => setShowRetainer(true)}
+                className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+              >
+                Set Up Retainer
+              </button>
+            )}
+            <button
+              onClick={async () => {
+                await fetch(`/api/proposals?id=${proposalId}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ status: 'sent' }),
+                })
+                window.location.reload()
+              }}
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+            >
+              Mark as Sent
+            </button>
+            <button
+              onClick={async () => {
+                const res = await fetch(`/api/proposals/${proposalId}/pdf`)
+                if (!res.ok) { toast.error('PDF generation failed'); return }
+                const blob = await res.blob()
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = `Boxford-Proposal-${proposal.companyName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`
+                a.click()
+                URL.revokeObjectURL(url)
+              }}
+              className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:opacity-90 transition-colors"
+            >
+              Download PDF
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+            >
+              Print
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Deposit status banner */}
       {depositStatus === 'success' && (
@@ -378,7 +445,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-bold mb-4">
-            Digital Transformation Proposal
+            Proposal for {proposal.companyName}
           </h1>
           <p className="text-xl text-gray-500">
             Prepared for{' '}
@@ -521,7 +588,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       </div>
 
       {/* Edit panel */}
-      {showEdit && (
+      {isOwner && showEdit && (
         <div className="no-print fixed inset-0 z-50 flex">
           <div className="flex-1 bg-black/40" onClick={() => setShowEdit(false)} />
           <div className="w-full max-w-lg bg-white dark:bg-gray-950 border-l border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
@@ -578,6 +645,60 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
                   ))}
                 </div>
               </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-3">Phases</label>
+                <div className="space-y-4">
+                  {editPhases.map((phase, i) => (
+                    <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3">
+                      <p className="text-xs font-semibold text-gray-500">Phase {i + 1}</p>
+                      <input
+                        value={phase.name}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, name: e.target.value } : p))}
+                        className="w-full text-sm font-semibold rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Phase name"
+                      />
+                      <input
+                        value={phase.timeline}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, timeline: e.target.value } : p))}
+                        className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Timeline (e.g. 2 weeks)"
+                      />
+                      <textarea
+                        value={phase.description}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, description: e.target.value } : p))}
+                        rows={3}
+                        className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Phase description"
+                      />
+                      <textarea
+                        value={phase.deliverables}
+                        onChange={e => setEditPhases(prev => prev.map((p, idx) => idx === i ? { ...p, deliverables: e.target.value } : p))}
+                        rows={3}
+                        className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder={"Deliverables (one per line)"}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">Why Boxford Partners <span className="font-normal">(one reason per line)</span></label>
+                <textarea
+                  value={editWhyBoxford}
+                  onChange={e => setEditWhyBoxford(e.target.value)}
+                  rows={5}
+                  className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">Next Steps <span className="font-normal">(one step per line)</span></label>
+                <textarea
+                  value={editNextSteps}
+                  onChange={e => setEditNextSteps(e.target.value)}
+                  rows={4}
+                  className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
             </div>
             <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-800 flex gap-2">
               <button
@@ -599,7 +720,7 @@ export function ProposalDocument({ proposal, status, proposalId, contactEmail, d
       )}
 
       {/* Retainer modal */}
-      {showRetainer && (
+      {isOwner && showRetainer && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowRetainer(false)} />
           <div className="relative bg-white dark:bg-gray-950 rounded-xl border border-gray-200 dark:border-gray-800 w-full max-w-sm p-6">

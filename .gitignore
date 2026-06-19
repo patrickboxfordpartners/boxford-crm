@@ -42,4 +42,7 @@ middleware.ts.disabled
 
 .env.vercel.production
 .env.vercel.check
+.env.vercel-prod.bak
 .gstack/
+DESIGN.md
+evals/
