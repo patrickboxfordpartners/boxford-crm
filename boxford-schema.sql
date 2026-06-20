@@ -285,6 +285,18 @@ CREATE TABLE IF NOT EXISTS portal_documents (
   uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS contact_documents (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contact_id        UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  file_name         TEXT NOT NULL,
+  file_type         TEXT,
+  file_size_bytes   INTEGER,
+  content_base64    TEXT NOT NULL,
+  uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS contact_documents_contact_id_idx ON contact_documents(contact_id);
+
 -- ═══════════════════════════════════════════════════════════════════
 -- Pipeline & Deal Management
 -- ═══════════════════════════════════════════════════════════════════
