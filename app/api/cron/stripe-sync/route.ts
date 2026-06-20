@@ -65,16 +65,25 @@ async function handler(request: NextRequest) {
       ? undefined
       : Math.floor((Date.now() - 7 * 24 * 60 * 60 * 1000) / 1000)
 
+    // Build stripe_customer_id -> contact_id map too
+    const stripeIdToContactId = new Map<string, string>()
+    const stripeContacts = await sql`SELECT id, stripe_customer_id FROM contacts WHERE stripe_customer_id IS NOT NULL` as Array<{ id: string; stripe_customer_id: string }>
+    for (const c of stripeContacts) {
+      stripeIdToContactId.set(c.stripe_customer_id, c.id)
+    }
+
     // Step 3: Sync charges
     for await (const charge of stripe.charges.list({ created: sinceTimestamp ? { gte: sinceTimestamp } : undefined })) {
-      if (!charge.customer) continue
-      const customer = typeof charge.customer === 'string'
-        ? await stripe.customers.retrieve(charge.customer)
-        : charge.customer
-      if (customer.deleted) continue
-      const customerEmail = customer.email
-      if (!customerEmail) continue
-      const contactId = emailToContactId.get(customerEmail.toLowerCase())
+      // Match by stripe_customer_id first, then fall back to email
+      let contactId: string | undefined
+      const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id
+      if (customerId) {
+        contactId = stripeIdToContactId.get(customerId)
+      }
+      if (!contactId) {
+        const email = charge.billing_details?.email
+        if (email) contactId = emailToContactId.get(email.toLowerCase())
+      }
       if (!contactId) continue
 
       await sql`
@@ -97,14 +106,13 @@ async function handler(request: NextRequest) {
     for await (const refund of stripe.refunds.list({ created: sinceTimestamp ? { gte: sinceTimestamp } : undefined })) {
       if (!refund.charge) continue
       const charge = await stripe.charges.retrieve(typeof refund.charge === 'string' ? refund.charge : refund.charge.id)
-      if (!charge.customer) continue
-      const customer = typeof charge.customer === 'string'
-        ? await stripe.customers.retrieve(charge.customer)
-        : charge.customer
-      if (customer.deleted) continue
-      const customerEmail = customer.email
-      if (!customerEmail) continue
-      const contactId = emailToContactId.get(customerEmail.toLowerCase())
+      const refundCustomerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id
+      let contactId: string | undefined
+      if (refundCustomerId) contactId = stripeIdToContactId.get(refundCustomerId)
+      if (!contactId) {
+        const email = charge.billing_details?.email
+        if (email) contactId = emailToContactId.get(email.toLowerCase())
+      }
       if (!contactId) continue
 
       await sql`
@@ -125,13 +133,8 @@ async function handler(request: NextRequest) {
     // Step 5: Sync subscriptions
     for await (const sub of stripe.subscriptions.list({ created: sinceTimestamp ? { gte: sinceTimestamp } : undefined })) {
       if (!sub.customer) continue
-      const customer = typeof sub.customer === 'string'
-        ? await stripe.customers.retrieve(sub.customer)
-        : sub.customer
-      if (customer.deleted) continue
-      const customerEmail = customer.email
-      if (!customerEmail) continue
-      const contactId = emailToContactId.get(customerEmail.toLowerCase())
+      const subCustomerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id
+      let contactId: string | undefined = stripeIdToContactId.get(subCustomerId)
       if (!contactId) continue
 
       const amount_cents = sub.items.data[0]?.price.unit_amount || 0
