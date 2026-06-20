@@ -907,7 +907,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   )
 
   return (
-    <div className="w-[420px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
+    <div className="w-[560px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
       <div className="flex items-center justify-between px-5 py-4 border-b border-border/50">
         <div className="flex items-start gap-3">
           <CompanyLogo
