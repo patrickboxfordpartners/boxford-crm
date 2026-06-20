@@ -8,7 +8,15 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2026-03-25.dahlia',
 })
 
+export async function GET(request: NextRequest) {
+  return handler(request)
+}
+
 export async function POST(request: NextRequest) {
+  return handler(request)
+}
+
+async function handler(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
   const expectedAuth = `Bearer ${process.env.CRON_SECRET}`
 
