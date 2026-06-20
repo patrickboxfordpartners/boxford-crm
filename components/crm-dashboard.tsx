@@ -84,6 +84,78 @@ interface ProposalSummary { status: string; count: number }
 // ── Email activity count ──────────────────────────────────────────────────────
 interface EmailStats { total: number; inbound: number; outbound: number }
 
+// ── Revenue Summary ───────────────────────────────────────────────────────────
+interface RevenueSummary {
+  total_pipeline_value_cents: number
+  total_collected_cents: number
+  total_outstanding_cents: number
+  active_retainer_count: number
+  monthly_retainer_cents: number
+  proposals_accepted: number
+  proposals_total: number
+  invoices_outstanding_cents: number
+  invoices_paid_cents: number
+}
+
+function RevenueSummaryPanel() {
+  const [data, setData] = useState<RevenueSummary | null>(null)
+
+  useEffect(() => {
+    fetch('/api/dashboard/revenue-summary')
+      .then(r => r.json())
+      .then(setData)
+      .catch(() => {})
+  }, [])
+
+  function fmt(cents: number): string {
+    if (cents >= 100000) return `$${(cents / 100000).toFixed(1)}K`
+    return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 0 })}`
+  }
+
+  if (!data) return null
+
+  const acceptance_rate = data.proposals_total > 0
+    ? Math.round((data.proposals_accepted / data.proposals_total) * 100)
+    : 0
+
+  return (
+    <div className="col-span-2 lg:col-span-4">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-semibold text-foreground">Revenue</h3>
+        <span className="text-xs text-muted-foreground">{data.proposals_accepted}/{data.proposals_total} proposals accepted ({acceptance_rate}%)</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-4 rounded-xl bg-card border border-border/50">
+          <p className="text-xs text-muted-foreground mb-1">Pipeline Value</p>
+          <p className="text-xl font-bold">{fmt(data.total_pipeline_value_cents)}</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">all active proposals</p>
+        </div>
+        <div className="p-4 rounded-xl bg-card border border-border/50">
+          <p className="text-xs text-muted-foreground mb-1">Collected</p>
+          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{fmt(data.total_collected_cents)}</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">deposits received</p>
+        </div>
+        <div className="p-4 rounded-xl bg-card border border-border/50">
+          <p className="text-xs text-muted-foreground mb-1">Outstanding</p>
+          <p className="text-xl font-bold text-amber-600 dark:text-amber-400">{fmt(data.total_outstanding_cents)}</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">
+            {data.invoices_outstanding_cents > 0 ? `${fmt(data.invoices_outstanding_cents)} invoiced` : 'balance owed'}
+          </p>
+        </div>
+        <div className="p-4 rounded-xl bg-card border border-border/50">
+          <p className="text-xs text-muted-foreground mb-1">Monthly Retainer</p>
+          <p className="text-xl font-bold text-purple-600 dark:text-purple-400">
+            {data.active_retainer_count > 0 ? fmt(data.monthly_retainer_cents) : '—'}
+          </p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">
+            {data.active_retainer_count > 0 ? `${data.active_retainer_count} active` : 'no retainers'}
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 export function CrmDashboard() {
   const { contacts, pipeline, tasks } = useCRM()
@@ -166,6 +238,7 @@ export function CrmDashboard() {
 
       {/* KPI row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <RevenueSummaryPanel />
         <KPI
           label="Pipeline Value"
           value={`$${pipelineValue.toLocaleString()}`}
