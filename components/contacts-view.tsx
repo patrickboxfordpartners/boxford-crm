@@ -907,7 +907,7 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   )
 
   return (
-    <div className="w-[420px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
+    <div className="w-[560px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
       <div className="flex items-center justify-between px-5 py-4 border-b border-border/50">
         <div className="flex items-start gap-3">
           <CompanyLogo
@@ -962,10 +962,11 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
       </div>
 
       {/* Action buttons */}
-      <div className="flex gap-2 px-5 py-3 border-b border-border/30">
+      <div className="flex items-center gap-1.5 px-5 py-3 border-b border-border/30">
         <button
           onClick={() => onLogActivity(contact)}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
+          title="Log activity"
         >
           <MessageSquare className="h-3.5 w-3.5" />
           Log
@@ -973,14 +974,16 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         <button
           onClick={handleAddToPipeline}
           disabled={inPipeline || addingToPipeline}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40 disabled:cursor-not-allowed"
+          title={inPipeline ? "Already in pipeline" : "Add to pipeline"}
         >
           <GitBranch className="h-3.5 w-3.5" />
-          {inPipeline ? "In Pipeline" : addingToPipeline ? "Adding..." : "Pipeline"}
+          {inPipeline ? "In Pipeline" : addingToPipeline ? "Adding…" : "Pipeline"}
         </button>
         <button
           onClick={generateCallBrief}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
+          title="Prep call brief"
         >
           <PhoneCall className="h-3.5 w-3.5" />
           Prep Call
@@ -989,21 +992,21 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           <button
             onClick={pushToSDR}
             disabled={pushingToSDR}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
-            title="Push to aggressive-sdr qualification pipeline"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+            title="Push to SDR qualification pipeline"
           >
             <GitBranch className="h-3.5 w-3.5" />
-            {pushingToSDR ? 'Pushing...' : 'SDR'}
+            {pushingToSDR ? 'Pushing…' : 'SDR'}
           </button>
         )}
         <button
           onClick={generatePortalLink}
           disabled={generatingPortal}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
-          title="Generate client portal link and copy to clipboard"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+          title="Generate client portal link"
         >
           {portalCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Link className="h-3.5 w-3.5" />}
-          {portalCopied ? 'Copied!' : generatingPortal ? 'Generating...' : 'Portal'}
+          {portalCopied ? 'Copied!' : generatingPortal ? 'Generating…' : 'Portal'}
         </button>
       </div>
 
