@@ -961,52 +961,47 @@ function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         </div>
       </div>
 
-      {/* Action buttons */}
-      <div className="flex items-center gap-1.5 px-5 py-3 border-b border-border/30">
+      {/* Action buttons — icon only with tooltips */}
+      <div className="flex items-center gap-1 px-5 py-3 border-b border-border/30">
         <button
           onClick={() => onLogActivity(contact)}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
+          className="flex items-center justify-center w-9 h-9 rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
           title="Log activity"
         >
-          <MessageSquare className="h-3.5 w-3.5" />
-          Log
+          <MessageSquare className="h-4 w-4" />
         </button>
         <button
           onClick={handleAddToPipeline}
           disabled={inPipeline || addingToPipeline}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center justify-center w-9 h-9 rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40 disabled:cursor-not-allowed"
           title={inPipeline ? "Already in pipeline" : "Add to pipeline"}
         >
-          <GitBranch className="h-3.5 w-3.5" />
-          {inPipeline ? "In Pipeline" : addingToPipeline ? "Adding…" : "Pipeline"}
+          <GitBranch className="h-4 w-4" />
         </button>
         <button
           onClick={generateCallBrief}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
+          className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
           title="Prep call brief"
         >
-          <PhoneCall className="h-3.5 w-3.5" />
-          Prep Call
+          <PhoneCall className="h-4 w-4" />
         </button>
         {contact.workspace === 'Consulting' && contact.contactType === 'lead' && (
           <button
             onClick={pushToSDR}
             disabled={pushingToSDR}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+            className="flex items-center justify-center w-9 h-9 rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
             title="Push to SDR qualification pipeline"
           >
-            <GitBranch className="h-3.5 w-3.5" />
-            {pushingToSDR ? 'Pushing…' : 'SDR'}
+            <Zap className="h-4 w-4" />
           </button>
         )}
         <button
           onClick={generatePortalLink}
           disabled={generatingPortal}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
-          title="Generate client portal link"
+          className="flex items-center justify-center w-9 h-9 rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+          title={portalCopied ? "Copied!" : "Generate client portal link"}
         >
-          {portalCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Link className="h-3.5 w-3.5" />}
-          {portalCopied ? 'Copied!' : generatingPortal ? 'Generating…' : 'Portal'}
+          {portalCopied ? <Check className="h-4 w-4 text-emerald-500" /> : <Link className="h-4 w-4" />}
         </button>
       </div>
 
