@@ -59,6 +59,37 @@ export async function GET(_req: NextRequest) {
     .filter(i => i.status === 'paid')
     .reduce((sum, i) => sum + (i.total_cents ?? 0), 0)
 
+  // Stripe data
+  const stripePayments = await sql`
+    SELECT type, status, amount_cents
+    FROM stripe_payments
+  ` as Array<{ type: string; status: string; amount_cents: number }>
+
+  const stripe_collected_cents = stripePayments
+    .filter(p => p.type === 'charge' && p.status === 'succeeded')
+    .reduce((sum, p) => sum + p.amount_cents, 0)
+
+  const stripe_refunded_cents = Math.abs(
+    stripePayments
+      .filter(p => p.type === 'refund')
+      .reduce((sum, p) => sum + p.amount_cents, 0)
+  )
+
+  const stripeSubscriptions = await sql`
+    SELECT amount_cents, status
+    FROM stripe_subscriptions
+    WHERE status = 'active'
+  ` as Array<{ amount_cents: number; status: string }>
+
+  const stripe_mrr_cents = stripeSubscriptions.reduce((sum, s) => sum + s.amount_cents, 0)
+
+  const lastSyncedRow = await sql`
+    SELECT MAX(synced_at) as last_synced_at
+    FROM stripe_payments
+  ` as Array<{ last_synced_at: string | null }>
+
+  const last_synced_at = lastSyncedRow[0]?.last_synced_at || null
+
   return NextResponse.json({
     total_pipeline_value_cents,
     total_collected_cents,
@@ -69,5 +100,9 @@ export async function GET(_req: NextRequest) {
     proposals_total: proposals.length,
     invoices_outstanding_cents,
     invoices_paid_cents,
+    stripe_collected_cents,
+    stripe_refunded_cents,
+    stripe_mrr_cents,
+    last_synced_at,
   })
 }
