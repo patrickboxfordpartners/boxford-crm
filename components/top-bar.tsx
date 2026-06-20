@@ -1,5 +1,6 @@
 "use client"
 
+import React from "react"
 import { useCRM } from "@/lib/crm-context"
 import { UserButton } from "@clerk/nextjs"
 import { Home, Sun, Moon, Monitor } from "lucide-react"
@@ -33,7 +34,12 @@ const PAGE_TITLES: Record<string, string> = {
 }
 
 function ThemeToggle() {
+  const [mounted, setMounted] = React.useState(false)
   const { theme, setTheme } = useTheme()
+
+  React.useEffect(() => setMounted(true), [])
+
+  if (!mounted) return <div className="h-8 w-8" />
 
   function cycle() {
     if (theme === 'dark') setTheme('light')
