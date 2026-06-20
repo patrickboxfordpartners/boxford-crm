@@ -48,6 +48,10 @@ export async function POST(
     return NextResponse.json({ error: 'File exceeds 10MB limit' }, { status: 413 })
   }
 
+  if (content_base64.length > MAX_BYTES * 1.34) {
+    return NextResponse.json({ error: 'Encoded content exceeds limit' }, { status: 413 })
+  }
+
   const rows = await sql`
     INSERT INTO contact_documents (contact_id, file_name, file_type, file_size_bytes, content_base64)
     VALUES (${id}, ${file_name}, ${file_type ?? null}, ${file_size_bytes ?? null}, ${content_base64})
