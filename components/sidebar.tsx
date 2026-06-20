@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useCRM } from "@/lib/crm-context"
-import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, Activity, MessageSquare, Workflow, Heart, FileText, GitMerge, Crosshair, Sparkles, ShieldAlert, Send, TrendingUp, Zap, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown } from "lucide-react"
+import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown } from "lucide-react"
 import agentConfig from "@/agent.config"
 
 type NavItem = { id: string; label: string; icon: React.ElementType }
@@ -45,23 +45,8 @@ const NAV_GROUPS: NavGroup[] = [
     section: "Insights",
     defaultOpen: false,
     items: [
-      { id: "analytics",         label: "Analytics",      icon: BarChart3 },
-      { id: "performance",       label: "Performance",    icon: TrendingUp },
-      { id: "pipeline-velocity", label: "Velocity",       icon: Zap },
-      { id: "deliverability",    label: "Deliverability", icon: Send },
-      { id: "referrals",         label: "Referrals",      icon: GitMerge },
-    ],
-  },
-  {
-    key: "agent",
-    section: "Agent Tools",
-    defaultOpen: false,
-    items: [
-      { id: "agent-performance", label: "Performance",   icon: BarChart3 },
-      { id: "agent-activity",    label: "Activity Feed", icon: Activity },
-      { id: "conversation",      label: "Conversation",  icon: MessageSquare },
-      { id: "workflow-builder",  label: "Workflows",     icon: Workflow },
-      { id: "agent-health",      label: "Health",        icon: Heart },
+      { id: "analytics", label: "Analytics", icon: BarChart3 },
+      { id: "referrals", label: "Referrals", icon: GitMerge },
     ],
   },
 ]
@@ -169,20 +154,8 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 px-2 py-2 overflow-y-auto">
-        {/* Command center — always visible, no section label */}
-        <NavButton
-          item={{ id: "command-center", label: "Command Center", icon: LayoutDashboard }}
-          isActive={activePage === "command-center"}
-          onClick={() => setActivePage("command-center")}
-        />
-        <NavButton
-          item={{ id: "ask", label: "Ask Copilot", icon: Sparkles }}
-          isActive={activePage === "ask"}
-          onClick={() => setActivePage("ask")}
-        />
-
         {/* Accordion groups */}
-        <div className="mt-2 space-y-1">
+        <div className="space-y-1">
           {NAV_GROUPS.map(group => (
             <AccordionGroup
               key={group.key}
