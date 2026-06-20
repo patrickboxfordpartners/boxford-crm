@@ -1,8 +1,10 @@
 "use client"
 
+import React from "react"
 import { useCRM } from "@/lib/crm-context"
 import { UserButton } from "@clerk/nextjs"
-import { Home } from "lucide-react"
+import { Home, Sun, Moon, Monitor } from "lucide-react"
+import { useTheme } from "next-themes"
 import agentConfig from "@/agent.config"
 
 const PAGE_TITLES: Record<string, string> = {
@@ -31,6 +33,37 @@ const PAGE_TITLES: Record<string, string> = {
   "agent-health":      "Agent Health",
 }
 
+function ThemeToggle() {
+  const [mounted, setMounted] = React.useState(false)
+  const { theme, setTheme } = useTheme()
+
+  React.useEffect(() => setMounted(true), [])
+
+  if (!mounted) return <div className="h-8 w-8" />
+
+  function cycle() {
+    if (theme === 'dark') setTheme('light')
+    else if (theme === 'light') setTheme('system')
+    else setTheme('dark')
+  }
+
+  return (
+    <button
+      onClick={cycle}
+      className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+      title={`Theme: ${theme ?? 'system'} — click to cycle`}
+    >
+      {theme === 'light' ? (
+        <Sun className="h-4 w-4" />
+      ) : theme === 'dark' ? (
+        <Moon className="h-4 w-4" />
+      ) : (
+        <Monitor className="h-4 w-4" />
+      )}
+    </button>
+  )
+}
+
 export function TopBar() {
   const { activePage } = useCRM()
 
@@ -50,7 +83,10 @@ export function TopBar() {
         <span className="text-sm font-medium text-foreground/80">{PAGE_TITLES[activePage] ?? activePage}</span>
       </div>
 
-      <UserButton afterSignOutUrl="/sign-in" />
+      <div className="flex items-center gap-2">
+        <ThemeToggle />
+        <UserButton afterSignOutUrl="/sign-in" />
+      </div>
     </header>
   )
 }
