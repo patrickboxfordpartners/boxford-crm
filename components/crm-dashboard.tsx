@@ -95,6 +95,10 @@ interface RevenueSummary {
   proposals_total: number
   invoices_outstanding_cents: number
   invoices_paid_cents: number
+  stripe_collected_cents: number
+  stripe_refunded_cents: number
+  stripe_mrr_cents: number
+  last_synced_at: string | null
 }
 
 function RevenueSummaryPanel() {
@@ -118,11 +122,21 @@ function RevenueSummaryPanel() {
     ? Math.round((data.proposals_accepted / data.proposals_total) * 100)
     : 0
 
+  const displayCollected = data.stripe_collected_cents > 0 ? data.stripe_collected_cents : data.total_collected_cents
+  const displayMRR = data.stripe_mrr_cents > 0 ? data.stripe_mrr_cents : data.monthly_retainer_cents
+
   return (
     <div className="col-span-2 lg:col-span-4">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-foreground">Revenue</h3>
-        <span className="text-xs text-muted-foreground">{data.proposals_accepted}/{data.proposals_total} proposals accepted ({acceptance_rate}%)</span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground">{data.proposals_accepted}/{data.proposals_total} proposals accepted ({acceptance_rate}%)</span>
+          {data.last_synced_at && (
+            <span className="text-[10px] text-muted-foreground/60">
+              Stripe: {new Date(data.last_synced_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-card border border-border/50">
@@ -132,8 +146,10 @@ function RevenueSummaryPanel() {
         </div>
         <div className="p-4 rounded-xl bg-card border border-border/50">
           <p className="text-xs text-muted-foreground mb-1">Collected</p>
-          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{fmt(data.total_collected_cents)}</p>
-          <p className="text-[10px] text-muted-foreground mt-0.5">deposits received</p>
+          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{fmt(displayCollected)}</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">
+            {data.stripe_collected_cents > 0 ? 'via Stripe' : 'deposits received'}
+          </p>
         </div>
         <div className="p-4 rounded-xl bg-card border border-border/50">
           <p className="text-xs text-muted-foreground mb-1">Outstanding</p>
@@ -145,10 +161,10 @@ function RevenueSummaryPanel() {
         <div className="p-4 rounded-xl bg-card border border-border/50">
           <p className="text-xs text-muted-foreground mb-1">Monthly Retainer</p>
           <p className="text-xl font-bold text-purple-600 dark:text-purple-400">
-            {data.active_retainer_count > 0 ? fmt(data.monthly_retainer_cents) : '—'}
+            {displayMRR > 0 ? fmt(displayMRR) : '—'}
           </p>
           <p className="text-[10px] text-muted-foreground mt-0.5">
-            {data.active_retainer_count > 0 ? `${data.active_retainer_count} active` : 'no retainers'}
+            {data.stripe_mrr_cents > 0 ? 'active subscriptions' : data.active_retainer_count > 0 ? `${data.active_retainer_count} active` : 'no retainers'}
           </p>
         </div>
       </div>
