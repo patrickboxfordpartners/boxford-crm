@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 30
 
 const MAX_BYTES = 10 * 1024 * 1024 // 10MB in base64 is ~13.3MB string, check decoded size
 
