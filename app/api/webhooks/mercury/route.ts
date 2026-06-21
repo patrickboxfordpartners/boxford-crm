@@ -38,11 +38,13 @@ export async function POST(request: Request) {
     console.warn('[mercury-webhook] MERCURY_WEBHOOK_SECRET not set — skipping signature check')
   }
 
-  let body: { eventType?: string; data?: { object?: { id?: string; status?: string; amount?: number; invoiceNumber?: string } } }
-  try {
-    body = JSON.parse(rawBody)
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  let body: { eventType?: string; data?: { object?: { id?: string; status?: string; amount?: number; invoiceNumber?: string } } } = {}
+  if (rawBody) {
+    try {
+      body = JSON.parse(rawBody)
+    } catch {
+      // ignore malformed body — return 200 so Mercury doesn't retry
+    }
   }
 
   const eventType = body?.eventType
