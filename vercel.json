@@ -37,6 +37,10 @@
     {
       "path": "/api/cron/stripe-sync",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/mercury-invoices",
+      "schedule": "0 * * * *"
     }
   ]
 }
