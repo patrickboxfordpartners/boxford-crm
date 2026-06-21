@@ -3,6 +3,10 @@ import { sql } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
+export async function GET() {
+  return NextResponse.json({ ok: true })
+}
+
 // Mercury signs webhooks with HMAC-SHA256. Signature is in X-Mercury-Signature.
 // If MERCURY_WEBHOOK_SECRET is set, verify it. Otherwise log a warning and continue
 // (useful during initial setup before the secret is configured).
