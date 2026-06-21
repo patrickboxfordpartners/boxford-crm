@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Plus, FileText, CheckCircle2, Clock, AlertTriangle, XCircle, Send, Eye, DollarSign, Trash2, ChevronDown, ChevronUp, X } from "lucide-react"
+import { Plus, FileText, CheckCircle2, Clock, AlertTriangle, XCircle, Send, Eye, DollarSign, Trash2, ChevronDown, ChevronUp, X, Loader2 } from "lucide-react"
 import { useCRM } from "@/lib/crm-context"
 
 interface LineItem {
@@ -30,6 +30,7 @@ interface Invoice {
   line_items: LineItem[]
   notes: string | null
   proposal_id: string | null
+  mercury_slug: string | null
   created_at: string
 }
 
@@ -249,6 +250,11 @@ function NewInvoiceModal({ onClose, onCreated }: { onClose: () => void; onCreate
 function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const [updating, setUpdating] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(
+    invoice.mercury_slug ? `https://app.mercury.com/pay/${invoice.mercury_slug}` : null
+  )
   const cfg = STATUS_CONFIG[invoice.status] ?? STATUS_CONFIG.draft
   const Icon = cfg.icon
   const overdue = isOverdue(invoice)
@@ -265,6 +271,27 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
     })
     setUpdating(false)
     onUpdate()
+  }
+
+  async function sendInvoice() {
+    setSendError(null)
+    if (!invoice.contact_email) {
+      setSendError("No contact email on this invoice.")
+      return
+    }
+    if (!confirm(`Send invoice ${invoice.invoice_number} to ${invoice.contact_email} via Documenso?`)) return
+    setSending(true)
+    try {
+      const res = await fetch(`/api/invoices/${invoice.id}/send`, { method: "POST" })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || "Failed to send")
+      if (data.paymentPageUrl) setPaymentUrl(data.paymentPageUrl)
+      onUpdate()
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : "Failed to send invoice")
+    } finally {
+      setSending(false)
+    }
   }
 
   async function voidInvoice() {
@@ -348,10 +375,46 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
             <p className="text-xs text-muted-foreground border-t border-border/50 pt-3">{invoice.notes}</p>
           )}
 
+          {/* Mercury payment link */}
+          {paymentUrl && (
+            <div className="flex items-center gap-2 text-xs bg-blue-500/10 border border-blue-500/20 rounded-lg px-3 py-2">
+              <span className="text-muted-foreground">Payment link:</span>
+              <a
+                href={paymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-400 hover:text-blue-300 font-mono truncate"
+              >
+                {paymentUrl}
+              </a>
+              <button
+                onClick={() => { navigator.clipboard.writeText(paymentUrl) }}
+                className="ml-auto text-muted-foreground hover:text-foreground shrink-0"
+                title="Copy link"
+              >
+                Copy
+              </button>
+            </div>
+          )}
+
           {/* Actions */}
+          {sendError && (
+            <div className="text-xs text-destructive bg-destructive/10 rounded-lg px-3 py-2 mb-2">{sendError}</div>
+          )}
           <div className="flex items-center gap-2 flex-wrap pt-1">
-            {invoice.status === "draft" && (
-              <button onClick={() => setStatus("sent")} disabled={updating} className="text-xs px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1">
+            {(invoice.status === "draft" || invoice.status === "sent") && invoice.contact_email && (
+              <button
+                onClick={sendInvoice}
+                disabled={sending}
+                className="text-xs px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1"
+                title="Generate PDF and send via Documenso"
+              >
+                {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                {sending ? "Sending…" : "Send Invoice"}
+              </button>
+            )}
+            {invoice.status === "draft" && !invoice.contact_email && (
+              <button onClick={() => setStatus("sent")} disabled={updating} className="text-xs px-3 py-1.5 bg-secondary text-muted-foreground rounded-lg hover:bg-secondary/80 disabled:opacity-50 flex items-center gap-1">
                 <Send className="h-3 w-3" /> Mark Sent
               </button>
             )}

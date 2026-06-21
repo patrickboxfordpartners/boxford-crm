@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { cancelMercuryInvoice } from '@/lib/mercury'
 
 export const dynamic = 'force-dynamic'
 
@@ -165,6 +166,17 @@ export async function DELETE(request: NextRequest) {
 
   const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+
+  // Cancel on Mercury if it was sent there
+  const rows = await sql`SELECT mercury_invoice_id FROM invoices WHERE id = ${id}::uuid LIMIT 1`
+  if (rows.length && rows[0].mercury_invoice_id) {
+    const apiKey = process.env.MERCURY_API_KEY
+    if (apiKey) {
+      await cancelMercuryInvoice(apiKey, rows[0].mercury_invoice_id as string).catch(err =>
+        console.warn(`[invoices] Mercury cancel failed: ${err}`)
+      )
+    }
+  }
 
   await sql`UPDATE invoices SET status = 'void', updated_at = NOW() WHERE id = ${id}::uuid`
   return NextResponse.json({ ok: true })

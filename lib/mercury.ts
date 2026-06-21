@@ -1,4 +1,5 @@
 const BASE = 'https://api.mercury.com/api/v1'
+const AR_BASE = 'https://api.mercury.com/api/v1/ar'
 
 export interface MercuryAccount {
   id: string
@@ -24,6 +25,24 @@ export interface MercuryTransaction {
   externalMemo: string | null
   bankDescription: string | null
   kind: string
+}
+
+async function mercuryPost<T>(path: string, apiKey: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText)
+    throw new Error(`Mercury API POST ${path} → ${res.status}: ${text}`)
+  }
+  return res.json() as Promise<T>
 }
 
 async function mercuryGet<T>(path: string, apiKey: string, query?: Record<string, string>): Promise<T> {
@@ -166,4 +185,110 @@ export async function getMercuryCashSummary(
     topOutbound,
     recentTransactions,
   }
+}
+
+// ── Accounts Receivable ──────────────────────────────────────────────────────
+
+export interface MercuryCustomer {
+  id: string
+  name: string
+  email: string
+}
+
+export async function findOrCreateMercuryCustomer(
+  apiKey: string,
+  name: string,
+  email: string,
+): Promise<MercuryCustomer> {
+  // List customers and find by email
+  const data = await mercuryGet<{ customers: Array<{ id: string; name: string; email: string; deletedAt: string | null }> }>(
+    '/ar/customers',
+    apiKey,
+  ).catch(() => ({ customers: [] }))
+
+  const existing = (data.customers ?? []).find(
+    c => c.email.toLowerCase() === email.toLowerCase() && !c.deletedAt,
+  )
+  if (existing) return { id: existing.id, name: existing.name, email: existing.email }
+
+  const created = await mercuryPost<{ id: string; name: string; email: string }>(
+    `${AR_BASE}/customers`,
+    apiKey,
+    { name, email },
+  )
+  return { id: created.id, name: created.name, email: created.email }
+}
+
+export interface MercuryLineItem {
+  description: string
+  quantity: number
+  unitAmount: number  // dollars (not cents)
+}
+
+export interface MercuryInvoiceParams {
+  apiKey: string
+  destinationAccountId: string
+  customerId: string
+  invoiceNumber: string
+  invoiceDate: string   // YYYY-MM-DD
+  dueDate: string       // YYYY-MM-DD
+  lineItems: MercuryLineItem[]
+  payerMemo?: string | null
+  internalNote?: string | null
+  sendEmail?: boolean
+}
+
+export interface MercuryInvoice {
+  id: string
+  slug: string
+  status: string
+  amount: number
+  invoiceNumber: string
+  paymentPageUrl: string
+}
+
+export async function createMercuryInvoice(params: MercuryInvoiceParams): Promise<MercuryInvoice> {
+  const {
+    apiKey, destinationAccountId, customerId, invoiceNumber,
+    invoiceDate, dueDate, lineItems, payerMemo, internalNote, sendEmail = true,
+  } = params
+
+  const result = await mercuryPost<{
+    id: string; slug: string; status: string; amount: number; invoiceNumber: string
+  }>(
+    `${AR_BASE}/invoices`,
+    apiKey,
+    {
+      destinationAccountId,
+      customerId,
+      invoiceNumber: invoiceNumber || null,
+      invoiceDate,
+      dueDate,
+      achDebitEnabled: true,
+      creditCardEnabled: false,
+      useRealAccountNumber: false,
+      ccEmails: [],
+      lineItems: lineItems.map(l => ({
+        description: l.description,
+        quantity: l.quantity,
+        unitAmount: l.unitAmount,
+      })),
+      payerMemo: payerMemo || null,
+      internalNote: internalNote || null,
+      sendEmailOption: sendEmail ? 'SendNow' : 'DontSend',
+    },
+  )
+
+  return {
+    id: result.id,
+    slug: result.slug,
+    status: result.status,
+    amount: result.amount,
+    invoiceNumber: result.invoiceNumber,
+    paymentPageUrl: `https://app.mercury.com/pay/${result.slug}`,
+  }
+}
+
+export async function cancelMercuryInvoice(apiKey: string, invoiceId: string): Promise<void> {
+  await mercuryPost<unknown>(`${AR_BASE}/invoices/${invoiceId}/cancel`, apiKey, {})
 }
