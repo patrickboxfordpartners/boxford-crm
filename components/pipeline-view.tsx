@@ -87,6 +87,42 @@ const GRAVITAS_BADGE: Record<string, string> = {
   noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
 }
 
+// ── Last touch batch fetch ────────────────────────────────────
+function useLastTouch(contactIds: string[]): Record<string, string> {
+  const [map, setMap] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    const ids = contactIds.filter(Boolean)
+    if (!ids.length) return
+    fetch("/api/pipeline/last-touch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contactIds: ids }),
+    })
+      .then(r => r.json())
+      .then((data: { map: Record<string, string> }) => setMap(data.map || {}))
+      .catch(() => {})
+  }, [contactIds.join(",")])
+
+  return map
+}
+
+function LastTouchChip({ lastContactAt }: { lastContactAt: string | undefined }) {
+  if (!lastContactAt) return null
+  const days = Math.floor((Date.now() - new Date(lastContactAt).getTime()) / 86400000)
+  const label = days === 0 ? "today" : days === 1 ? "1d ago" : `${days}d ago`
+  const isStale = days > 7
+  return (
+    <span className={`inline-flex items-center text-[10px] px-1.5 py-0.5 rounded-md font-medium ${
+      isStale
+        ? "bg-red-500/15 text-red-400 ring-1 ring-red-500/30"
+        : "bg-secondary text-muted-foreground ring-1 ring-border"
+    }`}>
+      {isStale ? "⚠ " : ""}Last touch: {label}
+    </span>
+  )
+}
+
 // ── Feature 1: Stage History ───────────────────────────────────
 function StageHistory({ itemId }: { itemId: string }) {
   const [open, setOpen] = useState(false)
@@ -761,7 +797,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   )
 }
 
-function PipelineCard({ item, onSelect }: { item: PipelineItem; onSelect: (item: PipelineItem) => void }) {
+function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; onSelect: (item: PipelineItem) => void; lastTouchMap: Record<string, string> }) {
   const { movePipelineItem, removePipelineItem } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -906,6 +942,8 @@ function PipelineCard({ item, onSelect }: { item: PipelineItem; onSelect: (item:
             {item.gravitasScore}
           </div>
         )}
+
+        <LastTouchChip lastContactAt={lastTouchMap[item.contactId]} />
       </div>
 
       {showProposalModal && (
@@ -923,6 +961,8 @@ function PipelineBoard({ pipeline, workspace }: {
   const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
   const stages = Object.keys(STAGE_LABELS)
   const workspacePipeline = pipeline.filter(p => p.workspace === workspace)
+  const contactIds = pipeline.map(p => p.contactId).filter(Boolean)
+  const lastTouchMap = useLastTouch(contactIds)
 
   if (workspacePipeline.length === 0) {
     return (
@@ -976,6 +1016,7 @@ function PipelineBoard({ pipeline, workspace }: {
                       key={item.id}
                       item={item}
                       onSelect={i => setSelectedItem(prev => prev?.id === i.id ? null : i)}
+                      lastTouchMap={lastTouchMap}
                     />
                   ))}
 
