@@ -28,11 +28,14 @@ import { InvoicesView } from "@/components/invoices-view"
 import { ContractsView } from "@/components/contracts-view"
 import { UnmatchedPaymentsView } from "@/components/unmatched-payments-view"
 import { CrmDashboard } from "@/components/crm-dashboard"
+import { HomeView } from "@/components/home-view"
 
 function MainContent() {
   const { activePage } = useCRM()
 
   switch (activePage) {
+    case "home":
+      return <HomeView />
     case "dashboard":
       return <CrmDashboard />
     case "contacts":
@@ -84,7 +87,7 @@ function MainContent() {
     case "command-center":
       return <CommandCenter />
     default:
-      return <CommandCenter />
+      return <HomeView />
   }
 }
 

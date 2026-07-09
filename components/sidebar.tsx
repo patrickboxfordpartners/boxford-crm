@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useCRM } from "@/lib/crm-context"
-import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown, AlertCircle } from "lucide-react"
+import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown, AlertCircle, Home } from "lucide-react"
 import agentConfig from "@/agent.config"
 
 type NavItem = { id: string; label: string; icon: React.ElementType }
@@ -20,7 +20,7 @@ const NAV_GROUPS: NavGroup[] = [
     section: "CRM",
     defaultOpen: true,
     items: [
-      { id: "dashboard",   label: "Dashboard",   icon: LayoutDashboard },
+      { id: "home",       label: "Home",       icon: Home },
       { id: "contacts",    label: "Contacts",    icon: Users },
       { id: "pipeline",    label: "Pipeline",    icon: Kanban },
       { id: "deal-health", label: "Deal Health", icon: ShieldAlert },
@@ -46,6 +46,7 @@ const NAV_GROUPS: NavGroup[] = [
     section: "Insights",
     defaultOpen: false,
     items: [
+      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
       { id: "analytics", label: "Analytics", icon: BarChart3 },
       { id: "referrals", label: "Referrals", icon: GitMerge },
     ],
