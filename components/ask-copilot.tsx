@@ -56,7 +56,7 @@ function ResultTable({ rows }: { rows: Record<string, unknown>[] }) {
   )
 }
 
-export function AskCopilot() {
+export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
   const [question, setQuestion] = useState("")
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<AskResult | null>(null)
@@ -68,6 +68,13 @@ export function AskCopilot() {
   useEffect(() => {
     inputRef.current?.focus()
   }, [])
+
+  useEffect(() => {
+    if (seedMessage) {
+      setQuestion(seedMessage)
+      inputRef.current?.focus()
+    }
+  }, [seedMessage])
 
   async function handleAsk(q?: string) {
     const query = q ?? question
