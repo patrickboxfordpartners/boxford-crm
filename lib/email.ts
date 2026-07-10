@@ -69,9 +69,33 @@ export async function sendEmail({
     const data = await res.json()
     const messageId = data.MessageID as string | undefined
 
-    // Track outbound in email_threads (fire-and-forget, non-blocking)
     const fromEmail = from.match(/<([^>]+)>/) ? from.match(/<([^>]+)>/)![1].toLowerCase() : from.toLowerCase()
     const toEmail = to.toLowerCase().trim()
+
+    // Mirror to mailboxford Sent folder (fire-and-forget)
+    const mailboxfordUrl = process.env.MAILBOXFORD_SUPABASE_URL
+    const mailboxfordKey = process.env.MAILBOXFORD_INTERNAL_API_KEY
+    if (mailboxfordUrl && mailboxfordKey) {
+      fetch(`${mailboxfordUrl}/functions/v1/internal-api`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Internal-Key': mailboxfordKey,
+        },
+        body: JSON.stringify({
+          action: 'sync-email',
+          senderEmail: fromEmail,
+          senderName: from.match(/^([^<]+)</) ? from.match(/^([^<]+)</)![1].trim() : undefined,
+          recipientEmail: toEmail,
+          subject,
+          body: htmlBody,
+          folder: 'sent',
+          messageId: messageId ?? undefined,
+        }),
+      }).catch(e => console.error('[email] mailboxford sync failed:', e))
+    }
+
+    // Track outbound in email_threads (fire-and-forget, non-blocking)
     sql`
       INSERT INTO email_threads (contact_id, message_id, direction, from_email, to_email, subject, body_text, tag)
       VALUES (
