@@ -40,7 +40,7 @@
     },
     {
       "path": "/api/cron/mercury-invoices",
-      "schedule": "0 * * * *"
+      "schedule": "0 11 * * *"
     }
   ]
 }
