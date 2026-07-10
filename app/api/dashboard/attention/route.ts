@@ -63,13 +63,16 @@ export async function GET() {
           )::int AS days_since_contact
         FROM pipeline_items p
         LEFT JOIN contacts c ON c.id = p.contact_id
-        LEFT JOIN activities a ON a.contact_id = p.contact_id
+        LEFT JOIN activities a ON (
+          a.pipeline_item_id = p.id
+          OR (a.pipeline_item_id IS NULL AND a.contact_id = p.contact_id)
+        )
         WHERE p.stage NOT IN ('closed', 'lost')
         GROUP BY p.id, c.company, c.name
         HAVING MAX(a.created_at) IS NULL OR MAX(a.created_at) < NOW() - INTERVAL '7 days'
         ORDER BY p.deal_value DESC NULLS LAST
         LIMIT 20
-      `,
+      `.catch(() => []),
       // Proposals viewed but not accepted
       sql`
         SELECT
@@ -82,7 +85,7 @@ export async function GET() {
           AND first_viewed_at IS NOT NULL
         ORDER BY first_viewed_at ASC
         LIMIT 20
-      `,
+      `.catch(() => []),
       // Overdue tasks
       sql`
         SELECT
@@ -97,7 +100,7 @@ export async function GET() {
           AND t.due_date < NOW()
         ORDER BY t.due_date ASC
         LIMIT 20
-      `,
+      `.catch(() => []),
       // Unhandled inbox
       sql`
         SELECT id, subject, from_name, created_at AS received_at
@@ -105,7 +108,7 @@ export async function GET() {
         WHERE handled = false
         ORDER BY created_at DESC
         LIMIT 20
-      `,
+      `.catch(() => []),
       // Unmatched Stripe payments (cap at 10)
       sql`
         SELECT id, amount_cents, description, stripe_created_at AS payment_date
@@ -113,7 +116,7 @@ export async function GET() {
         WHERE contact_id IS NULL
         ORDER BY stripe_created_at DESC
         LIMIT 10
-      `,
+      `.catch(() => []),
     ])
 
   return NextResponse.json({

@@ -12,6 +12,9 @@ export async function POST(req: NextRequest) {
   if (!Array.isArray(contactIds) || contactIds.length === 0) {
     return NextResponse.json({ map: {} })
   }
+  if (contactIds.length > 500) {
+    return NextResponse.json({ error: "Too many contact IDs" }, { status: 400 })
+  }
 
   const rows = await sql`
     SELECT contact_id, MAX(created_at)::text AS last_contact_at

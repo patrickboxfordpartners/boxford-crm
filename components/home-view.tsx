@@ -144,7 +144,7 @@ function CategoryGroup({
 export function HomeView() {
   const [data, setData] = useState<AttentionData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [seedMessage, setSeedMessage] = useState<string | undefined>(undefined)
+  const [seedState, setSeedState] = useState<{ message: string; key: number } | undefined>(undefined)
 
   useEffect(() => {
     fetch("/api/dashboard/attention")
@@ -163,8 +163,7 @@ export function HomeView() {
     : 0
 
   function seed(msg: string) {
-    setSeedMessage(undefined) // clear first so re-clicking same item re-triggers effect
-    setTimeout(() => setSeedMessage(msg), 0)
+    setSeedState(prev => ({ message: msg, key: (prev?.key ?? 0) + 1 }))
   }
 
   return (
@@ -279,7 +278,7 @@ export function HomeView() {
           <p className="text-xs text-muted-foreground">Ask about any deal, contact, or proposal</p>
         </div>
         <div className="flex-1 overflow-hidden">
-          <AskCopilot seedMessage={seedMessage} />
+          <AskCopilot seedMessage={seedState?.message} key={seedState?.key} />
         </div>
       </div>
     </div>
