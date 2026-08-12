@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
-
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
@@ -84,16 +76,13 @@ export async function GET(request: NextRequest) {
 </body>
 </html>`
 
-  await ses.send(new SendEmailCommand({
-    FromEmailAddress: 'Boxford CRM <hello@boxfordpartners.com>',
-    Destination: { ToAddresses: ['patrick@boxfordpartners.com'] },
-    Content: {
-      Simple: {
-        Subject: { Data: `Tasks: ${overdue.length} overdue, ${dueToday.length} due today` },
-        Body: { Html: { Data: html } },
-      },
-    },
-  }))
+  await sendEmail({
+    to: 'patrick@boxfordpartners.com',
+    from: 'Boxford CRM <hello@boxfordpartners.com>',
+    subject: `Tasks: ${overdue.length} overdue, ${dueToday.length} due today`,
+    tag: 'task-reminder',
+    htmlBody: html,
+  })
 
   return NextResponse.json({ sent: true, overdue: overdue.length, dueToday: dueToday.length })
 }

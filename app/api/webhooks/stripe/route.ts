@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import Stripe from 'stripe'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail } from '@/lib/email'
 import { generateConsultingContract } from '@/lib/contract-pdf'
 import { sendContractForSigning } from '@/lib/documenso'
 
@@ -13,14 +13,6 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
 
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
-
 async function sendWelcomeEmail(
   contactName: string, contactEmail: string,
   companyName: string, tierName: string, amountPaid: string, proposalId: string,
@@ -28,15 +20,11 @@ async function sendWelcomeEmail(
 ) {
   const firstName = contactName.split(' ')[0]
 
-  await ses.send(new SendEmailCommand({
-    FromEmailAddress: 'Patrick Mitchell <hello@boxfordpartners.com>',
-    Destination: { ToAddresses: [contactEmail] },
-    Content: {
-      Simple: {
-        Subject: { Data: `You're in — welcome to Boxford Partners, ${firstName}` },
-        Body: {
-          Html: {
-            Data: `<!DOCTYPE html>
+  await sendEmail({
+    to: contactEmail,
+    subject: `You're in — welcome to Boxford Partners, ${firstName}`,
+    tag: 'welcome',
+    htmlBody: `<!DOCTYPE html>
 <html>
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
@@ -110,14 +98,8 @@ async function sendWelcomeEmail(
 </table>
 </body>
 </html>`,
-          },
-          Text: {
-            Data: `Hi ${firstName},\n\nYour deposit has been received — we're officially underway.\n\nPayment: ${amountPaid} deposit for the ${tierName} engagement (${companyName})\n\nWhat happens next:\n1. Within 24 hours — I'll reach out to schedule a kickoff call.\n2. Kickoff call — We'll align on priorities, timelines, and access.\n3. Work begins — Full visibility throughout the engagement.\n\nAny questions: patrick@boxfordpartners.com\n\nPatrick Mitchell\nBoxford Partners`,
-          },
-        },
-      },
-    },
-  }))
+    textBody: `Hi ${firstName},\n\nYour deposit has been received — we're officially underway.\n\nPayment: ${amountPaid} deposit for the ${tierName} engagement (${companyName})\n\nWhat happens next:\n1. Within 24 hours — I'll reach out to schedule a kickoff call.\n2. Kickoff call — We'll align on priorities, timelines, and access.\n3. Work begins — Full visibility throughout the engagement.\n\nAny questions: patrick@boxfordpartners.com\n\nPatrick Mitchell\nBoxford Partners`,
+  })
 }
 
 async function sendContract(

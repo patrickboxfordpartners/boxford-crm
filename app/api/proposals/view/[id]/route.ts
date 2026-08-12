@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
-
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
 
 export async function GET(
   _request: NextRequest,
@@ -27,7 +19,6 @@ export async function GET(
 
     const proposal = rows[0]
 
-    // Only act on first view when status is 'sent'
     if (proposal.status === 'sent' && !proposal.first_viewed_at) {
       await sql`
         UPDATE proposals SET
@@ -36,16 +27,12 @@ export async function GET(
           updated_at = NOW()
         WHERE id = ${id}`
 
-      // Notify Patrick (fire-and-forget)
-      ses.send(new SendEmailCommand({
-        FromEmailAddress: 'Boxford CRM <hello@boxfordpartners.com>',
-        Destination: { ToAddresses: ['patrick@boxfordpartners.com'] },
-        Content: {
-          Simple: {
-            Subject: { Data: `${proposal.company_name} just opened your proposal` },
-            Body: {
-              Html: {
-                Data: `<!DOCTYPE html>
+      sendEmail({
+        to: 'patrick@boxfordpartners.com',
+        from: 'Boxford CRM <hello@boxfordpartners.com>',
+        subject: `${proposal.company_name} just opened your proposal`,
+        tag: 'proposal-viewed',
+        htmlBody: `<!DOCTYPE html>
 <html>
 <body style="margin:0;padding:32px;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
   <table style="max-width:480px;background:#fff;border-radius:10px;border:1px solid #e5e7eb;overflow:hidden;" cellpadding="0" cellspacing="0">
@@ -60,17 +47,12 @@ export async function GET(
   </table>
 </body>
 </html>`,
-              },
-              Text: { Data: `${proposal.company_name} (${proposal.contact_name}) just opened your proposal.\n\nhttps://boxford-crm.vercel.app/proposals/${id}` },
-            },
-          },
-        },
-      })).catch(err => console.error('[view-track] notification failed:', err))
+        textBody: `${proposal.company_name} (${proposal.contact_name}) just opened your proposal.\n\nhttps://boxford-crm.vercel.app/proposals/${id}`,
+      }).catch(err => console.error('[view-track] notification failed:', err))
     }
   } catch (err) {
     console.error('[view-track] error:', err)
   }
 
-  // Always redirect to the proposal
   return NextResponse.redirect(new URL(proposalUrl, 'https://boxford-crm.vercel.app'))
 }

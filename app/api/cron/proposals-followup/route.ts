@@ -1,25 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { sendEmail } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
 
-const ses = new SESv2Client({
-  region: process.env.AWS_REGION || 'us-east-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
-
 export async function GET(request: NextRequest) {
-  // Verify this is a Vercel cron call
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  // Proposals sent 7+ days ago with no action (not viewed, not accepted)
   const stale = await sql`
     SELECT id, company_name, contact_name, contact_email, created_at, updated_at
     FROM proposals
@@ -28,7 +18,6 @@ export async function GET(request: NextRequest) {
       AND updated_at < NOW() - INTERVAL '7 days'
     ORDER BY updated_at ASC`
 
-  // Proposals viewed 3+ days ago but no deposit
   const viewed = await sql`
     SELECT id, company_name, contact_name, contact_email, first_viewed_at
     FROM proposals
@@ -86,16 +75,13 @@ export async function GET(request: NextRequest) {
 </body>
 </html>`
 
-  await ses.send(new SendEmailCommand({
-    FromEmailAddress: 'Boxford CRM <hello@boxfordpartners.com>',
-    Destination: { ToAddresses: ['patrick@boxfordpartners.com'] },
-    Content: {
-      Simple: {
-        Subject: { Data: `Proposal follow-up: ${stale.length + viewed.length} need attention` },
-        Body: { Html: { Data: html } },
-      },
-    },
-  }))
+  await sendEmail({
+    to: 'patrick@boxfordpartners.com',
+    from: 'Boxford CRM <hello@boxfordpartners.com>',
+    subject: `Proposal follow-up: ${stale.length + viewed.length} need attention`,
+    tag: 'proposal-followup',
+    htmlBody: html,
+  })
 
   return NextResponse.json({ sent: true, stale: stale.length, viewed: viewed.length })
 }
