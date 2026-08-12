@@ -59,9 +59,6 @@ export interface Contact {
   lostReason?: string
   lostNotes?: string
   slaStatus?: 'fulfilled' | 'failed' | 'overdue' | 'none'
-  firstResponseAt?: string
-  lastResponseAt?: string
-  responseDueBy?: string
 }
 
 export interface StageLogEntry {
@@ -197,9 +194,6 @@ interface DBContact {
   lost_reason: string | null
   lost_notes: string | null
   sla_status: string | null
-  first_response_at: string | null
-  last_response_at: string | null
-  response_due_by: string | null
 }
 
 interface DBPipelineItem {
@@ -303,9 +297,6 @@ function mapContact(c: DBContact): Contact {
     lostReason: c.lost_reason || undefined,
     lostNotes: c.lost_notes || undefined,
     slaStatus: c.sla_status ? (c.sla_status as 'fulfilled' | 'failed' | 'overdue' | 'none') : undefined,
-    firstResponseAt: c.first_response_at || undefined,
-    lastResponseAt: c.last_response_at || undefined,
-    responseDueBy: c.response_due_by || undefined,
   }
 }
 

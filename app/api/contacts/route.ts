@@ -105,7 +105,6 @@ export async function PATCH(request: NextRequest) {
         lost_reason          = COALESCE(${f.lostReason ?? null}, lost_reason),
         lost_notes           = COALESCE(${f.lostNotes ?? null}, lost_notes),
         sla_status           = COALESCE(${f.slaStatus ?? null}, sla_status),
-        response_due_by      = COALESCE(${f.responseDueBy ?? null}, response_due_by),
         updated_at           = NOW()
       WHERE id = ${id}`
     return NextResponse.json({ success: true })

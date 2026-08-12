@@ -1,7 +1,7 @@
 -- Boxford Partners Multi-Workspace CRM — Full Schema
 -- Run in Neon SQL Editor to initialize or restore the database.
 -- All statements are idempotent (IF NOT EXISTS / ADD COLUMN IF NOT EXISTS).
--- Last updated: 2026-06-19
+-- Last updated: 2026-08-12
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
@@ -17,15 +17,6 @@ $$ LANGUAGE plpgsql;
 -- ═══════════════════════════════════════════════════════════════════
 -- Core Tables
 -- ═══════════════════════════════════════════════════════════════════
-
-CREATE TABLE IF NOT EXISTS users (
-  id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  clerk_user_id   TEXT UNIQUE NOT NULL,
-  email           TEXT UNIQUE NOT NULL,
-  name            TEXT,
-  created_at      TIMESTAMPTZ DEFAULT NOW(),
-  updated_at      TIMESTAMPTZ DEFAULT NOW()
-);
 
 CREATE TABLE IF NOT EXISTS contacts (
   id                    UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -56,10 +47,9 @@ CREATE TABLE IF NOT EXISTS contacts (
   lost_reason           TEXT,
   lost_notes            TEXT,
   sla_status            TEXT CHECK (sla_status IN ('fulfilled', 'failed', 'overdue', 'none')),
-  first_response_at     TIMESTAMPTZ,
-  last_response_at      TIMESTAMPTZ,
-  response_due_by       TIMESTAMPTZ,
   referred_by_id        UUID REFERENCES contacts(id) ON DELETE SET NULL,
+  mercury_customer_id   TEXT,
+  stripe_customer_id    TEXT,
   created_at            TIMESTAMPTZ DEFAULT NOW(),
   updated_at            TIMESTAMPTZ DEFAULT NOW()
 );
@@ -80,9 +70,6 @@ CREATE TABLE IF NOT EXISTS pipeline_items (
   lost_notes            TEXT,
   communication_status  TEXT CHECK (communication_status IN ('open', 'replied', 'waiting', 'resolved')),
   sla_status            TEXT CHECK (sla_status IN ('fulfilled', 'failed', 'overdue', 'none')),
-  first_response_at     TIMESTAMPTZ,
-  last_response_at      TIMESTAMPTZ,
-  response_due_by       TIMESTAMPTZ,
   created_at            TIMESTAMPTZ DEFAULT NOW(),
   updated_at            TIMESTAMPTZ DEFAULT NOW()
 );
@@ -244,7 +231,9 @@ CREATE TABLE IF NOT EXISTS invoices (
   sent_at             TIMESTAMPTZ,
   line_items          JSONB NOT NULL DEFAULT '[]',
   proposal_id         UUID REFERENCES proposals(id) ON DELETE SET NULL,
-  stripe_invoice_id   TEXT,
+  mercury_invoice_id  TEXT,
+  mercury_customer_id TEXT,
+  mercury_slug        TEXT,
   notes               TEXT,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -448,6 +437,32 @@ CREATE TABLE IF NOT EXISTS email_threads (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS stripe_payments (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contact_id        UUID REFERENCES contacts(id) ON DELETE SET NULL,
+  stripe_id         TEXT UNIQUE NOT NULL,
+  type              TEXT NOT NULL CHECK (type IN ('charge', 'refund')),
+  status            TEXT NOT NULL,
+  amount_cents      INTEGER NOT NULL,
+  currency          TEXT NOT NULL DEFAULT 'usd',
+  description       TEXT,
+  stripe_created_at TIMESTAMPTZ,
+  synced_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS stripe_subscriptions (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contact_id            UUID REFERENCES contacts(id) ON DELETE SET NULL,
+  stripe_id             TEXT UNIQUE NOT NULL,
+  status                TEXT NOT NULL,
+  amount_cents          INTEGER NOT NULL DEFAULT 0,
+  currency              TEXT NOT NULL DEFAULT 'usd',
+  interval              TEXT NOT NULL DEFAULT 'month',
+  current_period_start  TIMESTAMPTZ,
+  current_period_end    TIMESTAMPTZ,
+  synced_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS ai_usage_logs (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   provider          TEXT NOT NULL,
@@ -522,13 +537,32 @@ CREATE INDEX IF NOT EXISTS invoices_status_idx          ON invoices(status);
 CREATE INDEX IF NOT EXISTS portal_tokens_token_idx      ON portal_tokens(token);
 CREATE INDEX IF NOT EXISTS portal_tokens_contact_idx    ON portal_tokens(contact_id);
 
+CREATE INDEX IF NOT EXISTS idx_contacts_email_lower     ON contacts(LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_contacts_mercury_cust    ON contacts(mercury_customer_id);
+CREATE INDEX IF NOT EXISTS idx_contacts_stripe_cust     ON contacts(stripe_customer_id);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_completed          ON tasks(due_date) WHERE completed = false;
+
+CREATE INDEX IF NOT EXISTS idx_pipeline_stage_log_item  ON pipeline_stage_log(pipeline_item_id);
+CREATE INDEX IF NOT EXISTS idx_deal_contacts_item       ON deal_contacts(pipeline_item_id);
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer       ON referrals(referrer_id);
+CREATE INDEX IF NOT EXISTS idx_referrals_referred       ON referrals(referred_id);
+CREATE INDEX IF NOT EXISTS idx_email_threads_contact    ON email_threads(contact_id);
+
+CREATE INDEX IF NOT EXISTS idx_signal_events_prospect   ON signal_events(prospect_id, processed);
+CREATE INDEX IF NOT EXISTS idx_outreach_queue_prospect  ON outreach_queue(prospect_id);
+CREATE INDEX IF NOT EXISTS idx_outreach_queue_status    ON outreach_queue(status);
+CREATE INDEX IF NOT EXISTS idx_outreach_queue_postmark  ON outreach_queue(postmark_message_id);
+CREATE INDEX IF NOT EXISTS idx_outreach_engage_prospect ON outreach_engagement(prospect_id);
+
+CREATE INDEX IF NOT EXISTS idx_stripe_payments_contact  ON stripe_payments(contact_id);
+CREATE INDEX IF NOT EXISTS idx_stripe_subs_contact      ON stripe_subscriptions(contact_id);
+CREATE INDEX IF NOT EXISTS idx_invoices_mercury_id      ON invoices(mercury_invoice_id);
+
 -- ═══════════════════════════════════════════════════════════════════
 -- Triggers
 -- ═══════════════════════════════════════════════════════════════════
 
-DO $$ BEGIN
-  CREATE TRIGGER update_users_updated_at          BEFORE UPDATE ON users          FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN
   CREATE TRIGGER update_contacts_updated_at       BEFORE UPDATE ON contacts       FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
