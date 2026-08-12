@@ -957,7 +957,6 @@ function PipelineBoard({ pipeline, workspace }: {
   pipeline: PipelineItem[]
   workspace: Workspace
 }) {
-  const { setActivePage } = useCRM()
   const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
   const stages = Object.keys(STAGE_LABELS)
   const workspacePipeline = pipeline.filter(p => p.workspace === workspace)
@@ -983,12 +982,12 @@ function PipelineBoard({ pipeline, workspace }: {
             Open a contact and click "Add to Pipeline" to track them here.
           </p>
         </div>
-        <button
-          onClick={() => setActivePage("contacts")}
+        <a
+          href="/contacts"
           className="mt-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
         >
           Go to Contacts
-        </button>
+        </a>
       </div>
     )
   }

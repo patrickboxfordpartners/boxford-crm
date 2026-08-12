@@ -371,8 +371,6 @@ interface CRMContextType {
   hasMore: boolean
   loadMore: () => void
 
-  activePage: string
-  setActivePage: (page: string) => void
   loading: boolean
 }
 
@@ -384,7 +382,6 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   const [pipeline, setPipeline] = useState<PipelineItem[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [inbox, setInbox] = useState<InboxItem[]>([])
-  const [activePage, setActivePage] = useState('contacts')
   const [loading, setLoading] = useState(true)
   const [contactOffset, setContactOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -607,7 +604,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       tasks, toggleTask, addTask, deleteTask,
       inbox, handleInboxItem,
       hasMore, loadMore,
-      activePage, setActivePage, loading,
+      loading,
     }}>
       {children}
     </CRMContext.Provider>

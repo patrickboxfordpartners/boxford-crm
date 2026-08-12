@@ -14,16 +14,16 @@ export default async function OpsLayout({ children }: { children: React.ReactNod
             <span className="rounded bg-gray-800 px-2 py-0.5 text-xs text-gray-400">internal</span>
           </div>
           <nav className="flex items-center gap-4">
-            <a href="/dashboard" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
+            <a href="/ops/dashboard" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
               Dashboard
             </a>
-            <a href="/analytics" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
+            <a href="/ops/analytics" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
               Analytics
             </a>
-            <a href="/content" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
+            <a href="/ops/content" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
               Content
             </a>
-            <a href="/" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
+            <a href="/home" className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
               Back to CRM
             </a>
           </nav>

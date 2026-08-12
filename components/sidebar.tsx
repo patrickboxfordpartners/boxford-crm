@@ -1,11 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { usePathname } from "next/navigation"
+import Link from "next/link"
 import { useCRM } from "@/lib/crm-context"
 import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown, AlertCircle, Home } from "lucide-react"
 import agentConfig from "@/agent.config"
 
-type NavItem = { id: string; label: string; icon: React.ElementType }
+type NavItem = { id: string; label: string; icon: React.ElementType; href: string }
 
 type NavGroup = {
   key: string
@@ -20,14 +22,14 @@ const NAV_GROUPS: NavGroup[] = [
     section: "CRM",
     defaultOpen: true,
     items: [
-      { id: "home",       label: "Home",       icon: Home },
-      { id: "contacts",    label: "Contacts",    icon: Users },
-      { id: "pipeline",    label: "Pipeline",    icon: Kanban },
-      { id: "deal-health", label: "Deal Health", icon: ShieldAlert },
-      { id: "proposals",   label: "Proposals",   icon: FileText },
-      { id: "prospecting", label: "Prospecting", icon: Crosshair },
-      { id: "tasks",       label: "Tasks",       icon: CheckSquare },
-      { id: "inbox",       label: "Inbox",       icon: Inbox },
+      { id: "home",       label: "Home",       icon: Home,       href: "/home" },
+      { id: "contacts",    label: "Contacts",    icon: Users,      href: "/contacts" },
+      { id: "pipeline",    label: "Pipeline",    icon: Kanban,     href: "/pipeline" },
+      { id: "deal-health", label: "Deal Health", icon: ShieldAlert, href: "/deal-health" },
+      { id: "proposals",   label: "Proposals",   icon: FileText,   href: "/proposals" },
+      { id: "prospecting", label: "Prospecting", icon: Crosshair,  href: "/prospecting" },
+      { id: "tasks",       label: "Tasks",       icon: CheckSquare, href: "/tasks" },
+      { id: "inbox",       label: "Inbox",       icon: Inbox,      href: "/inbox" },
     ],
   },
   {
@@ -35,10 +37,10 @@ const NAV_GROUPS: NavGroup[] = [
     section: "Finance",
     defaultOpen: false,
     items: [
-      { id: "finance",   label: "Finance",   icon: Landmark },
-      { id: "invoices",  label: "Invoices",  icon: Receipt },
-      { id: "contracts", label: "Contracts", icon: ScrollText },
-      { id: "unmatched-payments", label: "Unmatched", icon: AlertCircle },
+      { id: "finance",   label: "Finance",   icon: Landmark,    href: "/finance" },
+      { id: "invoices",  label: "Invoices",  icon: Receipt,     href: "/invoices" },
+      { id: "contracts", label: "Contracts", icon: ScrollText,  href: "/contracts" },
+      { id: "unmatched-payments", label: "Unmatched", icon: AlertCircle, href: "/unmatched-payments" },
     ],
   },
   {
@@ -46,23 +48,22 @@ const NAV_GROUPS: NavGroup[] = [
     section: "Insights",
     defaultOpen: false,
     items: [
-      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { id: "analytics", label: "Analytics", icon: BarChart3 },
-      { id: "referrals", label: "Referrals", icon: GitMerge },
+      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
+      { id: "analytics", label: "Analytics", icon: BarChart3,       href: "/analytics" },
+      { id: "referrals", label: "Referrals", icon: GitMerge,        href: "/referrals" },
     ],
   },
 ]
 
-function NavButton({ item, isActive, onClick, badge }: {
+function NavLink({ item, isActive, badge }: {
   item: NavItem
   isActive: boolean
-  onClick: () => void
   badge?: number
 }) {
   const Icon = item.icon
   return (
-    <button
-      onClick={onClick}
+    <Link
+      href={item.href}
       className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
         isActive
           ? "bg-primary/10 text-foreground font-medium ring-1 ring-primary/20 shadow-sm"
@@ -80,22 +81,20 @@ function NavButton({ item, isActive, onClick, badge }: {
           {badge}
         </span>
       )}
-    </button>
+    </Link>
   )
 }
 
 function AccordionGroup({
   group,
-  activePage,
-  onNav,
+  activeId,
   badge,
 }: {
   group: NavGroup
-  activePage: string
-  onNav: (id: string) => void
+  activeId: string | null
   badge?: (id: string) => number | undefined
 }) {
-  const hasActive = group.items.some(i => i.id === activePage)
+  const hasActive = group.items.some(i => i.id === activeId)
   const [open, setOpen] = useState(() => !!(group.defaultOpen || hasActive))
 
   useEffect(() => {
@@ -118,11 +117,10 @@ function AccordionGroup({
       {open && (
         <div className="mt-0.5 space-y-0.5">
           {group.items.map(item => (
-            <NavButton
+            <NavLink
               key={item.id}
               item={item}
-              isActive={activePage === item.id}
-              onClick={() => onNav(item.id)}
+              isActive={activeId === item.id}
               badge={badge?.(item.id)}
             />
           ))}
@@ -132,8 +130,15 @@ function AccordionGroup({
   )
 }
 
+function pathToId(pathname: string): string | null {
+  const segment = pathname.split("/").filter(Boolean)[0]
+  return segment || null
+}
+
 export function Sidebar() {
-  const { activePage, setActivePage, inbox } = useCRM()
+  const pathname = usePathname()
+  const { inbox } = useCRM()
+  const activeId = pathToId(pathname)
   const unhandled = inbox.filter(i => !i.handled).length
 
   function badgeFor(id: string) {
@@ -156,14 +161,12 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 px-2 py-2 overflow-y-auto">
-        {/* Accordion groups */}
         <div className="space-y-1">
           {NAV_GROUPS.map(group => (
             <AccordionGroup
               key={group.key}
               group={group}
-              activePage={activePage}
-              onNav={setActivePage}
+              activeId={activeId}
               badge={badgeFor}
             />
           ))}
@@ -172,10 +175,9 @@ export function Sidebar() {
 
       {/* Settings pinned at bottom */}
       <div className="px-2 pb-3 pt-1 border-t border-border/50">
-        <NavButton
-          item={{ id: "settings", label: "Settings", icon: Settings }}
-          isActive={activePage === "settings"}
-          onClick={() => setActivePage("settings")}
+        <NavLink
+          item={{ id: "settings", label: "Settings", icon: Settings, href: "/settings" }}
+          isActive={activeId === "settings"}
         />
       </div>
     </aside>

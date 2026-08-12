@@ -1,13 +1,14 @@
 "use client"
 
 import React from "react"
-import { useCRM } from "@/lib/crm-context"
+import { usePathname } from "next/navigation"
 import { UserButton } from "@clerk/nextjs"
 import { Home, Sun, Moon, Monitor } from "lucide-react"
 import { useTheme } from "next-themes"
 import agentConfig from "@/agent.config"
 
 const PAGE_TITLES: Record<string, string> = {
+  home:                "Home",
   "command-center":    "Command Center",
   contacts:            "Contacts",
   pipeline:            "Pipeline",
@@ -26,11 +27,13 @@ const PAGE_TITLES: Record<string, string> = {
   "pipeline-velocity": "Pipeline Velocity",
   ask:                 "Ask Copilot",
   settings:            "Settings",
+  dashboard:           "Dashboard",
   "agent-performance": "Agent Performance",
   "agent-activity":    "Agent Activity",
   conversation:        "Conversation Analyzer",
   "workflow-builder":  "Workflow Builder",
   "agent-health":      "Agent Health",
+  "unmatched-payments": "Unmatched Payments",
 }
 
 function ThemeToggle() {
@@ -65,7 +68,8 @@ function ThemeToggle() {
 }
 
 export function TopBar() {
-  const { activePage } = useCRM()
+  const pathname = usePathname()
+  const segment = pathname.split("/").filter(Boolean)[0] || "home"
 
   return (
     <header className="h-14 border-b border-border bg-card/50 backdrop-blur-sm flex items-center px-6 gap-4 shrink-0">
@@ -80,7 +84,7 @@ export function TopBar() {
       </div>
 
       <div className="flex-1 flex justify-center">
-        <span className="text-sm font-medium text-foreground/80">{PAGE_TITLES[activePage] ?? activePage}</span>
+        <span className="text-sm font-medium text-foreground/80">{PAGE_TITLES[segment] ?? segment}</span>
       </div>
 
       <div className="flex items-center gap-2">

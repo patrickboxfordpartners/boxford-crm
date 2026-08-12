@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
+import Link from "next/link"
 import { useCRM } from "@/lib/crm-context"
 import {
   AlertTriangle, CheckCircle, Clock, Activity, Send,
@@ -51,15 +52,14 @@ function LiveClock() {
 // ── Terminal panel ─────────────────────────────────────────────────────────
 
 function Panel({
-  title, accentColor, loading, error, children, onNavigate, page, lastUpdated,
+  title, accentColor, loading, error, children, href, lastUpdated,
 }: {
   title: string
   accentColor: string
   loading: boolean
   error: string | null
   children: React.ReactNode
-  onNavigate: (page: string) => void
-  page: string
+  href: string
   lastUpdated?: string
 }) {
   return (
@@ -75,12 +75,12 @@ function Panel({
             <span className="text-[9px] font-mono text-[#4a4f58]">AS OF {lastUpdated}</span>
           )}
         </div>
-        <button
-          onClick={() => onNavigate(page)}
+        <Link
+          href={href}
           className="text-[9px] font-mono text-[#4a4f58] hover:text-amber-400 transition-colors tracking-wider flex items-center gap-0.5"
         >
           EXPAND <ChevronRight className="h-2.5 w-2.5" />
-        </button>
+        </Link>
       </div>
       <div className="flex-1 p-3">
         {loading ? (
@@ -207,7 +207,7 @@ function TerminalAsk() {
 // ── Main component ─────────────────────────────────────────────────────────
 
 export function CommandCenter() {
-  const { contacts, tasks, inbox, pipeline, setActivePage } = useCRM()
+  const { contacts, tasks, inbox, pipeline } = useCRM()
   const [dealHealth, setDealHealth] = useState<DealHealthSummary | null>(null)
   const [dealHealthLoading, setDealHealthLoading] = useState(true)
   const [dealHealthError, setDealHealthError] = useState<string | null>(null)
@@ -354,7 +354,7 @@ export function CommandCenter() {
         <Panel
           title="Deal Health" accentColor="#f59e0b"
           loading={dealHealthLoading} error={dealHealthError}
-          onNavigate={setActivePage} page="deal-health"
+          href="/deal-health"
           lastUpdated={dealHealthTime}
         >
           {dealHealth && (
@@ -396,7 +396,7 @@ export function CommandCenter() {
         <Panel
           title="Deliverability" accentColor="#3b82f6"
           loading={deliverabilityLoading} error={deliverabilityError}
-          onNavigate={setActivePage} page="deliverability"
+          href="/deliverability"
           lastUpdated={deliverabilityTime}
         >
           {deliverability && (
@@ -432,7 +432,7 @@ export function CommandCenter() {
         <Panel
           title="Performance" accentColor="#8b5cf6"
           loading={performanceLoading} error={performanceError}
-          onNavigate={setActivePage} page="performance"
+          href="/performance"
           lastUpdated={performanceTime}
         >
           {performance && (
@@ -489,7 +489,7 @@ export function CommandCenter() {
         <Panel
           title="Pipeline Velocity" accentColor="#10b981"
           loading={funnelLoading} error={funnelError}
-          onNavigate={setActivePage} page="pipeline-velocity"
+          href="/pipeline-velocity"
           lastUpdated={funnelTime}
         >
           {funnel && (
@@ -541,10 +541,10 @@ export function CommandCenter() {
                 <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#8a8f98]">Inbox</span>
                 <span className="text-[9px] font-bold font-mono text-amber-400">{unhandledInbox} UNHANDLED</span>
               </div>
-              <button onClick={() => setActivePage("inbox")}
+              <Link href="/inbox"
                 className="text-[9px] font-mono text-[#4a4f58] hover:text-amber-400 transition-colors tracking-wider flex items-center gap-0.5">
                 EXPAND <ChevronRight className="h-2.5 w-2.5" />
-              </button>
+              </Link>
             </div>
             <div className="divide-y divide-[#1e2229]">
               {inbox.filter(i => !i.handled).slice(0, 3).map(item => (
