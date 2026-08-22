@@ -130,6 +130,7 @@ export default function LeadIntelligencePage() {
       company: contact.company || contact.name,
       contact: contact.name,
       email: contact.email,
+      ...(contact.company_url ? { url: contact.company_url } : {}),
       brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
     })
     window.open(`/proposals?${params.toString()}`, "_blank")
