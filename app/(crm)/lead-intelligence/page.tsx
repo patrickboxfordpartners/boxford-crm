@@ -320,8 +320,8 @@ export default function LeadIntelligencePage() {
                       )}
                       Send Proposal
                     </button>
-                    <a href={`/contacts/${contact.id}`} className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300 transition-colors">
-                      View
+                    <a href="/contacts" className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300 transition-colors">
+                      View in CRM
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
