@@ -4,10 +4,10 @@ import { sql } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
 import { generateWithClaude } from '@/lib/claude'
 import { type SiteAnalysis } from '@/lib/site-analyzer'
-import { deepSiteAudit, type DeepSiteAnalysis } from '@/lib/site-audit'
+import { captureScreenshot, fetchLighthouseScores } from '@/lib/screenshot'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 120
 
 const PROPOSAL_SYSTEM_PROMPT = `You are a senior consultant at Boxford Partners, a technology consulting firm that modernizes businesses through website rebuilds, AI integration, CRM systems, and marketing automation.
 
@@ -398,13 +398,19 @@ export async function POST(request: NextRequest) {
       scores: { seo: 0, performance: 0, mobile: 0, security: 0, content: 0, overall: 0 },
     }
 
-    // Step 1: Site audit (lightweight HTML fetch — no Playwright)
-    let analysis: SiteAnalysis | DeepSiteAnalysis = fallbackAnalysis
+    // Step 1: Site audit + screenshot (parallel: HTML analysis, Browserless screenshot, Lighthouse)
+    let analysis: SiteAnalysis & { lighthouseScores?: Record<string, number> } = fallbackAnalysis
     let screenshotBase64: string | null = null
     if (companyUrl) {
       try {
         const { analyzeSite } = await import('@/lib/site-analyzer')
-        analysis = await analyzeSite(companyUrl)
+        const [siteAnalysis, screenshot, lighthouse] = await Promise.all([
+          analyzeSite(companyUrl),
+          captureScreenshot(companyUrl),
+          fetchLighthouseScores(companyUrl),
+        ])
+        analysis = { ...siteAnalysis, lighthouseScores: lighthouse ?? undefined }
+        screenshotBase64 = screenshot
       } catch (error) {
         console.error('[proposals/generate] Site audit failed:', error)
         analysis = {

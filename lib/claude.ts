@@ -3,7 +3,7 @@ import { trackedAICall } from './ai-usage'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-const MODEL = 'claude-sonnet-4-20250514'
+const MODEL = 'claude-sonnet-5'
 
 interface GenerateOptions {
   project?: string
