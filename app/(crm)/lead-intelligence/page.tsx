@@ -125,34 +125,15 @@ export default function LeadIntelligencePage() {
     setTimeout(() => setToast(null), 4000)
   }
 
-  const handleSendProposal = async (contact: Contact) => {
-    setProposalLoading(contact.id)
-    try {
-      const res = await fetch("/api/proposals/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          companyName: contact.company || contact.name,
-          contactName: contact.name,
-          contactEmail: contact.email,
-          companyUrl: contact.company_url || null,
-          brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
-        }),
-      })
-      const text = await res.text()
-      let data
-      try { data = JSON.parse(text) } catch { data = { error: text.slice(0, 100) } }
-      if (res.ok && data.proposal?.id) {
-        window.open(`/proposals/${data.proposal.id}`, "_blank")
-        setToast(`Proposal generated for ${contact.name}`)
-      } else {
-        setToast(`Error: ${data.error || `Status ${res.status}`}`)
-      }
-    } catch (err: unknown) {
-      setToast(`Network error: ${err instanceof Error ? err.message : "unknown"}`)
-    }
-    setProposalLoading(null)
-    setTimeout(() => setToast(null), 6000)
+  const handleSendProposal = (contact: Contact) => {
+    const params = new URLSearchParams({
+      company: contact.company || contact.name,
+      contact: contact.name,
+      email: contact.email,
+      ...(contact.company_url ? { url: contact.company_url } : {}),
+      brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.recommended_approach || "Full digital transformation proposal."}`,
+    })
+    window.open(`/proposals?${params.toString()}`, "_blank")
   }
 
   const topContact = contacts.find(c => c.qualification_score && c.qualification_score > 0) || null
