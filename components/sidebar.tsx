@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { useCRM } from "@/lib/crm-context"
-import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown, AlertCircle, Home } from "lucide-react"
+import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown, AlertCircle, Home, Cpu } from "lucide-react"
 import agentConfig from "@/agent.config"
 
 type NavItem = { id: string; label: string; icon: React.ElementType; href: string }
@@ -28,6 +28,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "deal-health", label: "Deal Health", icon: ShieldAlert, href: "/deal-health" },
       { id: "proposals",   label: "Proposals",   icon: FileText,   href: "/proposals" },
       { id: "prospecting", label: "Prospecting", icon: Crosshair,  href: "/prospecting" },
+      { id: "lead-intelligence", label: "Lead Intelligence", icon: Cpu, href: "/lead-intelligence" },
       { id: "tasks",       label: "Tasks",       icon: CheckSquare, href: "/tasks" },
       { id: "inbox",       label: "Inbox",       icon: Inbox,      href: "/inbox" },
     ],
