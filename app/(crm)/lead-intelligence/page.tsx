@@ -134,7 +134,7 @@ export default function LeadIntelligencePage() {
           companyName: contact.company || contact.name,
           contactName: contact.name,
           contactEmail: contact.email,
-          companyUrl: contact.company ? `https://${contact.company.toLowerCase().replace(/[^a-z0-9]/g, "")}.com` : null,
+          companyUrl: null,
           brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
         }),
       })
