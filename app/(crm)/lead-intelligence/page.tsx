@@ -138,18 +138,20 @@ export default function LeadIntelligencePage() {
           brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
         }),
       })
-      const data = await res.json()
+      const text = await res.text()
+      let data
+      try { data = JSON.parse(text) } catch { data = { error: text.slice(0, 100) } }
       if (res.ok && data.proposal?.id) {
         window.open(`/proposals/${data.proposal.id}`, "_blank")
         setToast(`Proposal generated for ${contact.name}`)
       } else {
-        setToast(`Error: ${data.error || "Generation failed"}`)
+        setToast(`Error: ${data.error || `Status ${res.status}`}`)
       }
-    } catch {
-      setToast("Failed to generate proposal")
+    } catch (err: unknown) {
+      setToast(`Network error: ${err instanceof Error ? err.message : "unknown"}`)
     }
     setProposalLoading(null)
-    setTimeout(() => setToast(null), 4000)
+    setTimeout(() => setToast(null), 6000)
   }
 
   const topContact = contacts.find(c => c.qualification_score && c.qualification_score > 0) || null
