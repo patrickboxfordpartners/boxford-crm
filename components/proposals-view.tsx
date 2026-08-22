@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
 import { toast } from "sonner"
 import { useCRM } from "@/lib/crm-context"
@@ -29,6 +30,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof
 
 export function ProposalsView() {
   const { contacts } = useCRM()
+  const searchParams = useSearchParams()
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<string>("all")
@@ -49,9 +51,21 @@ export function ProposalsView() {
   const [smsLoading, setSmsLoading] = useState(false)
   const [contractSending, setContractSending] = useState<string | null>(null)
   const [showGenerateModal, setShowGenerateModal] = useState(false)
+  const [prefillData, setPrefillData] = useState<{companyName: string; contactName: string; contactEmail: string; companyUrl: string; brief: string} | null>(null)
 
   useEffect(() => {
     fetchProposals()
+    const company = searchParams.get("company")
+    if (company) {
+      setPrefillData({
+        companyName: company,
+        contactName: searchParams.get("contact") || "",
+        contactEmail: searchParams.get("email") || "",
+        companyUrl: searchParams.get("url") || "",
+        brief: searchParams.get("brief") || "",
+      })
+      setShowGenerateModal(true)
+    }
   }, [])
 
   async function fetchProposals() {
@@ -594,7 +608,8 @@ export function ProposalsView() {
       )}
       {showGenerateModal && (
         <GenerateProposalStandaloneModal
-          onClose={() => setShowGenerateModal(false)}
+          prefill={prefillData}
+          onClose={() => { setShowGenerateModal(false); setPrefillData(null) }}
           onGenerated={() => {
             setShowGenerateModal(false)
             fetchProposals()
@@ -607,20 +622,21 @@ export function ProposalsView() {
 }
 
 // ─── Generate Proposal Standalone Modal ──────────────────────────────────────
-function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts }: {
+function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts, prefill }: {
   onClose: () => void
   onGenerated: () => void
   contacts: any[]
+  prefill?: {companyName: string; contactName: string; contactEmail: string; companyUrl: string; brief: string} | null
 }) {
   const [mode, setMode] = useState<'manual' | 'contact'>('manual')
   const [selectedContactId, setSelectedContactId] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [form, setForm] = useState({
-    companyName: '',
-    contactName: '',
-    contactEmail: '',
-    companyUrl: '',
-    brief: '',
+    companyName: prefill?.companyName || '',
+    contactName: prefill?.contactName || '',
+    contactEmail: prefill?.contactEmail || '',
+    companyUrl: prefill?.companyUrl || '',
+    brief: prefill?.brief || '',
     discountTier: 'none' as 'none' | 'friends' | 'family',
     pricingNotes: '',
   })
