@@ -53,12 +53,16 @@ export function ProposalsView() {
   const [showGenerateModal, setShowGenerateModal] = useState(false)
   const [prefillData, setPrefillData] = useState<{companyName: string; contactName: string; contactEmail: string; companyUrl: string; brief: string} | null>(null)
 
+  const prefillCompany = searchParams.get("company")
+
   useEffect(() => {
     fetchProposals()
-    const company = searchParams.get("company")
-    if (company) {
+  }, [])
+
+  useEffect(() => {
+    if (prefillCompany) {
       setPrefillData({
-        companyName: company,
+        companyName: prefillCompany,
         contactName: searchParams.get("contact") || "",
         contactEmail: searchParams.get("email") || "",
         companyUrl: searchParams.get("url") || "",
@@ -66,7 +70,7 @@ export function ProposalsView() {
       })
       setShowGenerateModal(true)
     }
-  }, [])
+  }, [prefillCompany])
 
   async function fetchProposals() {
     try {
