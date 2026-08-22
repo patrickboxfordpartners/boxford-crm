@@ -17,7 +17,7 @@ export async function generateWithClaude(
   userPrompt: string,
   options: GenerateOptions = {}
 ): Promise<Record<string, unknown>> {
-  const { project = 'boxford-crm', feature = 'proposals', maxTokens = 4096, temperature = 0.7 } = options
+  const { project = 'boxford-crm', feature = 'proposals', maxTokens = 4096 } = options
 
   const result = await trackedAICall(
     {
@@ -31,7 +31,6 @@ export async function generateWithClaude(
       const response = await anthropic.messages.create({
         model: MODEL,
         max_tokens: maxTokens,
-        temperature,
         system: [
           {
             type: 'text',
