@@ -7,6 +7,7 @@ interface Contact {
   id: string
   name: string
   company: string | null
+  company_url: string | null
   email: string
   qualification_score: number | null
   qualification_summary: string | null
@@ -134,7 +135,7 @@ export default function LeadIntelligencePage() {
           companyName: contact.company || contact.name,
           contactName: contact.name,
           contactEmail: contact.email,
-          companyUrl: null,
+          companyUrl: contact.company_url || null,
           brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
         }),
       })
