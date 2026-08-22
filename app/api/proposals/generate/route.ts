@@ -398,28 +398,20 @@ export async function POST(request: NextRequest) {
       scores: { seo: 0, performance: 0, mobile: 0, security: 0, content: 0, overall: 0 },
     }
 
-    // Step 1: Site audit with timeout
+    // Step 1: Site audit (lightweight HTML fetch — no Playwright)
     let analysis: SiteAnalysis | DeepSiteAnalysis = fallbackAnalysis
     let screenshotBase64: string | null = null
     if (companyUrl) {
       try {
-        const timeoutPromise = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Audit timeout')), 25000))
-        const deepAnalysis = await Promise.race([deepSiteAudit(companyUrl), timeoutPromise])
-        analysis = deepAnalysis
-        screenshotBase64 = deepAnalysis.screenshot || null
+        const { analyzeSite } = await import('@/lib/site-analyzer')
+        analysis = await analyzeSite(companyUrl)
       } catch (error) {
-        console.error('[proposals/generate] Deep audit failed, trying simple:', error)
-        try {
-          const { analyzeSite } = await import('@/lib/site-analyzer')
-          analysis = await analyzeSite(companyUrl)
-        } catch (e2) {
-          console.error('[proposals/generate] Simple audit also failed:', e2)
-          analysis = {
-            ...fallbackAnalysis,
-            url: companyUrl,
-            issues: [{ category: 'Access', severity: 'warning', detail: `Could not audit website: ${error instanceof Error ? error.message : 'Unknown error'}` }],
-            ssl: companyUrl.startsWith('https://'),
-          }
+        console.error('[proposals/generate] Site audit failed:', error)
+        analysis = {
+          ...fallbackAnalysis,
+          url: companyUrl,
+          issues: [{ category: 'Access', severity: 'warning', detail: `Could not audit website: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+          ssl: companyUrl.startsWith('https://'),
         }
       }
     }
