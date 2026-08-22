@@ -126,11 +126,30 @@ export default function LeadIntelligencePage() {
 
   const handleSendProposal = async (contact: Contact) => {
     setProposalLoading(contact.id)
-    setTimeout(() => {
-      setProposalLoading(null)
-      setToast(`Proposal drafted for ${contact.name} — check Proposals tab.`)
-      setTimeout(() => setToast(null), 4000)
-    }, 2000)
+    try {
+      const res = await fetch("/api/proposals/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyName: contact.company || contact.name,
+          contactName: contact.name,
+          contactEmail: contact.email,
+          companyUrl: contact.company ? `https://${contact.company.toLowerCase().replace(/[^a-z0-9]/g, "")}.com` : null,
+          brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok && data.proposal?.id) {
+        window.open(`/proposals/${data.proposal.id}`, "_blank")
+        setToast(`Proposal generated for ${contact.name}`)
+      } else {
+        setToast(`Error: ${data.error || "Generation failed"}`)
+      }
+    } catch {
+      setToast("Failed to generate proposal")
+    }
+    setProposalLoading(null)
+    setTimeout(() => setToast(null), 4000)
   }
 
   const topContact = contacts.find(c => c.qualification_score && c.qualification_score > 0) || null
