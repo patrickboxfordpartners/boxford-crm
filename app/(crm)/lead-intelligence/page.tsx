@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Activity, Users, Cpu, Database, Send, CheckCircle2, Loader2, ExternalLink, Globe, Code2, Upload, ArrowDown, Check, FileText } from "lucide-react"
+import { Activity, Users, Cpu, Database, Send, CheckCircle2, Loader2, ExternalLink, ArrowDown, Check, FileText } from "lucide-react"
 
 interface Contact {
   id: string
@@ -25,18 +25,6 @@ interface ScoreDimension {
   max: number
 }
 
-const staticLeads = [
-  { name: "Sarah Chen", email: "sarah@acmecorp.com", company: "Acme Corp", source: "Website Form" as const },
-  { name: "Marcus Johnson", email: "marcus@techflow.io", company: "TechFlow", source: "API" as const },
-  { name: "Elena Rodriguez", email: "elena@datawise.co", company: "DataWise", source: "Import" as const },
-  { name: "James Park", email: "james@startupxyz.com", company: "StartupXYZ", source: "Website Form" as const },
-]
-
-const sourceConfig = {
-  "Website Form": { icon: Globe, color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/30" },
-  "API": { icon: Code2, color: "text-sky-400 bg-sky-500/10 border-sky-500/30" },
-  "Import": { icon: Upload, color: "text-amber-400 bg-amber-500/10 border-amber-500/30" },
-}
 
 function scoreColor(score: number) {
   if (score >= 70) return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
@@ -226,39 +214,38 @@ export default function LeadIntelligencePage() {
 
       {/* Three columns */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Column 1: Incoming Leads */}
+        {/* Column 1: Incoming Leads (unscored contacts still processing) */}
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2 mb-1">
             <Users className="h-4 w-4 text-indigo-400" />
             <h2 className="text-sm font-semibold text-zinc-200">Incoming Leads</h2>
             <span className="ml-auto rounded-full bg-zinc-800 border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-400">
-              {staticLeads.length} active
+              {contacts.filter(c => c.qualification_score == null).length} active
             </span>
           </div>
-          {staticLeads.map((lead) => {
-            const Icon = sourceConfig[lead.source].icon
-            return (
-              <div key={lead.email} className="rounded-xl border border-zinc-700/60 bg-zinc-800/50 p-4 hover:border-indigo-500/40 transition-colors">
+          {contacts.filter(c => c.qualification_score == null).length === 0 ? (
+            <div className="rounded-xl border border-zinc-700/60 bg-zinc-800/50 p-6 text-center text-sm text-zinc-500">
+              No leads processing
+            </div>
+          ) : (
+            contacts.filter(c => c.qualification_score == null).slice(0, 6).map((lead) => (
+              <div key={lead.id} className="rounded-xl border border-zinc-700/60 bg-zinc-800/50 p-4 hover:border-indigo-500/40 transition-colors">
                 <div className="flex items-start justify-between mb-2">
                   <div>
                     <h4 className="text-sm font-semibold text-white">{lead.name}</h4>
                     <p className="text-xs text-zinc-400">{lead.email}</p>
                   </div>
-                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${sourceConfig[lead.source].color}`}>
-                    <Icon className="h-2.5 w-2.5" />
-                    {lead.source}
-                  </span>
                 </div>
                 <div className="flex items-center justify-between mt-3">
-                  <span className="text-xs text-zinc-500">{lead.company}</span>
+                  <span className="text-xs text-zinc-500">{lead.company || "—"}</span>
                   <span className="inline-flex items-center gap-1.5 text-[10px] text-indigo-400">
                     <Loader2 className="h-3 w-3 animate-spin" />
                     Processing...
                   </span>
                 </div>
               </div>
-            )
-          })}
+            ))
+          )}
         </section>
 
         {/* Column 2: Enrichment & Scoring */}
