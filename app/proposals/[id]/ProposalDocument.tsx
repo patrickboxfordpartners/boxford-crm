@@ -298,7 +298,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
   }
 
   return (
-    <div className="light min-h-screen bg-[#f8f9fa] text-gray-900" style={{ colorScheme: 'light' }}>
+    <div className="light min-h-screen bg-[#1a1a2e] text-gray-900" style={{ colorScheme: 'light' }}>
       {/* Action bar (no-print, owner only) */}
       {isOwner && (
         <div className="no-print sticky top-0 z-50 bg-white/90 backdrop-blur-sm border-b border-gray-200 px-6 py-3 flex items-center justify-between">
@@ -443,12 +443,12 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
       )}
 
       {/* Proposal content — document-style layout matching PDF formality */}
-      <div className="proposal-document bg-white">
+      <div className="proposal-document">
 
         {/* ═══ COVER PAGE ═══ */}
-        <div className="proposal-page flex flex-col justify-between" style={{ borderTop: '6px solid #059669' }}>
+        <div className="proposal-page proposal-cover">
           <div>
-            <img src="/logo-dark.svg" alt="Boxford Partners" className="h-8 mb-12" />
+            <img src="/logo-light.svg" alt="Boxford Partners" className="h-8 mb-20" onError={(e) => { (e.target as HTMLImageElement).src = '/logo-dark.svg' }} />
             <p className="proposal-label">Website Proposal</p>
             <h1 className="proposal-cover-title">
               {proposal.coverTitle || `A Digital Presence Built for ${proposal.companyName}`}
@@ -456,30 +456,31 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
             <p className="proposal-cover-subtitle">
               {proposal.coverSubtitle || proposal.executiveSummary?.split('.').slice(0, 2).join('.') + '.'}
             </p>
+            <div className="proposal-cover-rule" />
 
             {/* Cover Stats */}
             {(proposal.coverStats && proposal.coverStats.length > 0) || (scores?.overall != null) ? (
-              <div className="flex flex-wrap gap-5 mt-10">
+              <div className="proposal-stats-row">
                 {proposal.coverStats?.map((stat, i) => (
-                  <div key={i} className="proposal-stat-box">
+                  <div key={i} className="proposal-stat-cell">
                     <div className="proposal-stat-value">{stat.value}</div>
                     <div className="proposal-stat-label">{stat.label}</div>
                   </div>
                 ))}
                 {!proposal.coverStats?.length && scores?.overall != null && (
                   <>
-                    <div className="proposal-stat-box">
+                    <div className="proposal-stat-cell">
                       <div className="proposal-stat-value">{scores.overall}/100</div>
                       <div className="proposal-stat-label">Site Health</div>
                     </div>
                     {lighthouseScores?.performance != null && (
-                      <div className="proposal-stat-box">
+                      <div className="proposal-stat-cell">
                         <div className="proposal-stat-value">{lighthouseScores.performance}</div>
                         <div className="proposal-stat-label">Performance</div>
                       </div>
                     )}
                     {lighthouseScores?.seo != null && (
-                      <div className="proposal-stat-box">
+                      <div className="proposal-stat-cell">
                         <div className="proposal-stat-value">{lighthouseScores.seo}</div>
                         <div className="proposal-stat-label">SEO Score</div>
                       </div>
@@ -491,7 +492,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           </div>
 
           {/* Cover meta */}
-          <div className="flex gap-12 pt-8 border-t-2 border-emerald-600">
+          <div className="proposal-cover-meta">
             <div>
               <p className="proposal-meta-label">Prepared For</p>
               <p className="proposal-meta-value">{proposal.companyName}</p>
@@ -508,23 +509,34 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         </div>
 
         {/* ═══ EXECUTIVE SUMMARY ═══ */}
-        <div className="proposal-page">
+        <div className="proposal-page proposal-interior">
+          <div className="proposal-page-header">
+            <span>Boxford Partners</span>
+            <span>Website Proposal &mdash; {proposal.companyName}</span>
+          </div>
           <p className="proposal-label">Executive Summary</p>
           <h2 className="proposal-heading">
             {proposal.executiveTitle || 'The Gap Between Your Work and Your Website'}
           </h2>
-          <div className="proposal-body whitespace-pre-line">
-            {proposal.executiveSummary}
+          <div className="proposal-summary-block">
+            <div className="proposal-body whitespace-pre-line">
+              {proposal.executiveSummary}
+            </div>
           </div>
 
           {proposal.currentState?.issues?.length > 0 && (
-            <div className="grid grid-cols-2 gap-4 mt-8">
-              {proposal.currentState.issues.slice(0, 4).map((issue, i) => (
-                <div key={i} className="proposal-finding-card">
-                  <p className="text-[12px] text-gray-600 leading-relaxed">{issue}</p>
-                </div>
-              ))}
-            </div>
+            <>
+              <p className="proposal-label mt-10">Current State &mdash; Site Audit</p>
+              <h2 className="proposal-heading">What We Found</h2>
+              <div className="space-y-3 mt-4">
+                {proposal.currentState.issues.slice(0, 6).map((issue, i) => (
+                  <div key={i} className="proposal-finding-item">
+                    <span className="proposal-finding-bullet" />
+                    <p className="text-[13px] text-gray-700 leading-relaxed">{issue}</p>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
           <div className="proposal-page-footer">
             <span>Boxford Partners</span>
@@ -536,14 +548,21 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         {proposal.siteAudit && proposal.siteAudit.pages && proposal.siteAudit.pages.length > 0 && (
           <>
             {proposal.siteAudit.pages.map((page, pi) => (
-              <div key={pi} className="proposal-page">
+              <div key={pi} className="proposal-page proposal-interior">
+                <div className="proposal-page-header">
+                  <span>Boxford Partners</span>
+                  <span>Website Proposal &mdash; {proposal.companyName}</span>
+                </div>
                 <p className="proposal-label">Site Audit</p>
                 <h2 className="proposal-heading">{page.title}</h2>
-                <div className="grid grid-cols-2 gap-4 mt-5">
+                <div className="space-y-4 mt-5">
                   {page.findings.map((f, fi) => (
-                    <div key={fi} className="proposal-finding-card">
-                      <p className="text-[12px] font-semibold text-gray-900 mb-1">{f.observation}</p>
-                      <p className="text-[11px] text-gray-500 leading-relaxed">{f.impact}</p>
+                    <div key={fi} className="proposal-finding-item">
+                      <span className="proposal-finding-bullet" />
+                      <div>
+                        <p className="text-[13px] font-semibold text-gray-900 mb-0.5">{f.observation}</p>
+                        <p className="text-[12px] text-gray-500 leading-relaxed">{f.impact}</p>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -558,7 +577,11 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
 
         {/* ═══ PLATFORM ANALYSIS ═══ */}
         {proposal.platformAnalysis && (
-          <div className="proposal-page">
+          <div className="proposal-page proposal-interior">
+            <div className="proposal-page-header">
+              <span>Boxford Partners</span>
+              <span>Website Proposal &mdash; {proposal.companyName}</span>
+            </div>
             <p className="proposal-label">Platform Analysis</p>
             <h2 className="proposal-heading">
               {proposal.platformAnalysis.title || 'Why the Current Platform Is the Root Problem'}
@@ -567,9 +590,10 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
               {proposal.platformAnalysis.body}
             </div>
             {proposal.platformAnalysis.recommendation && (
-              <div className="p-5 bg-amber-50 border border-amber-200 rounded-lg">
-                <p className="text-[12px] font-bold text-amber-900 mb-1">Recommendation</p>
-                <p className="text-[12px] text-amber-800 leading-relaxed">{proposal.platformAnalysis.recommendation}</p>
+              <div className="proposal-callout">
+                <p className="text-[13px] text-gray-800 leading-relaxed">
+                  <span className="font-bold">The math is simple.</span> {proposal.platformAnalysis.recommendation}
+                </p>
               </div>
             )}
             <div className="proposal-page-footer">
@@ -580,30 +604,38 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         )}
 
         {/* ═══ PROPOSED SOLUTION ═══ */}
-        <div className="proposal-page">
+        <div className="proposal-page proposal-interior">
+          <div className="proposal-page-header">
+            <span>Boxford Partners</span>
+            <span>Website Proposal &mdash; {proposal.companyName}</span>
+          </div>
           <p className="proposal-label">Proposed Solution</p>
           <h2 className="proposal-heading">What We Will Build</h2>
           <p className="proposal-body mb-6">
             {proposal.proposedSolution.overview}
           </p>
-          <div className="space-y-4">
+          <p className="proposal-label">Scope of Work</p>
+          <h2 className="proposal-heading">{proposal.proposedSolution.phases.length} Phases to Launch</h2>
+          <div className="space-y-6 mt-4">
             {proposal.proposedSolution.phases.map((phase, i) => (
               <div key={i} className="proposal-phase-block">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-[22px] h-[22px] bg-emerald-600 rounded-full flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
-                    {String(i + 1).padStart(2, '0')}
-                  </div>
-                  <span className="text-[14px] font-bold text-gray-900">{phase.name}</span>
-                  {phase.timeline && <span className="ml-auto text-[11px] text-gray-400">{phase.timeline}</span>}
+                <div className="proposal-phase-header">
+                  <span><span className="proposal-phase-number">Phase {String(i + 1).padStart(2, '0')}</span>{' '}<span className="font-bold text-gray-900">{phase.name}</span></span>
+                  {phase.timeline && <span className="text-[12px] text-gray-400">{phase.timeline}</span>}
                 </div>
-                <p className="text-[12px] text-gray-600 leading-relaxed mb-3">{phase.description}</p>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                  {phase.deliverables.map((d, j) => (
-                    <p key={j} className="text-[11px] text-gray-500 flex items-start gap-1.5">
-                      <span className="text-emerald-600 flex-shrink-0">&mdash;</span>
-                      {d}
-                    </p>
-                  ))}
+                <div className="proposal-phase-body">
+                  <div className="proposal-phase-desc">
+                    <p className="text-[13px] text-gray-600 leading-relaxed">{phase.description}</p>
+                  </div>
+                  <div className="proposal-phase-deliverables">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">Deliverables</p>
+                    {phase.deliverables.map((d, j) => (
+                      <p key={j} className="text-[12px] text-gray-600 flex items-start gap-2 mb-1.5">
+                        <span className="text-gray-400 flex-shrink-0">&mdash;</span>
+                        {d}
+                      </p>
+                    ))}
+                  </div>
                 </div>
               </div>
             ))}
@@ -615,26 +647,50 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         </div>
 
         {/* ═══ PRICING ═══ */}
-        <div className="proposal-page">
+        <div className="proposal-page proposal-interior">
+          <div className="proposal-page-header">
+            <span>Boxford Partners</span>
+            <span>Website Proposal &mdash; {proposal.companyName}</span>
+          </div>
           <p className="proposal-label">Investment</p>
-          <h2 className="proposal-heading">Choose Your Engagement Level</h2>
-          <div className="grid grid-cols-3 gap-4 mt-4">
+          <h2 className="proposal-heading">Pricing</h2>
+          <p className="proposal-body mb-6">Fixed-fee engagement. No hourly billing, no scope creep on defined deliverables.</p>
+
+          {/* Pricing table */}
+          <div className="proposal-pricing-table">
+            <div className="proposal-pricing-header">
+              <span className="flex-1">Deliverable</span>
+              <span className="w-28 text-center">Timing</span>
+              <span className="w-24 text-right">Fee</span>
+            </div>
             {proposal.pricing.map((tier, i) => (
-              <PricingCard key={i} tier={tier} proposalId={proposalId} tierIndex={i} />
+              <div key={i} className="proposal-pricing-row">
+                <div className="flex-1">
+                  <p className="text-[13px] font-semibold text-gray-900">{tier.name}</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">{tier.description}</p>
+                </div>
+                <span className="w-28 text-center text-[12px] text-gray-500">{tier.timeline}</span>
+                <span className="w-24 text-right text-[13px] font-semibold text-gray-900">{tier.price}</span>
+              </div>
             ))}
+            {/* Total row */}
+            <div className="proposal-pricing-total">
+              <span className="flex-1 text-[14px] font-bold text-gray-900">Total &mdash; Recommended Engagement</span>
+              <span className="text-[18px] font-bold text-gray-900">
+                {proposal.pricing.find(t => t.highlighted)?.price || proposal.pricing[1]?.price || proposal.pricing[0]?.price}
+              </span>
+            </div>
           </div>
 
           {proposal.whyBoxford?.length > 0 && (
-            <div className="mt-10">
-              <h3 className="text-[16px] font-bold text-gray-900 mb-4">Why Boxford Partners</h3>
-              <div className="grid grid-cols-2 gap-2.5">
+            <div className="mt-10 grid grid-cols-2 gap-8">
+              <div>
+                <h3 className="text-[13px] font-bold text-gray-900 mb-3">Why Boxford Partners</h3>
                 {proposal.whyBoxford.map((reason, i) => (
-                  <div key={i} className="flex items-start gap-2.5 p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
-                    <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
-                      {i + 1}
-                    </div>
-                    <p className="text-[12px] text-gray-700 leading-relaxed font-medium">{reason}</p>
-                  </div>
+                  <p key={i} className="text-[12px] text-gray-600 leading-relaxed flex items-start gap-2 mb-2">
+                    <span className="text-gray-400 flex-shrink-0">&mdash;</span>
+                    {reason}
+                  </p>
                 ))}
               </div>
             </div>
@@ -646,25 +702,20 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         </div>
 
         {/* ═══ NEXT STEPS ═══ */}
-        <div className="proposal-page">
+        <div className="proposal-page proposal-interior">
+          <div className="proposal-page-header">
+            <span>Boxford Partners</span>
+            <span>Website Proposal &mdash; {proposal.companyName}</span>
+          </div>
           <p className="proposal-label">Next Steps</p>
-          <h2 className="proposal-heading">How to Move Forward</h2>
-          <div className="space-y-3 mt-4">
-            {proposal.nextSteps.map((step, i) => (
-              <div key={i} className="flex items-start gap-3">
-                <span className="w-[22px] h-[22px] bg-gray-100 rounded-full flex items-center justify-center text-[10px] font-bold text-gray-600 flex-shrink-0">
-                  {i + 1}
-                </span>
-                <p className="text-[13px] text-gray-600 leading-relaxed pt-0.5">{step}</p>
+          <h2 className="proposal-heading">How We Get Started</h2>
+          <div className="proposal-steps-grid">
+            {proposal.nextSteps.slice(0, 3).map((step, i) => (
+              <div key={i} className="proposal-step-cell">
+                <p className="proposal-step-number">{String(i + 1).padStart(2, '0')}</p>
+                <p className="text-[13px] text-gray-600 leading-relaxed">{step}</p>
               </div>
             ))}
-          </div>
-
-          <div className="mt-8 p-5 bg-emerald-50 border border-emerald-200 rounded-lg">
-            <h3 className="text-[13px] font-bold text-emerald-900 mb-1">Referral Rewards Program</h3>
-            <p className="text-[12px] text-emerald-800 leading-relaxed">
-              For every client you refer to Boxford Partners, <span className="font-semibold">$200 comes off your monthly rebilling for 6 months</span> — $1,200 in savings per referral. No cap.
-            </p>
           </div>
 
           {/* Final footer */}
@@ -851,7 +902,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
       <style jsx global>{`
         .proposal-document {
           font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-          font-size: 13px;
+          font-size: 14px;
           line-height: 1.6;
           color: #1f2937;
         }
@@ -861,114 +912,289 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           min-height: 11in;
           margin: 0 auto;
           padding: 0.8in;
-          border-bottom: 1px solid #e5e7eb;
         }
-        .proposal-page:last-child { border-bottom: none; }
-        .proposal-label {
-          display: inline-block;
-          font-size: 10px;
-          font-weight: 700;
-          color: #ffffff;
-          background: #059669;
-          padding: 4px 10px;
-          border-radius: 3px;
-          text-transform: uppercase;
-          letter-spacing: 0.12em;
-          margin-bottom: 12px;
+
+        /* ── Cover page: dark background ── */
+        .proposal-cover {
+          background: #111827;
+          color: #e5e7eb;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .proposal-cover .proposal-label {
+          color: #34d399;
         }
         .proposal-cover-title {
-          font-size: 38px;
-          font-weight: 800;
-          color: #0f172a;
-          line-height: 1.2;
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: 42px;
+          font-weight: 700;
+          color: #ffffff;
+          line-height: 1.15;
           letter-spacing: -0.02em;
-          margin-bottom: 16px;
+          margin-bottom: 20px;
         }
         .proposal-cover-subtitle {
-          font-size: 16px;
-          color: #6b7280;
+          font-size: 15px;
+          color: #9ca3af;
           line-height: 1.7;
-          max-width: 540px;
+          max-width: 560px;
         }
-        .proposal-heading {
-          font-size: 22px;
-          font-weight: 800;
-          color: #0f172a;
-          letter-spacing: -0.01em;
-          margin-bottom: 12px;
-          padding-bottom: 10px;
-          border-bottom: 3px solid #059669;
+        .proposal-cover-rule {
+          width: 40px;
+          height: 3px;
+          background: #34d399;
+          margin: 32px 0;
         }
-        .proposal-body {
-          font-size: 13px;
-          color: #4b5563;
-          line-height: 1.7;
+
+        /* ── Cover stats row ── */
+        .proposal-stats-row {
+          display: flex;
+          border: 1px solid #374151;
+          border-radius: 8px;
+          overflow: hidden;
+          margin-top: 20px;
         }
-        .proposal-stat-box {
-          padding: 18px 22px;
-          background: #059669;
-          border: none;
-          border-radius: 10px;
-          min-width: 120px;
+        .proposal-stat-cell {
+          flex: 1;
+          padding: 20px 24px;
+          border-right: 1px solid #374151;
         }
+        .proposal-stat-cell:last-child { border-right: none; }
         .proposal-stat-value {
-          font-size: 26px;
-          font-weight: 800;
-          color: #ffffff;
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: 32px;
+          font-weight: 700;
+          color: #34d399;
+          line-height: 1.2;
         }
         .proposal-stat-label {
-          font-size: 11px;
-          color: rgba(255, 255, 255, 0.8);
+          font-size: 12px;
+          color: #9ca3af;
           margin-top: 4px;
         }
+
+        /* ── Cover meta ── */
+        .proposal-cover-meta {
+          display: flex;
+          gap: 80px;
+          padding-top: 24px;
+          border-top: 1px solid #374151;
+        }
+        .proposal-cover .proposal-meta-label {
+          color: #6b7280;
+        }
+        .proposal-cover .proposal-meta-value {
+          color: #34d399;
+        }
+
+        /* ── Interior pages: white background ── */
+        .proposal-interior {
+          background: #ffffff;
+        }
+
+        /* ── Page header (interior) ── */
+        .proposal-page-header {
+          display: flex;
+          justify-content: space-between;
+          font-size: 11px;
+          color: #9ca3af;
+          padding-bottom: 12px;
+          border-bottom: 1px solid #e5e7eb;
+          margin-bottom: 32px;
+        }
+
+        /* ── Section label ── */
+        .proposal-label {
+          font-size: 10px;
+          font-weight: 700;
+          color: #059669;
+          text-transform: uppercase;
+          letter-spacing: 0.12em;
+          margin-bottom: 8px;
+        }
+
+        /* ── Heading (serif) ── */
+        .proposal-heading {
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: 28px;
+          font-weight: 700;
+          color: #111827;
+          line-height: 1.2;
+          margin-bottom: 16px;
+        }
+
+        /* ── Body text ── */
+        .proposal-body {
+          font-size: 14px;
+          color: #374151;
+          line-height: 1.7;
+        }
+
+        /* ── Executive summary block (gray bg) ── */
+        .proposal-summary-block {
+          background: #f9fafb;
+          border-radius: 6px;
+          padding: 24px 28px;
+          margin-bottom: 8px;
+        }
+
+        /* ── Finding items (bullet list) ── */
+        .proposal-finding-item {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+        }
+        .proposal-finding-bullet {
+          width: 8px;
+          height: 8px;
+          background: #111827;
+          border-radius: 50%;
+          flex-shrink: 0;
+          margin-top: 6px;
+        }
+
+        /* ── Callout box (dark bg, left green border) ── */
+        .proposal-callout {
+          background: #f9fafb;
+          border-left: 3px solid #059669;
+          padding: 20px 24px;
+          margin-top: 16px;
+        }
+
+        /* ── Phase blocks ── */
+        .proposal-phase-block {
+          border: 1px solid #e5e7eb;
+          border-radius: 6px;
+          overflow: hidden;
+        }
+        .proposal-phase-header {
+          background: #f9fafb;
+          padding: 12px 20px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-bottom: 1px solid #e5e7eb;
+          font-size: 13px;
+        }
+        .proposal-phase-number {
+          font-size: 11px;
+          font-weight: 700;
+          color: #059669;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          margin-right: 8px;
+        }
+        .proposal-phase-body {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 24px;
+          padding: 20px;
+        }
+        .proposal-phase-desc {}
+        .proposal-phase-deliverables {}
+
+        /* ── Pricing table ── */
+        .proposal-pricing-table {
+          border: 1px solid #e5e7eb;
+          border-radius: 6px;
+          overflow: hidden;
+        }
+        .proposal-pricing-header {
+          display: flex;
+          align-items: center;
+          padding: 10px 20px;
+          background: #f9fafb;
+          border-bottom: 1px solid #e5e7eb;
+          font-size: 10px;
+          font-weight: 700;
+          color: #6b7280;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+        }
+        .proposal-pricing-row {
+          display: flex;
+          align-items: center;
+          padding: 16px 20px;
+          border-bottom: 1px solid #f3f4f6;
+        }
+        .proposal-pricing-row:last-of-type { border-bottom: none; }
+        .proposal-pricing-total {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 16px 20px;
+          background: #059669;
+          color: white;
+        }
+        .proposal-pricing-total span { color: white; }
+
+        /* ── Next steps grid ── */
+        .proposal-steps-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 0;
+          border: 1px solid #e5e7eb;
+          border-radius: 6px;
+          overflow: hidden;
+          margin-top: 16px;
+        }
+        .proposal-step-cell {
+          padding: 24px 20px;
+          border-right: 1px solid #e5e7eb;
+          background: #f9fafb;
+        }
+        .proposal-step-cell:last-child { border-right: none; }
+        .proposal-step-number {
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: 28px;
+          font-weight: 700;
+          color: #059669;
+          margin-bottom: 8px;
+        }
+
+        /* ── Meta labels ── */
         .proposal-meta-label {
           font-size: 10px;
           font-weight: 700;
-          color: #9ca3af;
+          color: #6b7280;
           text-transform: uppercase;
           letter-spacing: 0.08em;
           margin-bottom: 4px;
         }
         .proposal-meta-value {
           font-size: 13px;
-          color: #374151;
+          color: #34d399;
           font-weight: 500;
         }
-        .proposal-finding-card {
-          padding: 14px 16px;
-          background: #ffffff;
-          border: 1px solid #e5e7eb;
-          border-left: 3px solid #059669;
-          border-radius: 4px;
-        }
-        .proposal-phase-block {
-          padding: 18px 20px;
-          background: #ffffff;
-          border: 1px solid #e5e7eb;
-          border-left: 4px solid #059669;
-          border-radius: 4px;
-        }
+
+        /* ── Page footer ── */
         .proposal-page-footer {
           position: absolute;
           bottom: 0.5in;
           left: 0.8in;
           right: 0.8in;
           padding-top: 10px;
-          border-top: 2px solid #059669;
+          border-top: 1px solid #e5e7eb;
           display: flex;
           justify-content: space-between;
           font-size: 10px;
-          color: #6b7280;
+          color: #9ca3af;
         }
+
         @media print {
           .no-print { display: none !important; }
-          body { background: white; color: black; }
-          .proposal-page { page-break-after: always; border-bottom: none; }
+          body { background: white; }
+          .proposal-page { page-break-after: always; }
           .proposal-page:last-child { page-break-after: avoid; }
         }
         @media (max-width: 640px) {
           .proposal-page { padding: 1.5rem; min-height: auto; }
           .proposal-cover-title { font-size: 28px; }
+          .proposal-stat-value { font-size: 22px; }
+          .proposal-phase-body { grid-template-columns: 1fr; }
+          .proposal-steps-grid { grid-template-columns: 1fr; }
+          .proposal-step-cell { border-right: none; border-bottom: 1px solid #e5e7eb; }
           .proposal-page-footer { position: static; margin-top: 2rem; }
         }
       `}</style>
