@@ -184,6 +184,46 @@ export default function LeadIntelligencePage() {
         </div>
       </div>
 
+      {/* Pipeline Input */}
+      <div className="mb-6">
+        <div className="flex items-center gap-2 mb-3">
+          <Activity className="h-4 w-4 text-indigo-400" />
+          <h2 className="text-sm font-semibold text-zinc-200">Pipeline Input</h2>
+        </div>
+        <form onSubmit={handleSubmit} className="rounded-xl border border-zinc-700/60 bg-zinc-800/50 p-5">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            {[
+              { key: "name", label: "Name", placeholder: "Jane Doe", type: "text" },
+              { key: "email", label: "Email", placeholder: "jane@company.com", type: "email" },
+              { key: "company", label: "Company", placeholder: "Company Inc.", type: "text" },
+              { key: "url", label: "Company URL", placeholder: "https://company.com", type: "url" },
+            ].map((f) => (
+              <div key={f.key}>
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">{f.label}</label>
+                <input
+                  type={f.type}
+                  value={form[f.key as keyof typeof form]}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  placeholder={f.placeholder}
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-900/60 px-3 py-2 text-sm text-white placeholder-zinc-600 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-colors"
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            type="submit"
+            disabled={submitStatus === "loading"}
+            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 transition-colors"
+          >
+            {submitStatus === "loading" ? (
+              <><Loader2 className="h-4 w-4 animate-spin" />Submitting...</>
+            ) : (
+              <><Send className="h-4 w-4" />Submit Lead</>
+            )}
+          </button>
+        </form>
+      </div>
+
       {/* Three columns */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Column 1: Incoming Leads */}
@@ -356,46 +396,6 @@ export default function LeadIntelligencePage() {
         </section>
       </div>
 
-      {/* Submit form */}
-      <div className="mt-6">
-        <div className="flex items-center gap-2 mb-3">
-          <Activity className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-semibold text-zinc-200">Pipeline Input</h2>
-        </div>
-        <form onSubmit={handleSubmit} className="rounded-xl border border-zinc-700/60 bg-zinc-800/50 p-5">
-          <h3 className="text-sm font-semibold text-white mb-4">Submit Lead to Pipeline</h3>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-            {[
-              { key: "name", label: "Name", placeholder: "Jane Doe", type: "text" },
-              { key: "email", label: "Email", placeholder: "jane@company.com", type: "email" },
-              { key: "company", label: "Company", placeholder: "Company Inc.", type: "text" },
-              { key: "url", label: "Company URL", placeholder: "https://company.com", type: "url" },
-            ].map((f) => (
-              <div key={f.key}>
-                <label className="block text-[11px] font-medium text-zinc-400 mb-1">{f.label}</label>
-                <input
-                  type={f.type}
-                  value={form[f.key as keyof typeof form]}
-                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                  placeholder={f.placeholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-900/60 px-3 py-2 text-sm text-white placeholder-zinc-600 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-colors"
-                />
-              </div>
-            ))}
-          </div>
-          <button
-            type="submit"
-            disabled={submitStatus === "loading"}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 transition-colors"
-          >
-            {submitStatus === "loading" ? (
-              <><Loader2 className="h-4 w-4 animate-spin" />Submitting...</>
-            ) : (
-              <><Send className="h-4 w-4" />Submit Lead</>
-            )}
-          </button>
-        </form>
-      </div>
 
       {/* Toast */}
       {toast && (
