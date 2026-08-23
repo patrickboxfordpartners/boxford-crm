@@ -662,7 +662,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts, prefi
         companyName: contact.company || contact.name,
         contactName: contact.name,
         contactEmail: contact.email || '',
-        companyUrl: contact.metadata?.website || '',
+        companyUrl: contact.website || (contact.metadata?.website as string) || '',
         brief: '',
         discountTier: 'none',
         pricingNotes: '',

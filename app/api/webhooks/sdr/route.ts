@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
           phone = COALESCE(${phone || null}, phone),
           company = COALESCE(${company || null}, company),
           title = COALESCE(${title || null}, title),
+          website = COALESCE(${company_url || null}, website),
           gravitas_score = 'opportunity',
           gravitas_rationale = ${qualification_summary || null},
           gravitas_signals = ${JSON.stringify({ qualification_score, intent_signals, source_campaign })},
@@ -55,12 +56,12 @@ export async function POST(request: NextRequest) {
     } else {
       const result = await sql`
         INSERT INTO contacts (
-          name, email, phone, company, title,
+          name, email, phone, company, title, website,
           workspace, contact_type, status, source,
           gravitas_score, gravitas_rationale, gravitas_signals, gravitas_scored_at,
           metadata, last_activity_at
         ) VALUES (
-          ${name}, ${normalizedEmail}, ${phone || null}, ${company || null}, ${title || null},
+          ${name}, ${normalizedEmail}, ${phone || null}, ${company || null}, ${title || null}, ${company_url || null},
           'Consulting', 'lead', 'active', 'other',
           'opportunity',
           ${qualification_summary || null},

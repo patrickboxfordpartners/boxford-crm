@@ -636,7 +636,7 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
 function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose: () => void }) {
   const { contacts, movePipelineItem, logActivity } = useCRM()
   const contact = contacts.find(c => c.id === item.contactId)
-  const [companyUrl, setCompanyUrl] = useState(contact?.metadata?.website as string || '')
+  const [companyUrl, setCompanyUrl] = useState(contact?.website || (contact?.metadata?.website as string) || '')
   const [brief, setBrief] = useState('')
   const [pricingNotes, setPricingNotes] = useState('')
   const [friendsAndFamily, setFriendsAndFamily] = useState(false)
@@ -719,6 +719,18 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
               />
             </div>
           </div>
+
+          {item.gravitasScore && (
+            <div className="flex items-center gap-2 p-2.5 rounded-lg bg-secondary/30 border border-border/50">
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Lead Score</span>
+              <span className={`px-2 py-0.5 rounded-full text-xs font-bold capitalize ${
+                item.gravitasScore === 'opportunity' ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' :
+                item.gravitasScore === 'reputation' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' :
+                item.gravitasScore === 'noise' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' :
+                'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300'
+              }`}>{item.gravitasScore}</span>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1.5">Website URL (optional)</label>

@@ -13,6 +13,15 @@ const PROPOSAL_SYSTEM_PROMPT = `You are a senior consultant at Boxford Partners,
 
 You generate client-facing proposals as JSON. The tone is professional and strategic — speak in business outcomes, not technical jargon. The client does not need to know about meta tags or HSTS headers; they need to understand what is costing them leads, customers, and revenue.
 
+## Writing Style
+
+Write like a trusted advisor having a conversation, not like a template. Every proposal must feel custom-written for this specific company:
+- Use the company name naturally in sentences
+- Reference specific observations from their actual website
+- Frame technical problems as revenue/trust/opportunity costs
+- Tell a story: where they are today, why it matters, what we will build, and what it means for their future
+- Be direct and confident, never hedging or generic
+
 ## CRITICAL: Pricing Instructions Override Everything
 
 If the user provides "Pricing Notes" in the client section below, those are INTERNAL INSTRUCTIONS from the consultant. They override all other pricing logic. Follow them exactly. They may specify:
@@ -58,24 +67,73 @@ The gap between tiers should be meaningful: Tier 2 should be 1.5-2.5x Tier 1. Ti
 ## Output Format
 Return ONLY a JSON object with this structure:
 {
-  "executiveSummary": "2-3 paragraphs. Frame the current situation as a business opportunity — what they are losing, what is possible, why now is the right time. Be specific to the company. Do NOT use technical terms.",
+  "coverTitle": "A compelling headline for the cover page — speaks to the transformation, not the deliverable. E.g. 'A Website Built for the Work You Do' or 'From Invisible to Inevitable'. Make it specific to this company.",
+  "coverSubtitle": "1-2 sentences that set the hook. What is the core opportunity or problem? This appears under the title on the cover.",
+  "coverStats": [
+    { "label": "descriptive label", "value": "number or short text" }
+  ],
+  "executiveTitle": "Section title for the executive summary — reframe the problem as a story. E.g. 'The Gap Between Your Work and Your Website'",
+  "executiveSummary": "2-3 paragraphs of narrative. Frame the current situation as a business opportunity — what they are losing, what is possible, why now is the right time. Be specific to the company. Tell a STORY, not a list. Reference what you actually observed on the site.",
   "currentState": {
     "overview": "Plain-language description of where their digital presence is today and what it means for their business.",
     "strengths": ["genuine business strengths visible from the site and brief"],
-    "issues": ["business-impact framing of top problems — e.g. 'No analytics means every marketing dollar is a guess' not 'missing gtag.js'"]
+    "issues": ["business-impact framing of top problems — frame as sentences, not bullet labels. E.g. 'Your services page lists offerings but gives visitors no reason to believe you can deliver — no project photos, no testimonials, no case studies.' NOT 'No social proof'"]
+  },
+  "siteAudit": {
+    "pages": [
+      {
+        "title": "Page name analysis — e.g. 'Homepage', 'Services Page', 'About Page'",
+        "findings": [
+          { "observation": "What you observed — specific, visual", "impact": "Why it matters — business impact in one sentence" }
+        ]
+      }
+    ]
+  },
+  "platformAnalysis": {
+    "title": "Why [Platform Name] Is the Root Problem — or similar framing",
+    "body": "2-3 paragraphs explaining why the platform itself (not just the content or design) is limiting growth. Be specific about what the platform cannot do. Separate paragraphs with newlines.",
+    "recommendation": "One clear sentence: what platform we recommend and why."
   },
   "proposedSolution": {
-    "overview": "Strategic overview of the recommended approach — phases, priorities, and why this sequence.",
-    "phases": [{ "name": "...", "description": "...", "deliverables": ["..."], "timeline": "X weeks" }]
+    "overview": "Strategic overview of the recommended approach — what we will build and why this sequence makes sense for their business.",
+    "phases": [
+      {
+        "name": "Phase name — e.g. 'Discovery & Strategy', 'Design & Content', 'Development', 'SEO & Launch'",
+        "description": "What happens in this phase and why it matters — 2-3 sentences of narrative.",
+        "deliverables": ["Specific deliverable items — 4-8 per phase. Be concrete: 'Custom homepage with hero, services overview, and trust signals' not 'Homepage design'"],
+        "timeline": "X weeks"
+      }
+    ]
   },
   "pricing": [
-    { "name": "Descriptive Tier Name", "price": "$X,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["specific items THIS tier includes"], "highlighted": false },
-    { "name": "Descriptive Tier Name", "price": "$X,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["specific items THIS tier includes"], "highlighted": true },
-    { "name": "Descriptive Tier Name", "price": "$XX,XXX", "timeline": "X weeks", "description": "...", "deliverables": ["specific items THIS tier includes"], "highlighted": false }
+    { "name": "Descriptive Tier Name", "price": "$X,XXX", "timeline": "X weeks", "description": "What this tier accomplishes in one sentence.", "deliverables": ["specific items THIS tier includes — be exhaustive"], "highlighted": false },
+    { "name": "Descriptive Tier Name", "price": "$X,XXX", "timeline": "X weeks", "description": "What this tier accomplishes in one sentence.", "deliverables": ["specific items THIS tier includes — be exhaustive"], "highlighted": true },
+    { "name": "Descriptive Tier Name", "price": "$XX,XXX", "timeline": "X weeks", "description": "What this tier accomplishes in one sentence.", "deliverables": ["specific items THIS tier includes — be exhaustive"], "highlighted": false }
   ],
-  "whyBoxford": ["3-5 reasons — outcomes-focused, not feature lists"],
-  "nextSteps": ["3-4 concrete steps"]
+  "whyBoxford": ["3-5 reasons — outcomes-focused, not feature lists. Write as complete sentences."],
+  "nextSteps": ["3-4 concrete steps — action-oriented, clear sequence"]
 }
+
+## Cover Stats Guidance
+Pick 3-5 stats that tell the story at a glance. Examples:
+- Number of pages the site currently has
+- Number of critical issues found
+- Lighthouse performance score
+- Proposed number of pages
+- Fixed fee amount (from recommended tier)
+- Missing service pages or key content gaps
+
+## Site Audit Guidance
+Analyze 2-4 key pages. For each page, provide 2-4 findings. Each finding should be:
+- OBSERVATION: What you literally see (or don't see) on that page — visual and specific
+- IMPACT: The business consequence in one sentence
+
+If no website was provided (greenfield), skip siteAudit entirely (set to null).
+
+## Platform Analysis Guidance
+If you can identify the platform (Wix, WordPress, Squarespace, custom, etc.), explain why migrating is necessary. If the platform is genuinely fine and the issue is execution, say so and adjust the recommendation to be about content/design rather than platform.
+
+If no website was provided, set platformAnalysis to null.
 
 ## Always Include
 Add to nextSteps or whyBoxford: "Referral Reward: For every client you refer to Boxford Partners, $200 comes off your monthly rebilling for 6 months, $1,200 in savings per referral."
@@ -157,6 +215,7 @@ Generate the proposal JSON for ${companyName} now. Remember: price from the ACTU
   const proposalData = await generateWithClaude(PROPOSAL_SYSTEM_PROMPT, userPrompt, {
     project: 'boxford-crm',
     feature: 'proposals',
+    maxTokens: 8192,
   })
 
   return { ...proposalData, date: today, companyName, contactName, contactEmail }

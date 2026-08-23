@@ -8,12 +8,15 @@ interface Contact {
   name: string
   company: string | null
   company_url: string | null
+  website: string | null
   email: string
   qualification_score: number | null
   qualification_summary: string | null
   intent_signals: string[] | null
   recommended_approach: string | null
   created_at: string
+  metadata: Record<string, unknown> | null
+  gravitas_signals: Record<string, unknown> | null
 }
 
 interface ScoreDimension {
@@ -79,7 +82,14 @@ export default function LeadIntelligencePage() {
       const res = await fetch("/api/contacts?limit=10&sort=created_at&order=desc")
       if (res.ok) {
         const data = await res.json()
-        setContacts(data.contacts || data || [])
+        const raw = data.contacts || data || []
+        setContacts(raw.map((c: any) => ({
+          ...c,
+          company_url: c.website || c.company_url || (c.metadata as any)?.company_url || null,
+          qualification_score: c.qualification_score ?? (c.gravitas_signals as any)?.qualification_score ?? null,
+          qualification_summary: c.qualification_summary ?? (c.gravitas_signals as any)?.qualification_summary ?? (c.gravitas_rationale as string) ?? null,
+          recommended_approach: c.recommended_approach ?? (c.metadata as any)?.recommended_approach ?? null,
+        })))
       }
     } catch {}
     setLoading(false)
@@ -126,12 +136,23 @@ export default function LeadIntelligencePage() {
   }
 
   const handleSendProposal = (contact: Contact) => {
+    const url = contact.website || contact.company_url || (contact.metadata?.company_url as string) || ''
+    const score = contact.qualification_score ?? (contact.gravitas_signals?.qualification_score as number | null) ?? null
+    const summary = contact.qualification_summary || (contact.gravitas_signals?.qualification_summary as string) || ''
+    const approach = contact.recommended_approach || ''
+
+    const briefParts = [
+      score != null ? `AI-scored lead (${score}/100).` : '',
+      summary,
+      approach || 'Full digital transformation proposal.',
+    ].filter(Boolean).join(' ')
+
     const params = new URLSearchParams({
       company: contact.company || contact.name,
       contact: contact.name,
       email: contact.email,
-      ...(contact.company_url ? { url: contact.company_url } : {}),
-      brief: `AI-scored lead (${contact.qualification_score}/100). ${contact.qualification_summary || ""} ${contact.recommended_approach || "Full digital transformation proposal."}`,
+      ...(url ? { url } : {}),
+      brief: briefParts,
     })
     window.open(`/proposals?${params.toString()}`, "_blank")
   }
