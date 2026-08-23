@@ -80,23 +80,23 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
   return (
     <div className={`relative p-[18px] rounded-xl flex flex-col ${
       tier.highlighted
-        ? 'bg-emerald-50 border-2 border-emerald-600'
-        : 'border border-gray-200'
+        ? 'bg-emerald-600 border-2 border-emerald-700'
+        : 'bg-white border border-gray-200'
     }`}>
       {tier.highlighted && (
-        <div className="absolute -top-[9px] left-1/2 -translate-x-1/2 px-2.5 py-0.5 bg-emerald-600 rounded-full text-[9px] font-bold text-white whitespace-nowrap">
+        <div className="absolute -top-[9px] left-1/2 -translate-x-1/2 px-2.5 py-0.5 bg-white rounded-full text-[9px] font-bold text-emerald-700 whitespace-nowrap">
           RECOMMENDED
         </div>
       )}
-      <h4 className="text-[13px] font-bold text-gray-900 mb-1">{tier.name}</h4>
-      <p className="text-[20px] font-extrabold text-emerald-600 mb-0.5">{tier.price}</p>
-      <p className="text-[11px] text-gray-400 mb-2">{tier.timeline}</p>
-      <p className="text-[11px] text-gray-500 leading-relaxed mb-3">{tier.description}</p>
+      <h4 className={`text-[13px] font-bold mb-1 ${tier.highlighted ? 'text-white' : 'text-gray-900'}`}>{tier.name}</h4>
+      <p className={`text-[20px] font-extrabold mb-0.5 ${tier.highlighted ? 'text-white' : 'text-emerald-600'}`}>{tier.price}</p>
+      <p className={`text-[11px] mb-2 ${tier.highlighted ? 'text-emerald-100' : 'text-gray-400'}`}>{tier.timeline}</p>
+      <p className={`text-[11px] leading-relaxed mb-3 ${tier.highlighted ? 'text-emerald-50' : 'text-gray-500'}`}>{tier.description}</p>
       <ul className="space-y-1 mb-4">
         {tier.deliverables.map((d, i) => (
           <li key={i} className="flex items-start gap-1.5 text-[11px]">
-            <span className="text-emerald-600 flex-shrink-0 mt-px">&#10003;</span>
-            <span className="text-gray-700">{d}</span>
+            <span className={`flex-shrink-0 mt-px ${tier.highlighted ? 'text-emerald-200' : 'text-emerald-600'}`}>&#10003;</span>
+            <span className={tier.highlighted ? 'text-white' : 'text-gray-700'}>{d}</span>
           </li>
         ))}
       </ul>
@@ -105,8 +105,8 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
         disabled={loading}
         className={`no-print mt-auto w-full py-2 rounded-lg text-[12px] font-semibold transition-colors disabled:opacity-50 ${
           tier.highlighted
-            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-            : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
+            ? 'bg-white text-emerald-700 hover:bg-emerald-50'
+            : 'bg-emerald-600 text-white hover:bg-emerald-700'
         }`}
       >
         {loading ? 'Redirecting...' : 'Put Down 50% Deposit'}
@@ -446,7 +446,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
       <div className="proposal-document bg-white">
 
         {/* ═══ COVER PAGE ═══ */}
-        <div className="proposal-page flex flex-col justify-between">
+        <div className="proposal-page flex flex-col justify-between" style={{ borderTop: '6px solid #059669' }}>
           <div>
             <img src="/logo-dark.svg" alt="Boxford Partners" className="h-8 mb-12" />
             <p className="proposal-label">Website Proposal</p>
@@ -491,7 +491,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           </div>
 
           {/* Cover meta */}
-          <div className="flex gap-12 pt-8 border-t border-gray-200">
+          <div className="flex gap-12 pt-8 border-t-2 border-emerald-600">
             <div>
               <p className="proposal-meta-label">Prepared For</p>
               <p className="proposal-meta-value">{proposal.companyName}</p>
@@ -629,11 +629,11 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
               <h3 className="text-[16px] font-bold text-gray-900 mb-4">Why Boxford Partners</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 {proposal.whyBoxford.map((reason, i) => (
-                  <div key={i} className="flex items-start gap-2.5 p-3 bg-[#f9fafb] border border-gray-200 rounded-lg">
+                  <div key={i} className="flex items-start gap-2.5 p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
                     <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
                       {i + 1}
                     </div>
-                    <p className="text-[12px] text-gray-600 leading-relaxed">{reason}</p>
+                    <p className="text-[12px] text-gray-700 leading-relaxed font-medium">{reason}</p>
                   </div>
                 ))}
               </div>
@@ -865,12 +865,16 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         }
         .proposal-page:last-child { border-bottom: none; }
         .proposal-label {
+          display: inline-block;
           font-size: 10px;
           font-weight: 700;
-          color: #059669;
+          color: #ffffff;
+          background: #059669;
+          padding: 4px 10px;
+          border-radius: 3px;
           text-transform: uppercase;
           letter-spacing: 0.12em;
-          margin-bottom: 8px;
+          margin-bottom: 12px;
         }
         .proposal-cover-title {
           font-size: 38px;
@@ -892,6 +896,8 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           color: #0f172a;
           letter-spacing: -0.01em;
           margin-bottom: 12px;
+          padding-bottom: 10px;
+          border-bottom: 3px solid #059669;
         }
         .proposal-body {
           font-size: 13px;
@@ -899,21 +905,21 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           line-height: 1.7;
         }
         .proposal-stat-box {
-          padding: 16px 20px;
-          background: #f9fafb;
-          border: 1px solid #e5e7eb;
+          padding: 18px 22px;
+          background: #059669;
+          border: none;
           border-radius: 10px;
           min-width: 120px;
         }
         .proposal-stat-value {
-          font-size: 24px;
+          font-size: 26px;
           font-weight: 800;
-          color: #059669;
+          color: #ffffff;
         }
         .proposal-stat-label {
           font-size: 11px;
-          color: #6b7280;
-          margin-top: 2px;
+          color: rgba(255, 255, 255, 0.8);
+          margin-top: 4px;
         }
         .proposal-meta-label {
           font-size: 10px;
@@ -930,15 +936,17 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
         }
         .proposal-finding-card {
           padding: 14px 16px;
-          background: #f9fafb;
+          background: #ffffff;
           border: 1px solid #e5e7eb;
-          border-radius: 8px;
+          border-left: 3px solid #059669;
+          border-radius: 4px;
         }
         .proposal-phase-block {
           padding: 18px 20px;
-          background: #f9fafb;
+          background: #ffffff;
           border: 1px solid #e5e7eb;
-          border-radius: 10px;
+          border-left: 4px solid #059669;
+          border-radius: 4px;
         }
         .proposal-page-footer {
           position: absolute;
@@ -946,11 +954,11 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           left: 0.8in;
           right: 0.8in;
           padding-top: 10px;
-          border-top: 1px solid #f3f4f6;
+          border-top: 2px solid #059669;
           display: flex;
           justify-content: space-between;
           font-size: 10px;
-          color: #d1d5db;
+          color: #6b7280;
         }
         @media print {
           .no-print { display: none !important; }
