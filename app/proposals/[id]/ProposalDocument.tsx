@@ -1176,9 +1176,13 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           font-weight: 500;
         }
 
-        /* ── Page footer ── */
+        /* ── Page footer — pinned to bottom of page ── */
+        .proposal-interior {
+          display: flex;
+          flex-direction: column;
+        }
         .proposal-page-footer {
-          margin-top: 48px;
+          margin-top: auto;
           padding-top: 12px;
           border-top: 1px solid #e5e7eb;
           display: flex;
