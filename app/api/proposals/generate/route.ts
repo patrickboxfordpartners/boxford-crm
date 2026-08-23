@@ -215,7 +215,7 @@ Generate the proposal JSON for ${companyName} now. Remember: price from the ACTU
   const proposalData = await generateWithClaude(PROPOSAL_SYSTEM_PROMPT, userPrompt, {
     project: 'boxford-crm',
     feature: 'proposals',
-    maxTokens: 8192,
+    maxTokens: 16384,
   })
 
   return { ...proposalData, date: today, companyName, contactName, contactEmail }
