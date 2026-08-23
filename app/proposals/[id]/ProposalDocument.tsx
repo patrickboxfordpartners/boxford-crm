@@ -18,12 +18,27 @@ interface ProposalData {
   contactName: string
   contactEmail: string
   date: string
+  coverTitle?: string
+  coverSubtitle?: string
+  coverStats?: { label: string; value: string }[]
+  executiveTitle?: string
   executiveSummary: string
   currentState: {
     overview: string
     strengths: string[]
     issues: string[]
   }
+  siteAudit?: {
+    pages: {
+      title: string
+      findings: { observation: string; impact: string }[]
+    }[]
+  } | null
+  platformAnalysis?: {
+    title: string
+    body: string
+    recommendation?: string
+  } | null
   proposedSolution: {
     overview: string
     phases: {
@@ -63,37 +78,35 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
   }
 
   return (
-    <div className={`relative p-6 rounded-2xl flex flex-col ${
+    <div className={`relative p-[18px] rounded-xl flex flex-col ${
       tier.highlighted
-        ? 'bg-emerald-50 border-2 border-emerald-500 dark:bg-emerald-950/30 dark:border-emerald-400'
-        : 'bg-gray-50 border border-gray-200 dark:bg-gray-900 dark:border-gray-700'
+        ? 'bg-emerald-50 border-2 border-emerald-600'
+        : 'border border-gray-200'
     }`}>
       {tier.highlighted && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-emerald-600 rounded-full text-xs font-semibold text-white">
+        <div className="absolute -top-[9px] left-1/2 -translate-x-1/2 px-2.5 py-0.5 bg-emerald-600 rounded-full text-[9px] font-bold text-white whitespace-nowrap">
           RECOMMENDED
         </div>
       )}
-      <h4 className="text-lg font-bold mb-1">{tier.name}</h4>
-      <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mb-1">{tier.price}</p>
-      <p className="text-sm text-gray-500 mb-4">{tier.timeline}</p>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">{tier.description}</p>
-      <ul className="space-y-2 mb-6">
+      <h4 className="text-[13px] font-bold text-gray-900 mb-1">{tier.name}</h4>
+      <p className="text-[20px] font-extrabold text-emerald-600 mb-0.5">{tier.price}</p>
+      <p className="text-[11px] text-gray-400 mb-2">{tier.timeline}</p>
+      <p className="text-[11px] text-gray-500 leading-relaxed mb-3">{tier.description}</p>
+      <ul className="space-y-1 mb-4">
         {tier.deliverables.map((d, i) => (
-          <li key={i} className="flex items-start gap-2 text-sm">
-            <svg className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-            </svg>
-            <span className="text-gray-700 dark:text-gray-300">{d}</span>
+          <li key={i} className="flex items-start gap-1.5 text-[11px]">
+            <span className="text-emerald-600 flex-shrink-0 mt-px">&#10003;</span>
+            <span className="text-gray-700">{d}</span>
           </li>
         ))}
       </ul>
       <button
         onClick={handleDeposit}
         disabled={loading}
-        className={`no-print mt-auto w-full py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 ${
+        className={`no-print mt-auto w-full py-2 rounded-lg text-[12px] font-semibold transition-colors disabled:opacity-50 ${
           tier.highlighted
             ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-            : 'bg-gray-200 dark:bg-gray-800 text-gray-900 dark:text-white hover:bg-gray-300 dark:hover:bg-gray-700'
+            : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
         }`}
       >
         {loading ? 'Redirecting...' : 'Put Down 50% Deposit'}
@@ -109,7 +122,7 @@ function parsePriceCents(priceStr: string | null | undefined): number {
   return parseInt(m[1].replace(/,/g, ''), 10) * 100
 }
 
-export function ProposalDocument({ proposal, analysis: _analysis, status, proposalId, contactEmail, depositAmountCents, selectedTierName, selectedTierPrice, isOwner }: {
+export function ProposalDocument({ proposal, analysis, status, proposalId, contactEmail, depositAmountCents, selectedTierName, selectedTierPrice, isOwner }: {
   proposal: ProposalData
   analysis: Record<string, unknown> | null
   status: string
@@ -122,6 +135,8 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
 }) {
   const searchParams = useSearchParams()
   const depositStatus = searchParams.get('deposit')
+  const scores = (analysis as { scores?: { overall?: number; seo?: number; performance?: number; mobile?: number; security?: number; content?: number } })?.scores
+  const lighthouseScores = (analysis as { lighthouseScores?: { performance?: number; accessibility?: number; seo?: number; bestPractices?: number } })?.lighthouseScores
   const [emailSending, setEmailSending] = useState(false)
   const [contractSending, setContractSending] = useState(false)
   const [finalLoading, setFinalLoading] = useState(false)
@@ -283,19 +298,19 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
   }
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
+    <div className="min-h-screen bg-[#f8f9fa] text-gray-900">
       {/* Action bar (no-print, owner only) */}
       {isOwner && (
-        <div className="no-print sticky top-0 z-50 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800 px-6 py-3 flex items-center justify-between">
+        <div className="no-print sticky top-0 z-50 bg-white/90 backdrop-blur-sm border-b border-gray-200 px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <a href="/" className="text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
+            <a href="/" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
               &larr; Back to CRM
             </a>
             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-              status === 'draft' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' :
-              status === 'sent' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' :
-              status === 'accepted' ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' :
-              status === 'declined' ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' :
+              status === 'draft' ? 'bg-gray-100 text-gray-600' :
+              status === 'sent' ? 'bg-blue-100 text-blue-700' :
+              status === 'accepted' ? 'bg-green-100 text-green-700' :
+              status === 'declined' ? 'bg-red-100 text-red-700' :
               'bg-gray-100 text-gray-600'
             }`}>
               {status}
@@ -304,7 +319,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowEdit(true)}
-              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
             >
               Edit
             </button>
@@ -313,7 +328,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
                 navigator.clipboard.writeText(window.location.href)
                 toast.success('Link copied!')
               }}
-              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
             >
               Copy Link
             </button>
@@ -348,7 +363,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
             {status === 'accepted' && (
               <button
                 onClick={() => setShowRetainer(true)}
-                className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+                className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
               >
                 Set Up Retainer
               </button>
@@ -362,7 +377,7 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
                 })
                 window.location.reload()
               }}
-              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
             >
               Mark as Sent
             </button>
@@ -378,13 +393,13 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
                 a.click()
                 URL.revokeObjectURL(url)
               }}
-              className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:opacity-90 transition-colors"
+              className="px-3 py-1.5 text-sm rounded-lg bg-gray-900 text-white hover:bg-gray-800 transition-colors"
             >
               Download PDF
             </button>
             <button
               onClick={() => window.print()}
-              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+              className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
             >
               Print
             </button>
@@ -394,8 +409,8 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
 
       {/* Deposit status banner */}
       {depositStatus === 'success' && (
-        <div className="no-print bg-green-50 dark:bg-green-950/30 border-b border-green-200 dark:border-green-800 px-6 py-5 text-center">
-          <p className="text-sm font-semibold text-green-700 dark:text-green-400 mb-3">Deposit received — thank you! Book your kickoff call to get started immediately.</p>
+        <div className="no-print bg-green-50  border-b border-green-200  px-6 py-5 text-center">
+          <p className="text-sm font-semibold text-green-700  mb-3">Deposit received — thank you! Book your kickoff call to get started immediately.</p>
           <a
             href="https://cal.com/boxfordpartners"
             target="_blank"
@@ -407,184 +422,260 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
         </div>
       )}
       {depositStatus === 'cancelled' && (
-        <div className="no-print bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800 px-6 py-4 text-center">
-          <p className="text-sm text-amber-700 dark:text-amber-400">Deposit checkout was cancelled. You can try again anytime from the pricing section below.</p>
+        <div className="no-print bg-amber-50  border-b border-amber-200  px-6 py-4 text-center">
+          <p className="text-sm text-amber-700 ">Deposit checkout was cancelled. You can try again anytime from the pricing section below.</p>
         </div>
       )}
       {finalStatus === 'success' && (
-        <div className="no-print bg-green-50 dark:bg-green-950/30 border-b border-green-200 dark:border-green-800 px-6 py-4 text-center">
-          <p className="text-sm font-semibold text-green-700 dark:text-green-400">Final payment received — thank you! The engagement is fully paid. We&apos;ll be in touch shortly to wrap up.</p>
+        <div className="no-print bg-green-50  border-b border-green-200  px-6 py-4 text-center">
+          <p className="text-sm font-semibold text-green-700 ">Final payment received — thank you! The engagement is fully paid. We&apos;ll be in touch shortly to wrap up.</p>
         </div>
       )}
       {finalStatus === 'cancelled' && (
-        <div className="no-print bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800 px-6 py-4 text-center">
-          <p className="text-sm text-amber-700 dark:text-amber-400">Final payment checkout was cancelled. Use the button above when you&apos;re ready.</p>
+        <div className="no-print bg-amber-50  border-b border-amber-200  px-6 py-4 text-center">
+          <p className="text-sm text-amber-700 ">Final payment checkout was cancelled. Use the button above when you&apos;re ready.</p>
         </div>
       )}
       {retainerStatus === 'success' && (
-        <div className="no-print bg-green-50 dark:bg-green-950/30 border-b border-green-200 dark:border-green-800 px-6 py-4 text-center">
-          <p className="text-sm font-semibold text-green-700 dark:text-green-400">Retainer activated — monthly billing is live.</p>
+        <div className="no-print bg-green-50  border-b border-green-200  px-6 py-4 text-center">
+          <p className="text-sm font-semibold text-green-700 ">Retainer activated — monthly billing is live.</p>
         </div>
       )}
 
-      {/* Proposal content */}
-      <div className="max-w-4xl mx-auto px-6 py-16 print:px-8 print:py-8">
-        {/* Header */}
-        <header className="mb-16 print:mb-10">
-          <div className="flex items-center justify-between mb-12">
-            <div className="flex items-center gap-4">
-              <img src="/logo-dark.svg" alt="Boxford Partners" className="h-10 dark:hidden" />
-              <img src="/logo-light.svg" alt="Boxford Partners" className="h-10 hidden dark:block" />
-              <div className="border-l border-gray-300 dark:border-gray-700 pl-4">
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Technology Consulting &amp; Digital Transformation
-                </p>
+      {/* Proposal content — document-style layout matching PDF formality */}
+      <div className="proposal-document bg-white">
+
+        {/* ═══ COVER PAGE ═══ */}
+        <div className="proposal-page flex flex-col justify-between">
+          <div>
+            <img src="/logo-dark.svg" alt="Boxford Partners" className="h-8 mb-12" />
+            <p className="proposal-label">Website Proposal</p>
+            <h1 className="proposal-cover-title">
+              {proposal.coverTitle || `A Digital Presence Built for ${proposal.companyName}`}
+            </h1>
+            <p className="proposal-cover-subtitle">
+              {proposal.coverSubtitle || proposal.executiveSummary?.split('.').slice(0, 2).join('.') + '.'}
+            </p>
+
+            {/* Cover Stats */}
+            {(proposal.coverStats && proposal.coverStats.length > 0) || (scores?.overall != null) ? (
+              <div className="flex flex-wrap gap-5 mt-10">
+                {proposal.coverStats?.map((stat, i) => (
+                  <div key={i} className="proposal-stat-box">
+                    <div className="proposal-stat-value">{stat.value}</div>
+                    <div className="proposal-stat-label">{stat.label}</div>
+                  </div>
+                ))}
+                {!proposal.coverStats?.length && scores?.overall != null && (
+                  <>
+                    <div className="proposal-stat-box">
+                      <div className="proposal-stat-value">{scores.overall}/100</div>
+                      <div className="proposal-stat-label">Site Health</div>
+                    </div>
+                    {lighthouseScores?.performance != null && (
+                      <div className="proposal-stat-box">
+                        <div className="proposal-stat-value">{lighthouseScores.performance}</div>
+                        <div className="proposal-stat-label">Performance</div>
+                      </div>
+                    )}
+                    {lighthouseScores?.seo != null && (
+                      <div className="proposal-stat-box">
+                        <div className="proposal-stat-value">{lighthouseScores.seo}</div>
+                        <div className="proposal-stat-label">SEO Score</div>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
-            </div>
-            <p className="text-sm text-gray-400">{proposal.date}</p>
+            ) : null}
           </div>
 
-          <h1 className="text-4xl sm:text-5xl font-bold mb-4">
-            Proposal for {proposal.companyName}
-          </h1>
-          <p className="text-xl text-gray-500">
-            Prepared for{' '}
-            <span className="text-gray-900 dark:text-white font-semibold">{proposal.contactName}</span>
-            {' '}at{' '}
-            <span className="text-gray-900 dark:text-white font-semibold">{proposal.companyName}</span>
-          </p>
-        </header>
+          {/* Cover meta */}
+          <div className="flex gap-12 pt-8 border-t border-gray-200">
+            <div>
+              <p className="proposal-meta-label">Prepared For</p>
+              <p className="proposal-meta-value">{proposal.companyName}</p>
+            </div>
+            <div>
+              <p className="proposal-meta-label">Prepared By</p>
+              <p className="proposal-meta-value">Boxford Partners</p>
+            </div>
+            <div>
+              <p className="proposal-meta-label">Date</p>
+              <p className="proposal-meta-value">{proposal.date} &middot; Valid 30 Days</p>
+            </div>
+          </div>
+        </div>
 
-        {/* Executive Summary */}
-        <section className="mb-16 print:mb-10">
-          <h2 className="text-2xl font-bold mb-4">Executive Summary</h2>
-          <div className="text-gray-600 dark:text-gray-400 leading-relaxed whitespace-pre-line">
+        {/* ═══ EXECUTIVE SUMMARY ═══ */}
+        <div className="proposal-page">
+          <p className="proposal-label">Executive Summary</p>
+          <h2 className="proposal-heading">
+            {proposal.executiveTitle || 'The Gap Between Your Work and Your Website'}
+          </h2>
+          <div className="proposal-body whitespace-pre-line">
             {proposal.executiveSummary}
           </div>
-        </section>
 
-        {/* Current State */}
-        <section className="mb-16 print:mb-10">
-          <h2 className="text-2xl font-bold mb-4">Current State Assessment</h2>
-          <p className="text-gray-600 dark:text-gray-400 leading-relaxed mb-6 whitespace-pre-line">
-            {proposal.currentState.overview}
-          </p>
-          <div className="grid sm:grid-cols-2 gap-6">
-            <div className="p-5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
-              <h3 className="text-sm font-semibold text-green-600 uppercase tracking-wider mb-3">Strengths</h3>
-              <ul className="space-y-2">
-                {proposal.currentState.strengths.map((s, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm">
-                    <span className="text-green-500 mt-0.5">+</span>
-                    <span className="text-gray-600 dark:text-gray-400">{s}</span>
-                  </li>
-                ))}
-              </ul>
+          {proposal.currentState?.issues?.length > 0 && (
+            <div className="grid grid-cols-2 gap-4 mt-8">
+              {proposal.currentState.issues.slice(0, 4).map((issue, i) => (
+                <div key={i} className="proposal-finding-card">
+                  <p className="text-[12px] text-gray-600 leading-relaxed">{issue}</p>
+                </div>
+              ))}
             </div>
-            <div className="p-5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
-              <h3 className="text-sm font-semibold text-red-600 uppercase tracking-wider mb-3">Issues Identified</h3>
-              <ul className="space-y-2">
-                {proposal.currentState.issues.map((issue, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm">
-                    <span className="inline-block w-2 h-2 rounded-full bg-amber-500 mt-1.5 flex-shrink-0" />
-                    <span className="text-gray-600 dark:text-gray-400">{issue}</span>
-                  </li>
-                ))}
-              </ul>
+          )}
+          <div className="proposal-page-footer">
+            <span>Boxford Partners</span>
+            <span>{proposal.companyName} &middot; Confidential</span>
+          </div>
+        </div>
+
+        {/* ═══ SITE AUDIT ═══ */}
+        {proposal.siteAudit && proposal.siteAudit.pages && proposal.siteAudit.pages.length > 0 && (
+          <>
+            {proposal.siteAudit.pages.map((page, pi) => (
+              <div key={pi} className="proposal-page">
+                <p className="proposal-label">Site Audit</p>
+                <h2 className="proposal-heading">{page.title}</h2>
+                <div className="grid grid-cols-2 gap-4 mt-5">
+                  {page.findings.map((f, fi) => (
+                    <div key={fi} className="proposal-finding-card">
+                      <p className="text-[12px] font-semibold text-gray-900 mb-1">{f.observation}</p>
+                      <p className="text-[11px] text-gray-500 leading-relaxed">{f.impact}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="proposal-page-footer">
+                  <span>Boxford Partners</span>
+                  <span>{proposal.companyName} &middot; Confidential</span>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+
+        {/* ═══ PLATFORM ANALYSIS ═══ */}
+        {proposal.platformAnalysis && (
+          <div className="proposal-page">
+            <p className="proposal-label">Platform Analysis</p>
+            <h2 className="proposal-heading">
+              {proposal.platformAnalysis.title || 'Why the Current Platform Is the Root Problem'}
+            </h2>
+            <div className="proposal-body whitespace-pre-line mb-6">
+              {proposal.platformAnalysis.body}
+            </div>
+            {proposal.platformAnalysis.recommendation && (
+              <div className="p-5 bg-amber-50 border border-amber-200 rounded-lg">
+                <p className="text-[12px] font-bold text-amber-900 mb-1">Recommendation</p>
+                <p className="text-[12px] text-amber-800 leading-relaxed">{proposal.platformAnalysis.recommendation}</p>
+              </div>
+            )}
+            <div className="proposal-page-footer">
+              <span>Boxford Partners</span>
+              <span>{proposal.companyName} &middot; Confidential</span>
             </div>
           </div>
-        </section>
+        )}
 
-        {/* Proposed Solution */}
-        <section className="mb-16 print:mb-10">
-          <h2 className="text-2xl font-bold mb-4">Proposed Solution</h2>
-          <p className="text-gray-600 dark:text-gray-400 leading-relaxed mb-8 whitespace-pre-line">
+        {/* ═══ PROPOSED SOLUTION ═══ */}
+        <div className="proposal-page">
+          <p className="proposal-label">Proposed Solution</p>
+          <h2 className="proposal-heading">What We Will Build</h2>
+          <p className="proposal-body mb-6">
             {proposal.proposedSolution.overview}
           </p>
-          <div className="space-y-6">
+          <div className="space-y-4">
             {proposal.proposedSolution.phases.map((phase, i) => (
-              <div key={i} className="p-5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-8 h-8 bg-emerald-600 rounded-full flex items-center justify-center text-sm font-bold text-white flex-shrink-0">
-                    {i + 1}
+              <div key={i} className="proposal-phase-block">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="w-[22px] h-[22px] bg-emerald-600 rounded-full flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
+                    {String(i + 1).padStart(2, '0')}
                   </div>
-                  <div>
-                    <h3 className="font-semibold">{phase.name}</h3>
-                    <p className="text-xs text-gray-500">{phase.timeline}</p>
-                  </div>
+                  <span className="text-[14px] font-bold text-gray-900">{phase.name}</span>
+                  {phase.timeline && <span className="ml-auto text-[11px] text-gray-400">{phase.timeline}</span>}
                 </div>
-                <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">{phase.description}</p>
-                <ul className="space-y-1">
+                <p className="text-[12px] text-gray-600 leading-relaxed mb-3">{phase.description}</p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                   {phase.deliverables.map((d, j) => (
-                    <li key={j} className="text-sm text-gray-500">&bull; {d}</li>
+                    <p key={j} className="text-[11px] text-gray-500 flex items-start gap-1.5">
+                      <span className="text-emerald-600 flex-shrink-0">&mdash;</span>
+                      {d}
+                    </p>
                   ))}
-                </ul>
+                </div>
               </div>
             ))}
           </div>
-        </section>
+          <div className="proposal-page-footer">
+            <span>Boxford Partners</span>
+            <span>{proposal.companyName} &middot; Confidential</span>
+          </div>
+        </div>
 
-        {/* Pricing */}
-        <section className="mb-16 print:mb-10">
-          <h2 className="text-2xl font-bold mb-2">Investment</h2>
-          <p className="text-gray-500 mb-8">Choose the engagement level that fits your goals and budget.</p>
-          <div className="grid sm:grid-cols-3 gap-6">
+        {/* ═══ PRICING ═══ */}
+        <div className="proposal-page">
+          <p className="proposal-label">Investment</p>
+          <h2 className="proposal-heading">Choose Your Engagement Level</h2>
+          <div className="grid grid-cols-3 gap-4 mt-4">
             {proposal.pricing.map((tier, i) => (
               <PricingCard key={i} tier={tier} proposalId={proposalId} tierIndex={i} />
             ))}
           </div>
-        </section>
 
-        {/* Why Boxford */}
-        <section className="mb-16 print:mb-10">
-          <h2 className="text-2xl font-bold mb-4">Why Boxford Partners</h2>
-          <div className="grid sm:grid-cols-2 gap-4">
-            {proposal.whyBoxford.map((reason, i) => (
-              <div key={i} className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
-                <div className="w-6 h-6 bg-emerald-600 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
+          {proposal.whyBoxford?.length > 0 && (
+            <div className="mt-10">
+              <h3 className="text-[16px] font-bold text-gray-900 mb-4">Why Boxford Partners</h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                {proposal.whyBoxford.map((reason, i) => (
+                  <div key={i} className="flex items-start gap-2.5 p-3 bg-[#f9fafb] border border-gray-200 rounded-lg">
+                    <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0">
+                      {i + 1}
+                    </div>
+                    <p className="text-[12px] text-gray-600 leading-relaxed">{reason}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="proposal-page-footer">
+            <span>Boxford Partners</span>
+            <span>{proposal.companyName} &middot; Confidential</span>
+          </div>
+        </div>
+
+        {/* ═══ NEXT STEPS ═══ */}
+        <div className="proposal-page">
+          <p className="proposal-label">Next Steps</p>
+          <h2 className="proposal-heading">How to Move Forward</h2>
+          <div className="space-y-3 mt-4">
+            {proposal.nextSteps.map((step, i) => (
+              <div key={i} className="flex items-start gap-3">
+                <span className="w-[22px] h-[22px] bg-gray-100 rounded-full flex items-center justify-center text-[10px] font-bold text-gray-600 flex-shrink-0">
                   {i + 1}
-                </div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">{reason}</p>
+                </span>
+                <p className="text-[13px] text-gray-600 leading-relaxed pt-0.5">{step}</p>
               </div>
             ))}
           </div>
-        </section>
 
-        {/* Next Steps */}
-        <section className="mb-16 print:mb-10">
-          <h2 className="text-2xl font-bold mb-4">Next Steps</h2>
-          <ol className="space-y-3">
-            {proposal.nextSteps.map((step, i) => (
-              <li key={i} className="flex items-start gap-3">
-                <span className="w-6 h-6 bg-gray-200 dark:bg-gray-800 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">
-                  {i + 1}
-                </span>
-                <span className="text-gray-600 dark:text-gray-400">{step}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        {/* Referral Program */}
-        <section className="mb-16 print:mb-10 p-6 bg-emerald-50 dark:bg-blue-950/20 border border-emerald-200 dark:border-emerald-800 rounded-2xl">
-          <h2 className="text-lg font-bold mb-2">Referral Rewards Program</h2>
-          <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-            For every client you refer to Boxford Partners, <span className="font-semibold text-emerald-600 dark:text-emerald-400">$200 comes off your monthly rebilling for 6 months</span> — that&apos;s $1,200 in savings per referral. There is no cap on referrals. The more you share, the more you save.
-          </p>
-        </section>
-
-        {/* Footer */}
-        <footer className="pt-8 border-t border-gray-200 dark:border-gray-800 text-center">
-          <div className="flex justify-center mb-3">
-            <img src="/logo-dark.svg" alt="Boxford Partners" className="h-8 dark:hidden" />
-            <img src="/logo-light.svg" alt="Boxford Partners" className="h-8 hidden dark:block" />
+          <div className="mt-8 p-5 bg-emerald-50 border border-emerald-200 rounded-lg">
+            <h3 className="text-[13px] font-bold text-emerald-900 mb-1">Referral Rewards Program</h3>
+            <p className="text-[12px] text-emerald-800 leading-relaxed">
+              For every client you refer to Boxford Partners, <span className="font-semibold">$200 comes off your monthly rebilling for 6 months</span> — $1,200 in savings per referral. No cap.
+            </p>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">hello@boxfordpartners.com &middot; boxfordpartners.com</p>
-          <p className="text-xs text-gray-400 mt-4">
-            This proposal is confidential and intended solely for {proposal.companyName}.
-            Valid for 30 days from {proposal.date}.
-          </p>
-        </footer>
+
+          {/* Final footer */}
+          <div className="mt-12 pt-6 border-t border-gray-200 text-center">
+            <img src="/logo-dark.svg" alt="Boxford Partners" className="h-7 mx-auto mb-2" />
+            <p className="text-[11px] text-gray-400">hello@boxfordpartners.com &middot; boxfordpartners.com</p>
+            <p className="text-[10px] text-gray-300 mt-3">
+              This proposal is confidential and intended solely for {proposal.companyName}. Valid for 30 days from {proposal.date}.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Edit panel */}
@@ -758,10 +849,119 @@ export function ProposalDocument({ proposal, analysis: _analysis, status, propos
       )}
 
       <style jsx global>{`
+        .proposal-document {
+          font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+          font-size: 13px;
+          line-height: 1.6;
+          color: #1f2937;
+        }
+        .proposal-page {
+          position: relative;
+          max-width: 8.5in;
+          min-height: 11in;
+          margin: 0 auto;
+          padding: 0.8in;
+          border-bottom: 1px solid #e5e7eb;
+        }
+        .proposal-page:last-child { border-bottom: none; }
+        .proposal-label {
+          font-size: 10px;
+          font-weight: 700;
+          color: #059669;
+          text-transform: uppercase;
+          letter-spacing: 0.12em;
+          margin-bottom: 8px;
+        }
+        .proposal-cover-title {
+          font-size: 38px;
+          font-weight: 800;
+          color: #0f172a;
+          line-height: 1.2;
+          letter-spacing: -0.02em;
+          margin-bottom: 16px;
+        }
+        .proposal-cover-subtitle {
+          font-size: 16px;
+          color: #6b7280;
+          line-height: 1.7;
+          max-width: 540px;
+        }
+        .proposal-heading {
+          font-size: 22px;
+          font-weight: 800;
+          color: #0f172a;
+          letter-spacing: -0.01em;
+          margin-bottom: 12px;
+        }
+        .proposal-body {
+          font-size: 13px;
+          color: #4b5563;
+          line-height: 1.7;
+        }
+        .proposal-stat-box {
+          padding: 16px 20px;
+          background: #f9fafb;
+          border: 1px solid #e5e7eb;
+          border-radius: 10px;
+          min-width: 120px;
+        }
+        .proposal-stat-value {
+          font-size: 24px;
+          font-weight: 800;
+          color: #059669;
+        }
+        .proposal-stat-label {
+          font-size: 11px;
+          color: #6b7280;
+          margin-top: 2px;
+        }
+        .proposal-meta-label {
+          font-size: 10px;
+          font-weight: 700;
+          color: #9ca3af;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+          margin-bottom: 4px;
+        }
+        .proposal-meta-value {
+          font-size: 13px;
+          color: #374151;
+          font-weight: 500;
+        }
+        .proposal-finding-card {
+          padding: 14px 16px;
+          background: #f9fafb;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+        }
+        .proposal-phase-block {
+          padding: 18px 20px;
+          background: #f9fafb;
+          border: 1px solid #e5e7eb;
+          border-radius: 10px;
+        }
+        .proposal-page-footer {
+          position: absolute;
+          bottom: 0.5in;
+          left: 0.8in;
+          right: 0.8in;
+          padding-top: 10px;
+          border-top: 1px solid #f3f4f6;
+          display: flex;
+          justify-content: space-between;
+          font-size: 10px;
+          color: #d1d5db;
+        }
         @media print {
           .no-print { display: none !important; }
           body { background: white; color: black; }
-          .print-break { page-break-before: always; }
+          .proposal-page { page-break-after: always; border-bottom: none; }
+          .proposal-page:last-child { page-break-after: avoid; }
+        }
+        @media (max-width: 640px) {
+          .proposal-page { padding: 1.5rem; min-height: auto; }
+          .proposal-cover-title { font-size: 28px; }
+          .proposal-page-footer { position: static; margin-top: 2rem; }
         }
       `}</style>
     </div>
