@@ -298,7 +298,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f9fa] text-gray-900">
+    <div className="light min-h-screen bg-[#f8f9fa] text-gray-900" style={{ colorScheme: 'light' }}>
       {/* Action bar (no-print, owner only) */}
       {isOwner && (
         <div className="no-print sticky top-0 z-50 bg-white/90 backdrop-blur-sm border-b border-gray-200 px-6 py-3 flex items-center justify-between">
