@@ -458,10 +458,10 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
             </p>
             <div className="proposal-cover-rule" />
 
-            {/* Cover Stats */}
+            {/* Cover Stats — max 4 */}
             {(proposal.coverStats && proposal.coverStats.length > 0) || (scores?.overall != null) ? (
               <div className="proposal-stats-row">
-                {proposal.coverStats?.map((stat, i) => (
+                {proposal.coverStats?.slice(0, 4).map((stat, i) => (
                   <div key={i} className="proposal-stat-cell">
                     <div className="proposal-stat-value">{stat.value}</div>
                     <div className="proposal-stat-label">{stat.label}</div>
@@ -911,7 +911,8 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           max-width: 8.5in;
           min-height: 11in;
           margin: 0 auto;
-          padding: 0.8in;
+          padding: 60px 64px;
+          box-sizing: border-box;
         }
 
         /* ── Cover page: dark background ── */
@@ -921,6 +922,7 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           display: flex;
           flex-direction: column;
           justify-content: space-between;
+          min-height: 100vh;
         }
         .proposal-cover .proposal-label {
           color: #34d399;
@@ -949,37 +951,41 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
 
         /* ── Cover stats row ── */
         .proposal-stats-row {
-          display: flex;
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
           border: 1px solid #374151;
           border-radius: 8px;
           overflow: hidden;
           margin-top: 20px;
         }
         .proposal-stat-cell {
-          flex: 1;
-          padding: 20px 24px;
+          padding: 20px 20px;
           border-right: 1px solid #374151;
+          overflow: hidden;
         }
         .proposal-stat-cell:last-child { border-right: none; }
         .proposal-stat-value {
           font-family: Georgia, 'Times New Roman', serif;
-          font-size: 32px;
+          font-size: 28px;
           font-weight: 700;
           color: #34d399;
           line-height: 1.2;
+          white-space: nowrap;
         }
         .proposal-stat-label {
-          font-size: 12px;
+          font-size: 11px;
           color: #9ca3af;
-          margin-top: 4px;
+          margin-top: 6px;
+          line-height: 1.4;
         }
 
         /* ── Cover meta ── */
         .proposal-cover-meta {
           display: flex;
-          gap: 80px;
+          gap: 60px;
           padding-top: 24px;
           border-top: 1px solid #374151;
+          margin-top: auto;
         }
         .proposal-cover .proposal-meta-label {
           color: #6b7280;
@@ -988,9 +994,11 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
           color: #34d399;
         }
 
-        /* ── Interior pages: white background ── */
+        /* ── Interior pages: white background with clear delineation ── */
         .proposal-interior {
           background: #ffffff;
+          margin-top: 24px;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.12);
         }
 
         /* ── Page header (interior) ── */
@@ -1170,15 +1178,12 @@ export function ProposalDocument({ proposal, analysis, status, proposalId, conta
 
         /* ── Page footer ── */
         .proposal-page-footer {
-          position: absolute;
-          bottom: 0.5in;
-          left: 0.8in;
-          right: 0.8in;
-          padding-top: 10px;
+          margin-top: 48px;
+          padding-top: 12px;
           border-top: 1px solid #e5e7eb;
           display: flex;
           justify-content: space-between;
-          font-size: 10px;
+          font-size: 11px;
           color: #9ca3af;
         }
 
