@@ -7,8 +7,11 @@
 import { readFileSync } from 'fs'
 import { neon } from '@neondatabase/serverless'
 
-// Use production database URL directly
-const DATABASE_URL = 'postgresql://neondb_owner:npg_D6ekKoGSyzb9@ep-small-glade-aa2l1reb-pooler.westus3.azure.neon.tech/neondb?sslmode=require'
+const DATABASE_URL = process.env.DATABASE_URL
+if (!DATABASE_URL) {
+  console.error('DATABASE_URL environment variable is required')
+  process.exit(1)
+}
 
 const sql = neon(DATABASE_URL)
 
