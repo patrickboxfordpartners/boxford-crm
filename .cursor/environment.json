@@ -1,0 +1,10 @@
+{
+  "name": "boxfordCRM",
+  "install": "npm install --legacy-peer-deps",
+  "terminals": [
+    {
+      "name": "dev",
+      "command": "npm run dev"
+    }
+  ]
+}
