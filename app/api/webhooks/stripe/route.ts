@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import Stripe from 'stripe'
+import { stripe } from '@/lib/stripe'
 import { sendEmail } from '@/lib/email'
 import { generateConsultingContract } from '@/lib/contract-pdf'
 import { sendContractForSigning } from '@/lib/documenso'
 
 export const dynamic = 'force-dynamic'
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-03-25.dahlia',
-})
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
 

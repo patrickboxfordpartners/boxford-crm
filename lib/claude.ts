@@ -1,7 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk'
+import { anthropic } from './anthropic'
 import { trackedAICall } from './ai-usage'
-
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 const MODEL = 'claude-sonnet-5'
 
