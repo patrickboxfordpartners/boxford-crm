@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:setup": "tsx scripts/apply-schema.ts",
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
     "eval": "npm run eval:tasks"
   },
@@ -76,9 +79,13 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^17.3.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.1.6",
     "postcss": "^8.5",
     "tailwindcss": "^3.4.17",
-    "typescript": "5.7.3"
+    "tsx": "^4.23.13",
+    "typescript": "5.7.3",
+    "vitest": "^3.2.7"
   },
   "description": "Multi-workspace CRM for Boxford Partners"
 }
