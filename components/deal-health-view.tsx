@@ -82,8 +82,19 @@ export function DealHealthView() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="text-red-400 text-sm">Error: {error}</div>
+      <div className="flex flex-col items-center justify-center h-[60vh] gap-3 text-center px-6">
+        <p className="text-sm text-foreground">Couldn&apos;t load deal health.</p>
+        <p className="text-xs text-muted-foreground">
+          The server returned an error{error ? ` (${error})` : ""}. This usually means the
+          database is unavailable.
+        </p>
+        <button
+          onClick={() => load()}
+          className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </button>
       </div>
     )
   }
