@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Build
+        run: npm run build
+        env:
+          # Public (non-secret) placeholder so Clerk pages can be prerendered in
+          # CI. Real deployments supply their own publishable key. No server-side
+          # secrets (DATABASE_URL, STRIPE_SECRET_KEY, ANTHROPIC_API_KEY, …) are
+          # needed at build time — clients are constructed lazily at request time.
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_cXVpZXQtc2hyaW1wLTQyLmNsZXJrLmFjY291bnRzLmRldiQ=
