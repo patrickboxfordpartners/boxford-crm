@@ -40,6 +40,18 @@ export async function POST(request: NextRequest) {
       case 'create-task':
         return await createTask(body)
 
+      case 'get-proposals':
+        return await getProposals(body)
+
+      case 'get-revenue':
+        return await getRevenue()
+
+      case 'get-signals':
+        return await getSignals(body)
+
+      case 'get-watchlist':
+        return await getWatchlist(body)
+
       default:
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
     }
@@ -213,4 +225,105 @@ async function createTask(params: {
     RETURNING *`
 
   return NextResponse.json({ success: true, task: result[0] })
+}
+
+async function getProposals(params: { status?: string; contactId?: string }) {
+  const { status, contactId } = params || {}
+
+  if (contactId) {
+    const rows = await sql`
+      SELECT id, company_name, contact_name, status, created_at, first_viewed_at, selected_tier_name, deposit_amount_cents
+      FROM proposals WHERE contact_id = ${contactId}
+      ORDER BY created_at DESC`
+    return NextResponse.json({ success: true, proposals: rows })
+  }
+
+  const rows = await sql`
+    SELECT id, company_name, contact_name, contact_email, status, created_at, updated_at,
+           first_viewed_at, selected_tier_name, deposit_amount_cents
+    FROM proposals
+    WHERE (${status ?? null}::text IS NULL OR status = ${status})
+    ORDER BY created_at DESC
+    LIMIT 50`
+  return NextResponse.json({ success: true, proposals: rows })
+}
+
+async function getRevenue() {
+  const stripeKey = process.env.STRIPE_SECRET_KEY
+  if (!stripeKey) return NextResponse.json({ error: 'Stripe not configured' }, { status: 500 })
+
+  const res = await fetch(
+    'https://api.stripe.com/v1/subscriptions?status=active&limit=100&expand[]=data.customer&expand[]=data.items.data.price',
+    { headers: { Authorization: `Bearer ${stripeKey}` } }
+  )
+  const data = await res.json()
+  const subscriptions = data.data || []
+
+  let totalMrr = 0
+  const clients: Array<{ name: string; product: string; mrr: number; cancel_pending: boolean }> = []
+
+  for (const sub of subscriptions) {
+    let subMrr = 0
+    let productName = 'Unknown'
+    for (const item of sub.items?.data || []) {
+      const price = item.price
+      if (!price) continue
+      const amount = price.unit_amount || 0
+      const interval = price.recurring?.interval
+      if (interval === 'month') subMrr += amount
+      else if (interval === 'year') subMrr += Math.round(amount / 12)
+      if (price.product?.name) productName = price.product.name
+    }
+    totalMrr += subMrr
+    const customer = sub.customer
+    clients.push({
+      name: customer?.name || customer?.email || 'Unknown',
+      product: productName,
+      mrr: subMrr / 100,
+      cancel_pending: sub.cancel_at_period_end,
+    })
+  }
+
+  const churnRisk = clients.filter(c => c.cancel_pending)
+
+  return NextResponse.json({
+    success: true,
+    mrr: totalMrr / 100,
+    arr: (totalMrr * 12) / 100,
+    active_subscriptions: subscriptions.length,
+    churn_risk_count: churnRisk.length,
+    churn_risk: churnRisk,
+    clients,
+  })
+}
+
+async function getSignals(params: { limit?: number }) {
+  const limit = params?.limit || 20
+
+  const rows = await sql`
+    SELECT se.id, se.signal_type, se.title, se.description, se.url, se.severity, se.created_at,
+           pw.company_name, pw.website_url
+    FROM signal_events se
+    JOIN prospect_watchlist pw ON pw.id = se.prospect_id
+    ORDER BY se.created_at DESC
+    LIMIT ${limit}`
+
+  return NextResponse.json({ success: true, signals: rows })
+}
+
+async function getWatchlist(params: { status?: string; limit?: number }) {
+  const status = params?.status || 'active'
+  const limit = params?.limit || 20
+
+  const rows = await sql`
+    SELECT pw.id, pw.company_name, pw.website_url, pw.industry, pw.location,
+           pw.contact_name, pw.contact_email, pw.prospect_score, pw.status,
+           (SELECT COUNT(*) FROM signal_events se WHERE se.prospect_id = pw.id AND se.processed = false)::int as pending_signals,
+           (SELECT MAX(se.created_at) FROM signal_events se WHERE se.prospect_id = pw.id) as latest_signal_at
+    FROM prospect_watchlist pw
+    WHERE pw.status = ${status}
+    ORDER BY pw.prospect_score DESC, pw.created_at DESC
+    LIMIT ${limit}`
+
+  return NextResponse.json({ success: true, prospects: rows })
 }
