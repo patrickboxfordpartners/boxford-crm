@@ -16,6 +16,7 @@ const isPublicRoute = createRouteMatcher([
   '/api/agents(.*)',     // agent orchestration APIs with x-api-key auth
   '/api/webhooks(.*)',   // webhook endpoints with x-api-key auth
   '/api/inngest',        // Inngest serve endpoint — verified via signing key
+  '/api/internal',       // server-to-server internal API — X-Internal-Key auth
 ])
 
 export default clerkMiddleware(async (auth, request) => {

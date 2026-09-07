@@ -28,6 +28,18 @@ export async function POST(request: NextRequest) {
       case 'search-contacts':
         return await searchContacts(body)
 
+      case 'get-pipeline':
+        return await getPipeline(body)
+
+      case 'get-dashboard':
+        return await getDashboard()
+
+      case 'get-tasks':
+        return await getTasks(body)
+
+      case 'create-task':
+        return await createTask(body)
+
       default:
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
     }
@@ -102,4 +114,103 @@ async function searchContacts(params: { query: string }) {
     LIMIT 50`
 
   return NextResponse.json({ success: true, contacts })
+}
+
+async function getPipeline(params: { workspace?: string; stage?: string }) {
+  const { workspace, stage } = params || {}
+
+  const items = await sql`
+    SELECT p.id, p.stage, p.deal_name, p.deal_value, p.probability, p.close_date,
+           p.next_action, p.last_touch, p.communication_status, p.sla_status,
+           c.name AS contact_name, c.email AS contact_email, c.company, c.gravitas_score
+    FROM pipeline_items p
+    JOIN contacts c ON c.id = p.contact_id
+    WHERE (${workspace ?? null}::text IS NULL OR p.workspace = ${workspace})
+      AND (${stage ?? null}::text IS NULL OR p.stage = ${stage})
+      AND p.stage NOT IN ('lost')
+    ORDER BY p.deal_value DESC NULLS LAST, p.created_at DESC
+    LIMIT 50`
+
+  return NextResponse.json({ success: true, items })
+}
+
+async function getDashboard() {
+  const [pipeline, overdue, coldDeals] = await Promise.all([
+    sql`
+      SELECT p.stage, COUNT(*)::int AS count,
+             COALESCE(SUM(p.deal_value), 0)::int AS total_value
+      FROM pipeline_items p
+      WHERE p.stage NOT IN ('lost')
+      GROUP BY p.stage
+      ORDER BY CASE p.stage
+        WHEN 'lead' THEN 1 WHEN 'qualified' THEN 2
+        WHEN 'proposal' THEN 3 WHEN 'negotiation' THEN 4
+        WHEN 'closed' THEN 5 ELSE 6 END`.catch(() => []),
+    sql`
+      SELECT t.id, t.description, t.due_date, t.priority,
+             c.name AS contact_name
+      FROM tasks t
+      LEFT JOIN contacts c ON c.id = t.linked_contact_id
+      WHERE t.completed = false AND t.due_date < NOW()
+      ORDER BY t.due_date ASC
+      LIMIT 10`.catch(() => []),
+    sql`
+      SELECT p.id, COALESCE(p.deal_name, c.company, c.name) AS name,
+             p.stage, p.deal_value,
+             EXTRACT(EPOCH FROM (NOW() - p.updated_at)) / 86400 AS days_stale
+      FROM pipeline_items p
+      JOIN contacts c ON c.id = p.contact_id
+      WHERE p.stage NOT IN ('closed', 'lost')
+        AND p.updated_at < NOW() - INTERVAL '7 days'
+      ORDER BY p.deal_value DESC NULLS LAST
+      LIMIT 10`.catch(() => []),
+  ])
+
+  return NextResponse.json({
+    success: true,
+    pipeline,
+    overdueTasks: overdue,
+    coldDeals: (coldDeals as Array<Record<string, unknown>>).map(d => ({
+      ...d,
+      days_stale: Math.round(Number(d.days_stale)),
+    })),
+  })
+}
+
+async function getTasks(params: { workspace?: string; completed?: boolean }) {
+  const { workspace, completed } = params || {}
+  const isCompleted = completed ?? false
+
+  const tasks = await sql`
+    SELECT t.id, t.description, t.due_date, t.priority, t.completed, t.workspace,
+           c.name AS contact_name
+    FROM tasks t
+    LEFT JOIN contacts c ON c.id = t.linked_contact_id
+    WHERE (${workspace ?? null}::text IS NULL OR t.workspace = ${workspace})
+      AND t.completed = ${isCompleted}
+    ORDER BY t.due_date ASC
+    LIMIT 30`
+
+  return NextResponse.json({ success: true, tasks })
+}
+
+async function createTask(params: {
+  description: string
+  due_date: string
+  workspace?: string
+  priority?: string
+  linked_contact_id?: string
+}) {
+  const { description, due_date, workspace, priority, linked_contact_id } = params
+
+  if (!description || !due_date) {
+    return NextResponse.json({ error: 'description and due_date required' }, { status: 400 })
+  }
+
+  const result = await sql`
+    INSERT INTO tasks (description, due_date, workspace, priority, linked_contact_id)
+    VALUES (${description}, ${due_date}, ${workspace || null}, ${priority || 'medium'}, ${linked_contact_id || null})
+    RETURNING *`
+
+  return NextResponse.json({ success: true, task: result[0] })
 }
