@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS contacts (
   referred_by_id        UUID REFERENCES contacts(id) ON DELETE SET NULL,
   mercury_customer_id   TEXT,
   stripe_customer_id    TEXT,
+  latitude              DOUBLE PRECISION,
+  longitude             DOUBLE PRECISION,
   created_at            TIMESTAMPTZ DEFAULT NOW(),
   updated_at            TIMESTAMPTZ DEFAULT NOW()
 );
@@ -364,6 +366,8 @@ CREATE TABLE IF NOT EXISTS prospect_watchlist (
   tags                TEXT[] DEFAULT '{}',
   notes               TEXT,
   metadata            JSONB DEFAULT '{}',
+  latitude            DOUBLE PRECISION,
+  longitude           DOUBLE PRECISION,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
