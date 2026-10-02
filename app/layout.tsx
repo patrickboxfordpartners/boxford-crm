@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes"
 import { Toaster } from "sonner"
 import "./globals.css"
 import agentConfig from "@/agent.config"
+import { CookieBanner } from "@/components/CookieBanner"
 
 const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           >
             {children}
             <Toaster richColors position="top-right" />
+            <CookieBanner />
           </ThemeProvider>
         </body>
       </html>
