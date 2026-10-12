@@ -16,12 +16,14 @@ export function AddContactModal({ onClose, onCreate }: {
     contactType: "lead" as Contact["contactType"],
     status: "active" as Contact["status"],
     source: "manual" as Contact["source"],
-    nextAction: "", nextActionDate: "", tags: "",
+    nextAction: "", nextActionDate: "", tags: "", notes: "",
   })
+  const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
     if (!form.name.trim() || !form.email.trim()) return
     setSaving(true)
+    setError(null)
     const result = await createContact({
       name: form.name.trim(),
       email: form.email.trim(),
@@ -35,9 +37,11 @@ export function AddContactModal({ onClose, onCreate }: {
       nextAction: form.nextAction.trim(),
       nextActionDate: form.nextActionDate || "",
       tags: form.tags ? form.tags.split(",").map(t => t.trim()).filter(Boolean) : [],
+      notes: form.notes.trim(),
     })
     setSaving(false)
     if (result) { onCreate(result); onClose() }
+    else setError("Failed to save contact. Check required fields and try again.")
   }
 
   return (
@@ -180,7 +184,20 @@ export function AddContactModal({ onClose, onCreate }: {
                 className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               />
             </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-muted-foreground mb-1.5">Notes</label>
+              <textarea
+                value={form.notes}
+                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+                placeholder="Scoring breakdown, gap notes, context…"
+                rows={4}
+                className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all resize-y min-h-[96px]"
+              />
+            </div>
           </div>
+          {error && (
+            <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>
+          )}
         </div>
         <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border/50 shrink-0">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors">

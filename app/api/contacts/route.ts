@@ -26,7 +26,11 @@ export async function GET(request: NextRequest) {
         ) FILTER (WHERE a.id IS NOT NULL), '[]') AS activities
       FROM contacts c
       LEFT JOIN activities a ON a.contact_id = c.id
-      WHERE (${q}::text IS NULL OR c.name ILIKE ${'%' + (q || '') + '%'} OR c.email ILIKE ${'%' + (q || '') + '%'})
+      WHERE (${q}::text IS NULL OR
+              c.name ILIKE ${'%' + (q || '') + '%'} OR
+              c.email ILIKE ${'%' + (q || '') + '%'} OR
+              c.company ILIKE ${'%' + (q || '') + '%'} OR
+              c.title ILIKE ${'%' + (q || '') + '%'})
         AND (${type}::text IS NULL OR c.contact_type = ${type})
         AND (${workspace}::text IS NULL OR c.workspace = ${workspace})
         AND (${status}::text IS NULL OR c.status = ${status})
@@ -48,6 +52,21 @@ export async function POST(request: NextRequest) {
   try {
     const b = await request.json()
     if (!b.name || !b.email) return NextResponse.json({ error: 'name and email required' }, { status: 400 })
+
+    // Accept camelCase (crm-context / Add Contact modal) or snake_case
+    const phone = b.phone || null
+    const company = b.company || null
+    const title = b.title || null
+    const workspace = b.workspace || 'Real Estate'
+    const contactType = b.contact_type || b.contactType || 'lead'
+    const status = b.status || 'active'
+    const source = b.source || 'manual'
+    const tags = b.tags || []
+    const notes = b.notes || null
+    const metadata = b.metadata || {}
+    const nextAction = b.next_action || b.nextAction || null
+    const nextActionDate = b.next_action_date || b.nextActionDate || null
+
     const result = await sql`
       INSERT INTO contacts (
         name, email, phone, company, title,
@@ -55,11 +74,11 @@ export async function POST(request: NextRequest) {
         tags, notes, metadata,
         next_action, next_action_date, last_activity_at
       ) VALUES (
-        ${b.name}, ${b.email}, ${b.phone || null}, ${b.company || null}, ${b.title || null},
-        ${b.workspace || 'Real Estate'}, ${b.contact_type || 'lead'},
-        ${b.status || 'active'}, ${b.source || 'manual'},
-        ${b.tags || []}, ${b.notes || null}, ${b.metadata || {}},
-        ${b.next_action || null}, ${b.next_action_date || null}, NOW()
+        ${b.name}, ${b.email}, ${phone}, ${company}, ${title},
+        ${workspace}, ${contactType},
+        ${status}, ${source},
+        ${tags}, ${notes}, ${metadata},
+        ${nextAction}, ${nextActionDate}, NOW()
       ) RETURNING *`
     const contact = result[0] as any
     // Fire-and-forget ICP pre-score

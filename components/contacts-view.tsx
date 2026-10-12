@@ -95,7 +95,12 @@ export function ContactsView() {
 
   const filtered = contacts.filter(c => {
     const q = search.toLowerCase()
-    const matchesSearch = !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
+    const matchesSearch = !q ||
+      c.name.toLowerCase().includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      (c.company || "").toLowerCase().includes(q) ||
+      (c.title || "").toLowerCase().includes(q) ||
+      c.tags.some(t => t.toLowerCase().includes(q))
     const matchesStatus = statusFilter === "all" || c.status === statusFilter
     const matchesType = typeFilter === "all" || c.contactType === typeFilter
     const matchesWorkspace = workspaceFilter === "all" || c.workspace === workspaceFilter
@@ -205,7 +210,7 @@ export function ContactsView() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <input
                   type="text"
-                  placeholder="Search contacts..."
+                  placeholder="Search name, email, company, title, tags..."
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
@@ -314,6 +319,11 @@ export function ContactsView() {
                             </div>
                           </div>
                           <div className="text-xs text-muted-foreground mt-0.5">{contact.email}</div>
+                          {(contact.company || contact.title) && (
+                            <div className="text-[11px] text-muted-foreground/80 mt-0.5 truncate max-w-[220px]">
+                              {[contact.title, contact.company].filter(Boolean).join(" · ")}
+                            </div>
+                          )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -398,6 +408,7 @@ export function ContactsView() {
 
         {displayedContact && (
           <ContactDetail
+            key={displayedContact.id}
             contact={displayedContact}
             onClose={() => setSelectedContact(null)}
             onDelete={deleteContact}
