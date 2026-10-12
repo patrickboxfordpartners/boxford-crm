@@ -3,15 +3,23 @@
 import { useState, useRef } from "react"
 import { X, Upload } from "lucide-react"
 
+interface ImportResult {
+  imported: number
+  skipped: number
+  duplicates?: number
+  errors?: string[]
+}
+
 export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const [step, setStep] = useState<'upload' | 'preview' | 'done'>('upload')
   const [rows, setRows] = useState<Record<string, string>[]>([])
-  const [result, setResult] = useState<{ imported: number; skipped: number } | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   function parseCSV(text: string): Record<string, string>[] {
-    const lines = text.trim().split('\n')
+    const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/)
     if (lines.length < 2) return []
     const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim().toLowerCase().replace(/ /g, '_'))
     return lines.slice(1).map(line => {
@@ -36,21 +44,30 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
 
   async function doImport() {
     setLoading(true)
+    setError(null)
     try {
       const res = await fetch('/api/contacts/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rows }),
       })
-      const data = await res.json()
-      setResult(data)
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data || typeof data.imported !== 'number') {
+        setError(data?.error || `Import failed (HTTP ${res.status}). Please try again.`)
+        return
+      }
+      setResult(data as ImportResult)
       setStep('done')
-      onImported()
     } catch {
-      alert('Import failed. Please try again.')
+      setError('Import failed. Please check your connection and try again.')
     } finally {
       setLoading(false)
     }
+  }
+
+  function finish() {
+    if (result && result.imported > 0) onImported()
+    else onClose()
   }
 
   return (
@@ -58,7 +75,7 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
       <div className="w-full max-w-2xl rounded-2xl bg-card border border-border shadow-2xl">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border/50">
           <h2 className="text-base font-semibold">Import Contacts</h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
+          <button onClick={finish} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -106,8 +123,11 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
                   </tbody>
                 </table>
               </div>
+              {error && (
+                <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>
+              )}
               <div className="flex gap-3 justify-end">
-                <button onClick={() => setStep('upload')} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-secondary/50">Back</button>
+                <button onClick={() => { setError(null); setStep('upload') }} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-secondary/50">Back</button>
                 <button
                   onClick={doImport}
                   disabled={loading}
@@ -123,8 +143,14 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
             <div className="text-center py-6 space-y-3">
               <div className="text-3xl font-bold text-foreground">{result.imported}</div>
               <p className="text-sm text-muted-foreground">contacts imported</p>
-              {result.skipped > 0 && <p className="text-xs text-muted-foreground">{result.skipped} skipped (missing name/email or duplicate)</p>}
-              <button onClick={onClose} className="mt-4 px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">Done</button>
+              {(result.duplicates ?? 0) > 0 && <p className="text-xs text-muted-foreground">{result.duplicates} skipped (already in CRM)</p>}
+              {result.skipped > 0 && <p className="text-xs text-muted-foreground">{result.skipped} skipped (missing name/email or invalid)</p>}
+              {result.errors && result.errors.length > 0 && (
+                <ul className="text-left text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 space-y-1 max-h-32 overflow-y-auto">
+                  {result.errors.map((e, i) => <li key={i} className="truncate">{e}</li>)}
+                </ul>
+              )}
+              <button onClick={finish} className="mt-4 px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">Done</button>
             </div>
           )}
         </div>

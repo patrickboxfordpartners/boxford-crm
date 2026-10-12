@@ -35,11 +35,36 @@ export async function POST(request: NextRequest) {
 
     let imported = 0
     let skipped = 0
+    let duplicates = 0
     const errors: string[] = []
 
-    for (const row of rows.slice(0, 500)) {
-      if (!row.name?.trim() || !row.email?.trim()) {
+    const batch = rows.slice(0, 500)
+    const candidateEmails = Array.from(new Set(
+      batch
+        .map(row => (typeof row.email === 'string' ? row.email.trim().toLowerCase() : ''))
+        .filter(Boolean)
+    ))
+
+    // contacts.email has no UNIQUE constraint, so ON CONFLICT (email) is not
+    // usable here. Dedupe explicitly, case-insensitively, like the rest of the app.
+    const existing = new Set<string>()
+    if (candidateEmails.length > 0) {
+      const found = await sql`
+        SELECT LOWER(email) AS email FROM contacts
+        WHERE LOWER(email) = ANY(${candidateEmails})` as { email: string }[]
+      for (const r of found) existing.add(r.email)
+    }
+
+    for (const row of batch) {
+      const name = typeof row.name === 'string' ? row.name.trim() : ''
+      const email = typeof row.email === 'string' ? row.email.trim().toLowerCase() : ''
+      if (!name || !email) {
         skipped++
+        continue
+      }
+
+      if (existing.has(email)) {
+        duplicates++
         continue
       }
 
@@ -47,27 +72,29 @@ export async function POST(request: NextRequest) {
       const contactType = VALID_TYPES.includes(row.contact_type || '') ? row.contact_type : 'lead'
       const source = VALID_SOURCES.includes(row.source || '') ? row.source : 'import'
       const tags = row.tags ? row.tags.split(';').map(t => t.trim()).filter(Boolean) : []
+      const nextActionDate = row.next_action_date?.trim() || null
 
       try {
         await sql`
           INSERT INTO contacts (name, email, phone, company, title, workspace, contact_type, status, source, tags, notes, next_action, next_action_date, last_activity_at)
           VALUES (
-            ${row.name.trim()}, ${row.email.trim().toLowerCase()},
+            ${name}, ${email},
             ${row.phone?.trim() || null}, ${row.company?.trim() || null}, ${row.title?.trim() || null},
             ${workspace}, ${contactType}, 'active', ${source},
             ${tags}, ${row.notes?.trim() || null},
-            ${row.next_action?.trim() || null}, ${row.next_action_date || null},
+            ${row.next_action?.trim() || null}, ${nextActionDate},
             NOW()
-          )
-          ON CONFLICT (email) DO NOTHING`
+          )`
+        existing.add(email)
         imported++
-      } catch (e: any) {
-        errors.push(`${row.email}: ${e.message}`)
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : String(e)
+        errors.push(`${email}: ${message}`)
         skipped++
       }
     }
 
-    return NextResponse.json({ imported, skipped, errors: errors.slice(0, 10) })
+    return NextResponse.json({ imported, skipped, duplicates, errors: errors.slice(0, 10) })
   } catch (error) {
     console.error('POST /api/contacts/import error:', error)
     return NextResponse.json({ error: 'Import failed' }, { status: 500 })
