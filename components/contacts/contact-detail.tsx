@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useCRM, type Contact, type GravitasScore } from "@/lib/crm-context"
+import { activityLogBody } from "@/lib/activity-request"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
@@ -57,7 +58,11 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactId: contact.id }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data.success === false) {
+        alert(data.message || data.error || 'Failed to push to SDR pipeline')
+        return
+      }
       alert(data.message || 'Pushed to SDR pipeline')
     } catch {
       alert('Failed to push to SDR pipeline')
@@ -131,16 +136,32 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
 
   const [scratchpad, setScratchpad] = useState(contact.notes || '')
   const [scratchpadSaving, setScratchpadSaving] = useState(false)
+  const [scratchpadError, setScratchpadError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const saveScratchpad = async () => {
-    if (scratchpad === (contact.notes || '')) return
+    if (scratchpad === (contact.notes || '') && !scratchpadError) return
     setScratchpadSaving(true)
-    await updateContact(contact.id, { notes: scratchpad })
-    await fetch('/api/activities', {
+    setScratchpadError(null)
+    const saved = await updateContact(contact.id, { notes: scratchpad })
+    if (!saved) {
+      setScratchpadError('Note did not save.')
+      setScratchpadSaving(false)
+      return
+    }
+    const res = await fetch('/api/activities', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contactId: contact.id, type: 'note', description: scratchpad, date: new Date().toISOString().split('T')[0] }),
+      body: JSON.stringify(activityLogBody({
+        contactId: contact.id,
+        type: 'note',
+        description: scratchpad,
+        workspace: contact.workspace,
+      })),
     })
+    if (!res.ok) {
+      setScratchpadError('The note was saved, but it was not added to the activity timeline.')
+    }
     setScratchpadSaving(false)
   }
 
@@ -157,7 +178,24 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     if (field === "nextAction") updates.nextAction = editValues.nextAction.trim()
     if (field === "nextActionDate") updates.nextActionDate = editValues.nextActionDate
     if (field === "tags") updates.tags = editValues.tags.split(",").map(t => t.trim()).filter(Boolean)
-    if (Object.keys(updates).length > 0) await updateContact(contact.id, updates)
+    if (Object.keys(updates).length > 0) {
+      const saved = await updateContact(contact.id, updates)
+      if (!saved) {
+        setEditValues({
+          name: contact.name,
+          email: contact.email,
+          phone: contact.phone,
+          status: contact.status,
+          nextAction: contact.nextAction,
+          nextActionDate: contact.nextActionDate,
+          tags: contact.tags.join(", "),
+        })
+        setSaveError('Could not save that change. The previous value is still stored.')
+        setEditing(null)
+        return
+      }
+    }
+    setSaveError(null)
     setEditing(null)
   }
 
@@ -384,6 +422,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
       )}
 
       <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        {saveError && <p className="text-xs text-red-400">{saveError}</p>}
         {/* Quick-capture scratchpad */}
         <section>
           <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-2 mb-2">
@@ -391,6 +430,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
             Quick Note
             {scratchpadSaving && <span className="text-[10px] text-muted-foreground font-normal">saving...</span>}
           </h4>
+          {scratchpadError && <p className="text-xs text-red-400 mb-2">{scratchpadError}</p>}
           <textarea
             value={scratchpad}
             onChange={e => setScratchpad(e.target.value)}

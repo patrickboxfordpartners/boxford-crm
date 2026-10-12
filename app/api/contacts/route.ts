@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 import { scoreContactIcp } from '@/lib/auto-actions'
+import { nextActionDatePatch } from '@/lib/contact-fields'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,6 +80,7 @@ export async function PATCH(request: NextRequest) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   try {
     const f = await request.json()
+    const nextActionDate = nextActionDatePatch(f)
     await sql`
       UPDATE contacts SET
         name                 = COALESCE(${f.name ?? null}, name),
@@ -94,7 +96,10 @@ export async function PATCH(request: NextRequest) {
         notes                = COALESCE(${f.notes ?? null}, notes),
         metadata             = COALESCE(${f.metadata ?? null}, metadata),
         next_action          = COALESCE(${f.nextAction ?? null}, next_action),
-        next_action_date     = COALESCE(${f.nextActionDate ?? null}, next_action_date),
+        next_action_date     = CASE
+                                 WHEN ${nextActionDate.provided} THEN ${nextActionDate.value}::date
+                                 ELSE next_action_date
+                               END,
         gravitas_score       = COALESCE(${f.gravitasScore ?? null}, gravitas_score),
         gravitas_rationale   = COALESCE(${f.gravitasRationale ?? null}, gravitas_rationale),
         annual_revenue       = COALESCE(${f.annualRevenue ?? null}, annual_revenue),

@@ -1,13 +1,14 @@
 /**
  * Non-blocking post-activity side effects:
  * - extractTasksFromActivity: parses action items from notes/emails
- * - advanceStageFromMeeting: gates pipeline stage on meeting logged
+ * - advanceStageFromActivity: moves a deal to the next board stage
  * - scoreContactIcp: scores a new contact against ICP criteria
  *
  * All functions are fire-and-forget safe — callers should .catch() errors.
  */
 
 import { sql } from '@/lib/db'
+import { activityTypeMayAdvance, nextStageForActivity } from './pipeline-stage'
 
 const XAI_API_KEY = process.env.XAI_API_KEY
 
@@ -111,24 +112,11 @@ Return at most 5 tasks. If no action items are present, return { "tasks": [] }.`
 
 // ── Auto stage gating ──────────────────────────────────────────────────────
 
-const STAGE_GATES: Record<string, Record<string, string>> = {
-  // activity type -> { current stage -> next stage }
-  meeting: {
-    lead: 'discovery',
-    discovery: 'proposal',
-  },
-  email: {
-    // only advance from lead to discovery on an email if it's the first touch
-    lead: 'discovery',
-  },
-}
-
 export async function advanceStageFromActivity(
   contactId: string,
   activityType: string
 ): Promise<void> {
-  const gates = STAGE_GATES[activityType]
-  if (!gates) return
+  if (!activityTypeMayAdvance(activityType)) return
 
   const pipeline = await sql`
     SELECT id, stage FROM pipeline_items
@@ -140,7 +128,22 @@ export async function advanceStageFromActivity(
   if (!pipeline.length) return
 
   const { id, stage } = pipeline[0] as { id: string; stage: string }
-  const nextStage = gates[stage]
+
+  // The email row is inserted before this runs, so the count includes it.
+  // A lead advances only when this email is the first one stored.
+  let emailCountIncludingCurrent: number | undefined
+  if (activityType === 'email') {
+    const counts = await sql`
+      SELECT COUNT(*)::int AS count
+      FROM activities
+      WHERE contact_id = ${contactId}
+        AND type = 'email'`
+    emailCountIncludingCurrent = Number(
+      (counts[0] as { count?: number | string } | undefined)?.count ?? 0
+    )
+  }
+
+  const nextStage = nextStageForActivity(activityType, stage, { emailCountIncludingCurrent })
   if (!nextStage) return
 
   await sql`
