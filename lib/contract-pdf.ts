@@ -1,4 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
+import { discountedPriceLabel, parsePriceCents } from '@/lib/money'
 
 interface Phase {
   name: string
@@ -220,7 +221,7 @@ export async function generateConsultingContract(input: ContractInput): Promise<
   page.drawRectangle({ x: M, y: y - 52, width: TW, height: 52, color: rgb(0.97, 0.98, 1), borderColor: rgb(0.8, 0.86, 0.95), borderWidth: 0.5 })
   const engRows: [string, string][] = [
     ['Engagement Tier:', selectedTierName],
-    ['Total Project Value:', selectedTierPrice],
+    ['Total Project Value:', discountedPriceLabel(selectedTierPrice) ?? selectedTierPrice],
     ['Estimated Timeline:', selectedTier?.timeline ?? 'Per phase schedule'],
   ]
   for (let i = 0; i < engRows.length; i++) {
@@ -347,12 +348,6 @@ export async function generateConsultingContract(input: ContractInput): Promise<
 
   const pdfBytes = await doc.save()
   return { pdfBytes, pageCount: pages.length }
-}
-
-function parsePriceCents(priceStr: string): number {
-  const m = priceStr.match(/\$([0-9,]+)/)
-  if (!m) return 0
-  return parseInt(m[1].replace(/,/g, ''), 10) * 100
 }
 
 function fmtCents(cents: number): string {
