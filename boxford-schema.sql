@@ -509,6 +509,9 @@ CREATE TABLE IF NOT EXISTS reviews (
 -- ═══════════════════════════════════════════════════════════════════
 
 CREATE INDEX IF NOT EXISTS idx_contacts_email           ON contacts(email);
+-- Unique index required by CSV import ON CONFLICT (email).
+-- idx_contacts_email is not unique and does not satisfy that clause.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_contacts_email     ON contacts(email);
 CREATE INDEX IF NOT EXISTS idx_contacts_workspace       ON contacts(workspace);
 CREATE INDEX IF NOT EXISTS idx_contacts_type            ON contacts(contact_type);
 CREATE INDEX IF NOT EXISTS idx_contacts_gravitas        ON contacts(gravitas_score);
