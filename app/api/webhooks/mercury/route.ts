@@ -15,13 +15,16 @@ export async function POST(request: Request) {
   const rawBody = await request.text()
   const secret = process.env.MERCURY_WEBHOOK_SECRET
 
-  if (secret) {
-    const sig = request.headers.get('X-Mercury-Signature') ?? ''
-    const valid = await verifySignature(secret, rawBody, sig)
-    if (!valid) {
-      console.warn('[mercury-webhook] Signature mismatch')
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+  if (!secret) {
+    console.error('[mercury-webhook] MERCURY_WEBHOOK_SECRET not configured')
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 })
+  }
+
+  const sig = request.headers.get('X-Mercury-Signature') ?? ''
+  const valid = await verifySignature(secret, rawBody, sig)
+  if (!valid) {
+    console.warn('[mercury-webhook] Signature mismatch')
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   return NextResponse.json({ ok: true })

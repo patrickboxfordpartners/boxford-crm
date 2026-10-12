@@ -3,7 +3,32 @@ import { sql } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
+function isAuthorized(request: NextRequest): boolean {
+  const secret = process.env.POSTMARK_WEBHOOK_SECRET
+  if (!secret) return false
+
+  const authHeader = request.headers.get('authorization')
+  if (authHeader === `Bearer ${secret}`) return true
+
+  const headerSecret = request.headers.get('x-postmark-webhook-secret')
+  if (headerSecret === secret) return true
+
+  const token = request.nextUrl.searchParams.get('token')
+  if (token === secret) return true
+
+  return false
+}
+
 export async function POST(request: NextRequest) {
+  if (!process.env.POSTMARK_WEBHOOK_SECRET) {
+    console.error('[webhook/prospecting/postmark] POSTMARK_WEBHOOK_SECRET not configured')
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 })
+  }
+
+  if (!isAuthorized(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   try {
     const body = await request.json()
     const { MessageID, RecordType, Tag } = body
