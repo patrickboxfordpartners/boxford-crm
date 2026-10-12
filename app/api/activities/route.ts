@@ -3,6 +3,8 @@ import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
 import { extractTasksFromActivity, advanceStageFromActivity } from '@/lib/auto-actions'
 
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

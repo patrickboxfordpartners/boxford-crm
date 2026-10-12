@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import Stripe from 'stripe'
+import { getStripe } from '@/lib/stripe'
 import { sendEmail } from '@/lib/email'
 import { generateConsultingContract } from '@/lib/contract-pdf'
 import { sendContractForSigning } from '@/lib/documenso'
 
 export const dynamic = 'force-dynamic'
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-03-25.dahlia',
-})
-
-const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
 
 async function sendWelcomeEmail(
   contactName: string, contactEmail: string,
@@ -167,11 +162,17 @@ async function sendContract(
 export async function POST(request: NextRequest) {
   const body = await request.text()
   const sig = request.headers.get('stripe-signature')
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
 
   if (!sig) {
     return NextResponse.json({ error: 'Missing signature' }, { status: 400 })
   }
 
+  if (!webhookSecret) {
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 })
+  }
+
+  const stripe = getStripe()
   let event: Stripe.Event
 
   try {

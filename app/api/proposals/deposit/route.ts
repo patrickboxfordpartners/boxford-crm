@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
-import Stripe from 'stripe'
+import { getStripe } from '@/lib/stripe'
 
 export const dynamic = 'force-dynamic'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-03-25.dahlia',
-})
-
 export async function POST(request: NextRequest) {
   try {
+    const stripe = getStripe()
     const { proposalId, tierIndex } = await request.json()
 
     if (!proposalId || tierIndex == null) {
