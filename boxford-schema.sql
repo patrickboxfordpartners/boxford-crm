@@ -541,7 +541,7 @@ CREATE INDEX IF NOT EXISTS invoices_status_idx          ON invoices(status);
 CREATE INDEX IF NOT EXISTS portal_tokens_token_idx      ON portal_tokens(token);
 CREATE INDEX IF NOT EXISTS portal_tokens_contact_idx    ON portal_tokens(contact_id);
 
-CREATE INDEX IF NOT EXISTS idx_contacts_email_lower     ON contacts(LOWER(email));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_email_lower ON contacts(LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_contacts_mercury_cust    ON contacts(mercury_customer_id);
 CREATE INDEX IF NOT EXISTS idx_contacts_stripe_cust     ON contacts(stripe_customer_id);
 
