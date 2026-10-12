@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import Stripe from 'stripe'
 import { sql } from '@/lib/db'
+import { getStripe } from '@/lib/stripe'
 
 export const dynamic = 'force-dynamic'
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2026-03-25.dahlia',
-})
 
 export async function GET(request: NextRequest) {
   return handler(request)
@@ -23,6 +19,8 @@ async function handler(request: NextRequest) {
   if (!authHeader || authHeader !== expectedAuth) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+
+  const stripe = getStripe()
 
   const stats = {
     customers_matched: 0,
