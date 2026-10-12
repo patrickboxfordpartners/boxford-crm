@@ -5,7 +5,7 @@ import { useCRM, type Contact, type GravitasScore } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
-  User, Phone, Mail, Tag, X, Calendar, Shield,
+  User, Phone, Mail, Tag, X, Calendar, Shield, Building2, Briefcase,
   Trash2, Pencil, MessageSquare, GitBranch, PhoneCall, Copy, Zap, Check, Link, AlertCircle
 } from "lucide-react"
 import { ActivityIcon } from "./activity-icon"
@@ -34,6 +34,8 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     name: contact.name,
     email: contact.email,
     phone: contact.phone,
+    company: contact.company,
+    title: contact.title,
     status: contact.status,
     nextAction: contact.nextAction,
     nextActionDate: contact.nextActionDate,
@@ -153,6 +155,8 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     if (field === "name" && editValues.name.trim()) updates.name = editValues.name.trim()
     if (field === "email" && editValues.email.trim()) updates.email = editValues.email.trim()
     if (field === "phone") updates.phone = editValues.phone.trim()
+    if (field === "company") updates.company = editValues.company.trim()
+    if (field === "title") updates.title = editValues.title.trim()
     if (field === "status") updates.status = editValues.status
     if (field === "nextAction") updates.nextAction = editValues.nextAction.trim()
     if (field === "nextActionDate") updates.nextActionDate = editValues.nextActionDate
@@ -234,6 +238,11 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
               </span>
             )}
           </div>
+          {(contact.title || contact.company) && (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {[contact.title, contact.company].filter(Boolean).join(" · ")}
+            </p>
+          )}
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
               contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
@@ -432,6 +441,12 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
             </EditableField>
             <EditableField field="phone" label="Phone" icon={Phone}>
               <span className="text-foreground">{contact.phone || <span className="text-muted-foreground/50">—</span>}</span>
+            </EditableField>
+            <EditableField field="company" label="Company" icon={Building2}>
+              <span className="text-foreground">{contact.company || <span className="text-muted-foreground/50">—</span>}</span>
+            </EditableField>
+            <EditableField field="title" label="Title" icon={Briefcase}>
+              <span className="text-foreground">{contact.title || <span className="text-muted-foreground/50">—</span>}</span>
             </EditableField>
             <EditableField field="status" label="Status" icon={Shield} type="select">
               <span className={`capitalize font-medium ${
