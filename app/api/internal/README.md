@@ -7,7 +7,7 @@ Server-to-server API for chatBOXFORD access to boxfordCRM.
 All requests must include the `X-Internal-Key` header with the value from `INTERNAL_API_KEY` env var.
 
 ```bash
-X-Internal-Key: efe33ecca6c76d9ed73d1d8917aaa1049f6f7bf31145a0f74e0c7a1f4dd8cbd8
+X-Internal-Key: <INTERNAL_API_KEY>
 ```
 
 ## Endpoint
@@ -105,7 +105,7 @@ Searches contacts by name, email, or company.
 ```bash
 curl -X POST https://crm.boxfordpartners.com/api/internal \
   -H "Content-Type: application/json" \
-  -H "X-Internal-Key: efe33ecca6c76d9ed73d1d8917aaa1049f6f7bf31145a0f74e0c7a1f4dd8cbd8" \
+  -H "X-Internal-Key: <INTERNAL_API_KEY>" \
   -d '{
     "action": "add-note",
     "contactId": "123",

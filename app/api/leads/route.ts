@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       const cached = await sql`
         SELECT contact_id FROM idempotency_cache
         WHERE key = ${idempotencyKey}
-          AND created_at > NOW() - INTERVAL '${IDEMPOTENCY_TTL_HOURS} hours'
+          AND created_at > NOW() - (${IDEMPOTENCY_TTL_HOURS}::int * INTERVAL '1 hour')
         LIMIT 1
       `
       if (cached.length > 0) {
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
         ON CONFLICT (key) DO NOTHING
       `
       // Clean up expired entries
-      await sql`DELETE FROM idempotency_cache WHERE created_at < NOW() - INTERVAL '${IDEMPOTENCY_TTL_HOURS} hours'`
+      await sql`DELETE FROM idempotency_cache WHERE created_at < NOW() - (${IDEMPOTENCY_TTL_HOURS}::int * INTERVAL '1 hour')`
     }
 
     return NextResponse.json({ success: true, contact_id: contactId })
