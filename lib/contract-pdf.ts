@@ -70,6 +70,8 @@ export async function generateConsultingContract(input: ContractInput): Promise<
   const reg = await doc.embedFont(StandardFonts.TimesRoman)
   const ital = await doc.embedFont(StandardFonts.TimesRomanItalic)
   const boldItal = await doc.embedFont(StandardFonts.TimesRomanBoldItalic)
+  // Times is WinAnsi and cannot encode U+2713. ZapfDingbats can.
+  const dingbats = await doc.embedFont(StandardFonts.ZapfDingbats)
 
   // Logo (optional)
   const logoBytes = await fetchLogoBytes()
@@ -249,7 +251,19 @@ export async function generateConsultingContract(input: ContractInput): Promise<
   page.drawRectangle({ x: c1, y: y - rh, width: TW, height: rh, color: rgb(0.95, 0.99, 0.96), borderColor: rgb(0.82, 0.93, 0.84), borderWidth: 0.25 })
   page.drawText('Project Deposit (50%)', { x: c1 + 8, y: y - 14, size: 9, font: reg, color: BLACK })
   page.drawText(fmtCents(depositAmountCents), { x: c2 + 8, y: y - 14, size: 9, font: bold, color: BLACK })
-  page.drawText('✓ RECEIVED', { x: c3 + 8, y: y - 14, size: 9, font: bold, color: rgb(0.08, 0.55, 0.18) })
+  const receivedColor = rgb(0.08, 0.55, 0.18)
+  const check = '✓'
+  const checkSize = 9
+  const checkX = c3 + 8
+  const statusY = y - 14
+  page.drawText(check, { x: checkX, y: statusY, size: checkSize, font: dingbats, color: receivedColor })
+  page.drawText(' RECEIVED', {
+    x: checkX + dingbats.widthOfTextAtSize(check, checkSize),
+    y: statusY,
+    size: 9,
+    font: bold,
+    color: receivedColor,
+  })
   page.drawText(fmtDate(depositPaidAt), { x: c4 + 8, y: y - 14, size: 8.5, font: ital, color: GRAY })
   y -= rh
 

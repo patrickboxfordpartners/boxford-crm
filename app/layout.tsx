@@ -23,22 +23,28 @@ export const viewport: Viewport = {
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <ClerkProvider>
-      <html lang="en" suppressHydrationWarning>
-        <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="dark"
-            enableSystem
-            disableTransitionOnChange
-          >
-            {children}
-            <Toaster richColors position="top-right" />
-            <CookieBanner />
-          </ThemeProvider>
-        </body>
-      </html>
-    </ClerkProvider>
+  // Next prerenders /_not-found at build time. ClerkProvider throws when
+  // NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is unset, which fails preview builds
+  // the same way a missing DATABASE_URL used to. Deploys that have the key
+  // still wrap the app in Clerk.
+  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+  const tree = (
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="dark"
+          enableSystem
+          disableTransitionOnChange
+        >
+          {children}
+          <Toaster richColors position="top-right" />
+          <CookieBanner />
+        </ThemeProvider>
+      </body>
+    </html>
   )
+
+  if (!publishableKey) return tree
+  return <ClerkProvider publishableKey={publishableKey}>{tree}</ClerkProvider>
 }
