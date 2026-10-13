@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { queryContacts } from '@/lib/contacts-query'
 import { scoreContactIcp } from '@/lib/auto-actions'
 import { nextActionDatePatch } from '@/lib/contact-fields'
 
@@ -19,26 +20,7 @@ export async function GET(request: NextRequest) {
   const offset = parseInt(searchParams.get('offset') || '0', 10)
 
   try {
-    const contacts = await sql`
-      SELECT c.*,
-        COALESCE(json_agg(
-          json_build_object('id', a.id, 'type', a.type, 'description', a.description, 'date', a.date)
-          ORDER BY a.date DESC
-        ) FILTER (WHERE a.id IS NOT NULL), '[]') AS activities
-      FROM contacts c
-      LEFT JOIN activities a ON a.contact_id = c.id
-      WHERE (${q}::text IS NULL OR
-              c.name ILIKE ${'%' + (q || '') + '%'} OR
-              c.email ILIKE ${'%' + (q || '') + '%'} OR
-              c.company ILIKE ${'%' + (q || '') + '%'} OR
-              c.title ILIKE ${'%' + (q || '') + '%'})
-        AND (${type}::text IS NULL OR c.contact_type = ${type})
-        AND (${workspace}::text IS NULL OR c.workspace = ${workspace})
-        AND (${status}::text IS NULL OR c.status = ${status})
-      GROUP BY c.id
-      ORDER BY c.created_at DESC
-      LIMIT ${limit} OFFSET ${offset}
-    `
+    const contacts = await queryContacts(sql, { q, type, workspace, status, limit, offset })
     return NextResponse.json({ contacts, limit, offset })
   } catch (error) {
     console.error('GET /api/contacts error:', error)
