@@ -1,34 +1,26 @@
 "use client"
 
 import { useState, useRef } from "react"
-import { X, Upload } from "lucide-react"
+import { X, Upload, AlertCircle } from "lucide-react"
+import { parseCSV } from "@/lib/csv"
+import { MAX_IMPORT_ROWS, type ImportResult } from "@/lib/contacts/import-types"
 
 export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const [step, setStep] = useState<'upload' | 'preview' | 'done'>('upload')
   const [rows, setRows] = useState<Record<string, string>[]>([])
-  const [result, setResult] = useState<{ imported: number; skipped: number } | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-
-  function parseCSV(text: string): Record<string, string>[] {
-    const lines = text.trim().split('\n')
-    if (lines.length < 2) return []
-    const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim().toLowerCase().replace(/ /g, '_'))
-    return lines.slice(1).map(line => {
-      const vals = line.match(/(".*?"|[^,]+|(?<=,)(?=,)|^(?=,)|(?<=,)$)/g) || []
-      const obj: Record<string, string> = {}
-      headers.forEach((h, i) => { obj[h] = (vals[i] || '').replace(/^"|"$/g, '').trim() })
-      return obj
-    }).filter(r => r.name || r.email)
-  }
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
     reader.onload = ev => {
-      const parsed = parseCSV(ev.target?.result as string)
+      const parsed = parseCSV(String(ev.target?.result ?? '')).filter(r => r.name || r.email)
       setRows(parsed)
+      setError(parsed.length === 0 ? 'No rows with a name or email were found. Check that the first line contains column headers.' : null)
       setStep('preview')
     }
     reader.readAsText(file)
@@ -36,18 +28,23 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
 
   async function doImport() {
     setLoading(true)
+    setError(null)
     try {
       const res = await fetch('/api/contacts/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rows }),
       })
-      const data = await res.json()
-      setResult(data)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError([data.error, data.detail].filter(Boolean).join(' — ') || `Import failed (HTTP ${res.status})`)
+        return
+      }
+      setResult(data as ImportResult)
       setStep('done')
-      onImported()
-    } catch {
-      alert('Import failed. Please try again.')
+      if ((data as ImportResult).imported > 0) onImported()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Import failed. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -66,7 +63,7 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
           {step === 'upload' && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Upload a CSV with columns: <span className="font-mono text-xs">name, email, phone, company, title, workspace, contact_type, source, tags, notes</span>
+                Upload a CSV with columns: <span className="font-mono text-xs">name, email, phone, company, title, workspace, contact_type, source, tags, notes, next_action, next_action_date</span>
               </p>
               <div
                 className="border-2 border-dashed border-border rounded-xl p-12 text-center cursor-pointer hover:border-primary/50 transition-colors"
@@ -74,11 +71,11 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
               >
                 <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                 <p className="text-sm font-medium">Click to upload CSV</p>
-                <p className="text-xs text-muted-foreground mt-1">Max 500 rows</p>
-                <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleFile} />
+                <p className="text-xs text-muted-foreground mt-1">Max {MAX_IMPORT_ROWS} rows</p>
+                <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleFile} />
               </div>
               <p className="text-xs text-muted-foreground">
-                Tags should be semicolon-separated. Workspace must be one of: Real Estate, Consulting, Product, GravitasIndex. Unknown values default to Consulting/lead/import.
+                Tags should be semicolon-separated. Workspace must be one of: Real Estate, Consulting, Product, GravitasIndex. Unknown values default to Consulting/lead/import. Rows whose email already exists are skipped as duplicates.
               </p>
             </div>
           )}
@@ -106,11 +103,17 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
                   </tbody>
                 </table>
               </div>
+              {error && (
+                <p className="flex items-start gap-2 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </p>
+              )}
               <div className="flex gap-3 justify-end">
-                <button onClick={() => setStep('upload')} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-secondary/50">Back</button>
+                <button onClick={() => { setStep('upload'); setError(null) }} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-secondary/50">Back</button>
                 <button
                   onClick={doImport}
-                  disabled={loading}
+                  disabled={loading || rows.length === 0}
                   className="px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   {loading ? 'Importing...' : `Import ${rows.length} rows`}
@@ -120,11 +123,30 @@ export function ImportCSVModal({ onClose, onImported }: { onClose: () => void; o
           )}
 
           {step === 'done' && result && (
-            <div className="text-center py-6 space-y-3">
-              <div className="text-3xl font-bold text-foreground">{result.imported}</div>
-              <p className="text-sm text-muted-foreground">contacts imported</p>
-              {result.skipped > 0 && <p className="text-xs text-muted-foreground">{result.skipped} skipped (missing name/email or duplicate)</p>}
-              <button onClick={onClose} className="mt-4 px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">Done</button>
+            <div className="py-4 space-y-4">
+              <div className="text-center space-y-1">
+                <div className="text-3xl font-bold text-foreground">{result.imported}</div>
+                <p className="text-sm text-muted-foreground">
+                  {result.imported === 1 ? 'contact imported' : 'contacts imported'} of {result.total}
+                </p>
+              </div>
+              {(result.duplicates > 0 || result.skipped > 0) && (
+                <div className="flex justify-center gap-4 text-xs text-muted-foreground">
+                  {result.duplicates > 0 && <span>{result.duplicates} duplicate{result.duplicates === 1 ? '' : 's'} (email already exists)</span>}
+                  {result.skipped > 0 && <span>{result.skipped} skipped</span>}
+                </div>
+              )}
+              {result.errors.length > 0 && (
+                <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 max-h-48 overflow-y-auto">
+                  <p className="text-xs font-semibold text-red-400 mb-1.5">Details</p>
+                  <ul className="space-y-1 text-xs text-foreground/80">
+                    {result.errors.map((msg, i) => <li key={i} className="font-mono break-all">{msg}</li>)}
+                  </ul>
+                </div>
+              )}
+              <div className="flex justify-center">
+                <button onClick={onClose} className="px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">Done</button>
+              </div>
             </div>
           )}
         </div>

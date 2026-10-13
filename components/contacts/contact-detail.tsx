@@ -138,11 +138,13 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     if (scratchpad === (contact.notes || '')) return
     setScratchpadSaving(true)
     await updateContact(contact.id, { notes: scratchpad })
-    await fetch('/api/activities', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contactId: contact.id, type: 'note', description: scratchpad, date: new Date().toISOString().split('T')[0] }),
-    })
+    if (scratchpad.trim()) {
+      await fetch('/api/activities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contact_id: contact.id, type: 'note', description: scratchpad, workspace: contact.workspace }),
+      }).catch(() => {})
+    }
     setScratchpadSaving(false)
   }
 
@@ -393,19 +395,19 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
       )}
 
       <div className="flex-1 overflow-y-auto p-5 space-y-6">
-        {/* Quick-capture scratchpad */}
+        {/* Notes (contacts.notes) — editable, auto-saves on blur */}
         <section>
           <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-2 mb-2">
             <MessageSquare className="h-3.5 w-3.5 text-primary" />
-            Quick Note
+            Notes
             {scratchpadSaving && <span className="text-[10px] text-muted-foreground font-normal">saving...</span>}
           </h4>
           <textarea
             value={scratchpad}
             onChange={e => setScratchpad(e.target.value)}
             onBlur={saveScratchpad}
-            placeholder="Type a quick note... auto-saves on blur"
-            rows={3}
+            placeholder="Notes about this contact… auto-saves when you click away"
+            rows={4}
             className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary resize-none transition-all"
           />
         </section>

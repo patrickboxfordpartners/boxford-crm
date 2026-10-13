@@ -25,7 +25,7 @@ const GRAVITAS_BADGE = {
 }
 
 export function ContactsView() {
-  const { contacts, deleteContact, hasMore, loadMore } = useCRM()
+  const { contacts, deleteContact, hasMore, loadMore, loadContacts, loading, loadError } = useCRM()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<string>("all")
@@ -113,6 +113,39 @@ export function ContactsView() {
     ? contacts.find(c => c.id === selectedContact.id) ?? selectedContact
     : null
 
+  if (contacts.length === 0 && loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-8 text-sm text-muted-foreground animate-fade-in">
+        Loading contacts…
+      </div>
+    )
+  }
+
+  if (contacts.length === 0 && loadError) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
+        <div className="w-20 h-20 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+          <AlertCircle className="h-10 w-10 text-red-400" />
+        </div>
+        <div className="text-center space-y-2 max-w-lg">
+          <h3 className="text-lg font-semibold text-foreground">Couldn&apos;t load contacts</h3>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            The server returned an error, so your existing contacts are not shown. Nothing has been deleted.
+          </p>
+          <p className="text-xs font-mono text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 break-words text-left">
+            {loadError}
+          </p>
+        </div>
+        <button
+          onClick={loadContacts}
+          className="mt-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
+
   if (contacts.length === 0 && !showAddModal) {
     return (
       <>
@@ -131,15 +164,25 @@ export function ContactsView() {
               Start building your network by adding your first contact.
             </p>
           </div>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="mt-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
-          >
-            <Plus className="h-4 w-4" />
-            Add First Contact
-          </button>
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="px-5 py-2.5 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
+            >
+              <Plus className="h-4 w-4" />
+              Add First Contact
+            </button>
+            <button
+              onClick={() => setShowImportModal(true)}
+              className="px-5 py-2.5 text-sm font-medium rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all flex items-center gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Import CSV
+            </button>
+          </div>
         </div>
         {showAddModal && <AddContactModal onClose={() => setShowAddModal(false)} onCreate={c => setSelectedContact(c)} />}
+        {showImportModal && <ImportCSVModal onClose={() => setShowImportModal(false)} onImported={loadContacts} />}
       </>
     )
   }
@@ -155,7 +198,7 @@ export function ContactsView() {
       {showImportModal && (
         <ImportCSVModal
           onClose={() => setShowImportModal(false)}
-          onImported={() => { setShowImportModal(false); window.location.reload() }}
+          onImported={loadContacts}
         />
       )}
       {logActivityContact && (

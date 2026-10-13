@@ -363,6 +363,18 @@ interface CRMContextType {
   loadMore: () => void
 
   loading: boolean
+  /** Set when the initial data load failed (e.g. API returned 500). */
+  loadError: string | null
+}
+
+/** Read a JSON API response, surfacing the server's error/detail on non-2xx. */
+async function readJson<T>(res: Response, label: string): Promise<T> {
+  const data = await res.json().catch(() => ({})) as T & { error?: string; detail?: string }
+  if (!res.ok) {
+    const message = [data.error ?? `${label} failed (HTTP ${res.status})`, data.detail].filter(Boolean).join(' — ')
+    throw new Error(message)
+  }
+  return data
 }
 
 const CRMContext = createContext<CRMContextType | null>(null)
@@ -374,21 +386,26 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [inbox, setInbox] = useState<InboxItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [contactOffset, setContactOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const PAGE_SIZE = 100
 
   const loadContacts = useCallback(() => {
     fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0`)
-      .then(r => r.json())
-      .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+      .then(r => readJson<{ contacts: DBContact[] }>(r, 'Loading contacts'))
+      .then(({ contacts: rows }) => {
         if (rows) {
           setContacts(rows.map(mapContact))
           setContactOffset(rows.length)
           setHasMore(rows.length === PAGE_SIZE)
+          setLoadError(null)
         }
       })
-      .catch(err => console.error('Failed to load contacts:', err))
+      .catch(err => {
+        console.error('Failed to load contacts:', err)
+        setLoadError(err instanceof Error ? err.message : String(err))
+      })
   }, [PAGE_SIZE])
 
   const loadPipeline = useCallback(() => {
@@ -411,21 +428,29 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoaded) return
     if (!user) { setLoading(false); return }
-    Promise.all([
-      fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0`).then(r => r.json()) as Promise<{ contacts: DBContact[] }>,
-      fetch('/api/pipeline').then(r => r.json()) as Promise<{ items: DBPipelineItem[] }>,
-      fetch('/api/inbox').then(r => r.json()) as Promise<{ items: DBInboxItem[] }>,
-      fetch('/api/tasks').then(r => r.json()) as Promise<{ tasks: DBTask[] }>,
+    setLoadError(null)
+    Promise.allSettled([
+      fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0`).then(r => readJson<{ contacts: DBContact[] }>(r, 'Loading contacts')),
+      fetch('/api/pipeline').then(r => readJson<{ items: DBPipelineItem[] }>(r, 'Loading pipeline')),
+      fetch('/api/inbox').then(r => readJson<{ items: DBInboxItem[] }>(r, 'Loading inbox')),
+      fetch('/api/tasks').then(r => readJson<{ tasks: DBTask[] }>(r, 'Loading tasks')),
     ]).then(([c, p, i, t]) => {
-      if (c.contacts) {
-        setContacts(c.contacts.map(mapContact))
-        setContactOffset(c.contacts.length)
-        setHasMore(c.contacts.length === PAGE_SIZE)
+      if (c.status === 'fulfilled' && c.value.contacts) {
+        setContacts(c.value.contacts.map(mapContact))
+        setContactOffset(c.value.contacts.length)
+        setHasMore(c.value.contacts.length === PAGE_SIZE)
       }
-      if (p.items) setPipeline(p.items.map(mapPipelineItem))
-      if (i.items) setInbox(i.items.map(mapInboxItem))
-      if (t.tasks) setTasks(t.tasks.map(mapTask))
-    }).catch(console.error).finally(() => setLoading(false))
+      if (p.status === 'fulfilled' && p.value.items) setPipeline(p.value.items.map(mapPipelineItem))
+      if (i.status === 'fulfilled' && i.value.items) setInbox(i.value.items.map(mapInboxItem))
+      if (t.status === 'fulfilled' && t.value.tasks) setTasks(t.value.tasks.map(mapTask))
+
+      const failures = [c, p, i, t].filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      if (failures.length > 0) {
+        failures.forEach(f => console.error(f.reason))
+        const first = failures[0].reason
+        setLoadError(first instanceof Error ? first.message : String(first))
+      }
+    }).finally(() => setLoading(false))
   }, [user, isLoaded])
 
   // Reload on tab focus
@@ -442,21 +467,16 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   }, [loadContacts, loadPipeline, loadInbox])
 
   const createContact = useCallback(async (fields: Partial<Omit<Contact, 'id' | 'activities'>>): Promise<Contact | null> => {
-    try {
-      const res = await fetch('/api/contacts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fields),
-      })
-      const { contact }: { contact: DBContact } = await res.json()
-      if (!contact) return null
-      const mapped = mapContact(contact)
-      setContacts(prev => [mapped, ...prev])
-      return mapped
-    } catch (err) {
-      console.error('Failed to create contact:', err)
-      return null
-    }
+    const res = await fetch('/api/contacts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+    })
+    const { contact } = await readJson<{ contact: DBContact }>(res, 'Creating contact')
+    if (!contact) throw new Error('Server did not return the created contact')
+    const mapped = mapContact(contact)
+    setContacts(prev => [mapped, ...prev])
+    return mapped
   }, [])
 
   const updateContact = useCallback(async (id: string, fields: Partial<Omit<Contact, 'id' | 'activities'>>) => {
@@ -596,6 +616,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       inbox, handleInboxItem,
       hasMore, loadMore,
       loading,
+      loadError,
     }}>
       {children}
     </CRMContext.Provider>

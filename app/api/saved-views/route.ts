@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { serverError } from '@/lib/api-errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,8 +21,7 @@ export async function GET(request: NextRequest) {
       ORDER BY created_at DESC`
     return NextResponse.json({ views })
   } catch (error) {
-    console.error('GET /api/saved-views error:', error)
-    return NextResponse.json({ error: 'Failed to fetch saved views' }, { status: 500 })
+    return serverError('Failed to fetch saved views', error)
   }
 }
 

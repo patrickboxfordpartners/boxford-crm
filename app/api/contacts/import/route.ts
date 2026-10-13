@@ -1,75 +1,89 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { serverError } from '@/lib/api-errors'
+import { normalizeContactInput, type ContactInput } from '@/lib/contacts/normalize'
+import { MAX_IMPORT_ROWS, type ImportResult } from '@/lib/contacts/import-types'
 
 export const dynamic = 'force-dynamic'
-
-interface ImportRow {
-  name: string
-  email: string
-  phone?: string
-  company?: string
-  title?: string
-  workspace?: string
-  contact_type?: string
-  source?: string
-  tags?: string
-  notes?: string
-  next_action?: string
-  next_action_date?: string
-}
 
 export async function POST(request: NextRequest) {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  let rows: ContactInput[]
   try {
-    const { rows }: { rows: ImportRow[] } = await request.json()
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return NextResponse.json({ error: 'No rows provided' }, { status: 400 })
-    }
+    const body = await request.json()
+    rows = body?.rows
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return NextResponse.json({ error: 'No rows provided' }, { status: 400 })
+  }
 
-    const VALID_WORKSPACES = ['Real Estate', 'Consulting', 'Product', 'GravitasIndex']
-    const VALID_TYPES = ['lead', 'client', 'partner', 'vendor', 'other']
-    const VALID_SOURCES = ['website', 'referral', 'manual', 'mailboxford', 'import', 'other']
+  const result: ImportResult = { imported: 0, duplicates: 0, skipped: 0, total: rows.length, errors: [] }
+  const seenEmails = new Set<string>()
 
-    let imported = 0
-    let skipped = 0
-    const errors: string[] = []
+  try {
+    for (const [index, row] of rows.slice(0, MAX_IMPORT_ROWS).entries()) {
+      const rowLabel = `Row ${index + 1}`
 
-    for (const row of rows.slice(0, 500)) {
-      if (!row.name?.trim() || !row.email?.trim()) {
-        skipped++
+      let contact
+      try {
+        // CSV rows default to Consulting / import, matching the UI help text.
+        contact = normalizeContactInput(row ?? {}, { workspace: 'Consulting', source: 'import' })
+      } catch (e) {
+        result.skipped++
+        result.errors.push(`${rowLabel}: ${e instanceof Error ? e.message : String(e)}`)
         continue
       }
 
-      const workspace = VALID_WORKSPACES.includes(row.workspace || '') ? row.workspace : 'Consulting'
-      const contactType = VALID_TYPES.includes(row.contact_type || '') ? row.contact_type : 'lead'
-      const source = VALID_SOURCES.includes(row.source || '') ? row.source : 'import'
-      const tags = row.tags ? row.tags.split(';').map(t => t.trim()).filter(Boolean) : []
+      if (seenEmails.has(contact.email)) {
+        result.duplicates++
+        result.errors.push(`${rowLabel} (${contact.email}): duplicate email within the file`)
+        continue
+      }
+      seenEmails.add(contact.email)
 
       try {
-        await sql`
-          INSERT INTO contacts (name, email, phone, company, title, workspace, contact_type, status, source, tags, notes, next_action, next_action_date, last_activity_at)
-          VALUES (
-            ${row.name.trim()}, ${row.email.trim().toLowerCase()},
-            ${row.phone?.trim() || null}, ${row.company?.trim() || null}, ${row.title?.trim() || null},
-            ${workspace}, ${contactType}, 'active', ${source},
-            ${tags}, ${row.notes?.trim() || null},
-            ${row.next_action?.trim() || null}, ${row.next_action_date || null},
-            NOW()
+        // The contacts table has no unique index on email, so ON CONFLICT (email)
+        // cannot be used. Dedupe explicitly and count only rows actually inserted.
+        const inserted = await sql`
+          INSERT INTO contacts (
+            name, email, phone, company, title,
+            workspace, contact_type, status, source,
+            tags, notes, metadata,
+            next_action, next_action_date, last_activity_at
           )
-          ON CONFLICT (email) DO NOTHING`
-        imported++
-      } catch (e: any) {
-        errors.push(`${row.email}: ${e.message}`)
-        skipped++
+          SELECT
+            ${contact.name}, ${contact.email}, ${contact.phone}, ${contact.company}, ${contact.title},
+            ${contact.workspace}, ${contact.contactType}, ${contact.status}, ${contact.source},
+            ${contact.tags}, ${contact.notes}, ${JSON.stringify(contact.metadata)}::jsonb,
+            ${contact.nextAction}, ${contact.nextActionDate}, NOW()
+          WHERE NOT EXISTS (
+            SELECT 1 FROM contacts WHERE LOWER(email) = ${contact.email}
+          )
+          RETURNING id`
+
+        if (inserted.length > 0) {
+          result.imported++
+        } else {
+          result.duplicates++
+        }
+      } catch (e) {
+        result.skipped++
+        result.errors.push(`${rowLabel} (${contact.email}): ${e instanceof Error ? e.message : String(e)}`)
       }
     }
 
-    return NextResponse.json({ imported, skipped, errors: errors.slice(0, 10) })
+    if (rows.length > MAX_IMPORT_ROWS) {
+      result.skipped += rows.length - MAX_IMPORT_ROWS
+      result.errors.push(`Only the first ${MAX_IMPORT_ROWS} rows were processed`)
+    }
+
+    return NextResponse.json({ ...result, errors: result.errors.slice(0, 25) })
   } catch (error) {
-    console.error('POST /api/contacts/import error:', error)
-    return NextResponse.json({ error: 'Import failed' }, { status: 500 })
+    return serverError('Import failed', error)
   }
 }

@@ -10,7 +10,10 @@ export async function POST(request: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   try {
-    const { contact_id, type, description, workspace } = await request.json()
+    const body = await request.json()
+    // Accept snake_case (crm-context) and camelCase (contact detail panel)
+    const contact_id = body.contact_id ?? body.contactId
+    const { type, description, workspace } = body
     if (!contact_id || !type || !description) {
       return NextResponse.json({ error: 'contact_id, type, description required' }, { status: 400 })
     }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { serverError } from '@/lib/api-errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,8 +18,7 @@ export async function GET(request: NextRequest) {
         : await sql`SELECT * FROM inbox_items ORDER BY handled ASC, date DESC`
     return NextResponse.json({ items })
   } catch (error) {
-    console.error('GET /api/inbox error:', error)
-    return NextResponse.json({ error: 'Failed to fetch inbox' }, { status: 500 })
+    return serverError('Failed to fetch inbox', error)
   }
 }
 

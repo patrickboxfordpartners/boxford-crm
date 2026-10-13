@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "node --experimental-strip-types --test \"tests/unit/**/*.test.ts\"",
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
     "eval": "npm run eval:tasks"
   },

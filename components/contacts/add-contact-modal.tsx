@@ -24,24 +24,29 @@ export function AddContactModal({ onClose, onCreate }: {
     if (!form.name.trim() || !form.email.trim()) return
     setSaving(true)
     setError(null)
-    const result = await createContact({
-      name: form.name.trim(),
-      email: form.email.trim(),
-      phone: form.phone.trim(),
-      company: form.company.trim(),
-      title: form.title.trim(),
-      workspace: form.workspace,
-      contactType: form.contactType,
-      status: form.status,
-      source: form.source,
-      nextAction: form.nextAction.trim(),
-      nextActionDate: form.nextActionDate || "",
-      tags: form.tags ? form.tags.split(",").map(t => t.trim()).filter(Boolean) : [],
-      notes: form.notes.trim(),
-    })
-    setSaving(false)
-    if (result) { onCreate(result); onClose() }
-    else setError("Failed to save contact. Check required fields and try again.")
+    try {
+      const result = await createContact({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        company: form.company.trim(),
+        title: form.title.trim(),
+        workspace: form.workspace,
+        contactType: form.contactType,
+        status: form.status,
+        source: form.source,
+        nextAction: form.nextAction.trim(),
+        nextActionDate: form.nextActionDate || "",
+        tags: form.tags ? form.tags.split(",").map(t => t.trim()).filter(Boolean) : [],
+        notes: form.notes.trim(),
+      })
+      if (result) { onCreate(result); onClose(); return }
+      setError("Failed to save contact. Check required fields and try again.")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save contact. Please try again.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -149,11 +154,12 @@ export function AddContactModal({ onClose, onCreate }: {
                 onChange={e => setForm(f => ({ ...f, source: e.target.value as Contact["source"] }))}
                 className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
               >
+                {/* Must match the contacts.source CHECK constraint */}
                 <option value="manual">Manual</option>
                 <option value="website">Website</option>
-                <option value="valuation">Valuation</option>
-                <option value="fin_ai">Fin AI</option>
                 <option value="referral">Referral</option>
+                <option value="mailboxford">mailBOXFORD</option>
+                <option value="import">Import</option>
                 <option value="other">Other</option>
               </select>
             </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
+import { serverError } from '@/lib/api-errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,8 +26,7 @@ export async function GET(request: NextRequest) {
     `
     return NextResponse.json({ tasks })
   } catch (error) {
-    console.error('GET /api/tasks error:', error)
-    return NextResponse.json({ error: 'Failed to fetch tasks' }, { status: 500 })
+    return serverError('Failed to fetch tasks', error)
   }
 }
 
