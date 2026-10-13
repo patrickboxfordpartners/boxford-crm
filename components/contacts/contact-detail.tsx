@@ -189,6 +189,8 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           name: contact.name,
           email: contact.email,
           phone: contact.phone,
+          company: contact.company,
+          title: contact.title,
           status: contact.status,
           nextAction: contact.nextAction,
           nextActionDate: contact.nextActionDate,
