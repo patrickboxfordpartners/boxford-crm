@@ -1,10 +1,11 @@
 "use client"
 
 import { Building2, Link2, Kanban, Globe, Mail, CreditCard, FileSignature, MessageSquare, Star, BarChart3 } from "lucide-react"
+import { BOARD_STAGES } from "@/lib/pipeline-stage"
 
 const WORKSPACES = ['Real Estate', 'Consulting', 'Product', 'GravitasIndex']
 
-const PIPELINE_STAGES = ['lead', 'discovery', 'proposal', 'negotiation', 'closed', 'lost']
+const PIPELINE_STAGES = BOARD_STAGES
 
 const INTEGRATIONS = [
   { name: 'Stripe', description: 'Payment processing, deposits, retainer billing', icon: CreditCard, connected: true },

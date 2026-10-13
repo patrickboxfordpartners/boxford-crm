@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react"
 import { useUser } from "@clerk/nextjs"
+import { activityLogBody } from "@/lib/activity-request"
 
 // ── Pipeline stage constants ───────────────────────────────────
 export const PIPELINE_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'closed'] as const
@@ -342,7 +343,7 @@ interface CRMContextType {
   contacts: Contact[]
   loadContacts: () => void
   createContact: (fields: Partial<Omit<Contact, 'id' | 'activities'>>) => Promise<Contact | null>
-  updateContact: (id: string, fields: Partial<Omit<Contact, 'id' | 'activities'>>) => Promise<void>
+  updateContact: (id: string, fields: Partial<Omit<Contact, 'id' | 'activities'>>) => Promise<boolean>
   deleteContact: (id: string) => Promise<void>
   logActivity: (contactId: string, type: ActivityType, description: string) => Promise<void>
 
@@ -460,12 +461,19 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateContact = useCallback(async (id: string, fields: Partial<Omit<Contact, 'id' | 'activities'>>) => {
-    await fetch(`/api/contacts?id=${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(fields),
-    })
-    setContacts(prev => prev.map(c => c.id === id ? { ...c, ...fields } : c))
+    try {
+      const res = await fetch(`/api/contacts?id=${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fields),
+      })
+      if (!res.ok) return false
+      setContacts(prev => prev.map(c => c.id === id ? { ...c, ...fields } : c))
+      return true
+    } catch (err) {
+      console.error('Failed to update contact:', err)
+      return false
+    }
   }, [])
 
   const deleteContact = useCallback(async (id: string) => {
@@ -475,11 +483,13 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logActivity = useCallback(async (contactId: string, type: ActivityType, description: string) => {
+    const workspace = contacts.find(c => c.id === contactId)?.workspace
     const res = await fetch('/api/activities', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contact_id: contactId, type, description }),
+      body: JSON.stringify(activityLogBody({ contactId, type, description, workspace })),
     })
+    if (!res.ok) return
     const { activity } = await res.json()
     if (!activity) return
     const today = new Date().toISOString().split('T')[0]
@@ -487,7 +497,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       ? { ...c, lastActivityAt: today, activities: [{ id: activity.id, type: activity.type, description: activity.description, date: activity.date }, ...c.activities] }
       : c
     ))
-  }, [])
+  }, [contacts])
 
   const addToPipeline = useCallback(async (contactId: string, workspace: Workspace) => {
     const contact = contacts.find(c => c.id === contactId)
