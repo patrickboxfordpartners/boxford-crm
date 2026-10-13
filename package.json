@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:contacts-import": "node --experimental-strip-types --import ./tests/contacts-import/register.mjs --test tests/contacts-import/import.test.mjs",
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
     "eval": "npm run eval:tasks"
   },

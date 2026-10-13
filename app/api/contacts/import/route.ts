@@ -49,7 +49,9 @@ export async function POST(request: NextRequest) {
       const tags = row.tags ? row.tags.split(';').map(t => t.trim()).filter(Boolean) : []
 
       try {
-        await sql`
+        // Requires uq_contacts_email (migrations/016_contacts_email_unique.sql).
+        // DO NOTHING returns no RETURNING row, so duplicates are not counted as imported.
+        const inserted = await sql`
           INSERT INTO contacts (name, email, phone, company, title, workspace, contact_type, status, source, tags, notes, next_action, next_action_date, last_activity_at)
           VALUES (
             ${row.name.trim()}, ${row.email.trim().toLowerCase()},
@@ -59,8 +61,13 @@ export async function POST(request: NextRequest) {
             ${row.next_action?.trim() || null}, ${row.next_action_date || null},
             NOW()
           )
-          ON CONFLICT (email) DO NOTHING`
-        imported++
+          ON CONFLICT (email) DO NOTHING
+          RETURNING id`
+        if (inserted.length > 0) {
+          imported++
+        } else {
+          skipped++
+        }
       } catch (e: any) {
         errors.push(`${row.email}: ${e.message}`)
         skipped++
