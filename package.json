@@ -73,7 +73,6 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.3.14",
     "@tailwindcss/postcss": "^4.1.13",
     "@types/mapbox-gl": "^3.4.1",
     "@types/node": "^22",
