@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
+import { parsePriceCents } from "@/lib/money"
 
 interface PricingTier {
   name: string
@@ -113,13 +114,6 @@ function PricingCard({ tier, proposalId, tierIndex }: { tier: PricingTier; propo
       </button>
     </div>
   )
-}
-
-function parsePriceCents(priceStr: string | null | undefined): number {
-  if (!priceStr) return 0
-  const m = priceStr.match(/\$([0-9,]+)/)
-  if (!m) return 0
-  return parseInt(m[1].replace(/,/g, ''), 10) * 100
 }
 
 export function ProposalDocument({ proposal, analysis, status, proposalId, contactEmail, depositAmountCents, selectedTierName, selectedTierPrice, isOwner }: {

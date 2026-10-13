@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { parsePriceCents } from '@/lib/money'
 import { getStripe } from '@/lib/stripe'
 
 export const dynamic = 'force-dynamic'
@@ -29,19 +30,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
     }
 
-    // Parse dollar amount from tier price string
-    // Handles: "$5,000", "$5,000 - $8,000" (uses first number), "$3,250 (F&F: $2,113)" (uses last number for F&F)
+    // Charged total is the Friends / Family / legacy F&F amount when present.
+    // A range with no discount ("$5,000 - $8,000") uses the first number.
     const priceStr = tier.price || ''
-    // If F&F price exists, use that; otherwise use first price found
-    const ffMatch = priceStr.match(/F&F:\s*\$([0-9,]+)/)
-    const regularMatch = priceStr.match(/\$([0-9,]+)/)
-    const priceMatch = ffMatch || regularMatch
-
-    if (!priceMatch) {
+    if (!/\$[0-9,]/.test(priceStr)) {
       return NextResponse.json({ error: 'Could not parse tier price' }, { status: 422 })
     }
 
-    const totalCents = Math.round(parseFloat(priceMatch[1].replace(/,/g, '')) * 100)
+    const totalCents = parsePriceCents(priceStr)
     const depositCents = Math.round(totalCents * 0.5)
 
     if (depositCents < 100) {

@@ -160,6 +160,9 @@ async function generateProposal(
 
   const hasWebsite = analysis.url && analysis.scores.overall > 0
 
+  // The parenthetical amount is what gets charged. Keep the "Friends:" / "Family:"
+  // labels — parsePriceCents() matches those (and legacy "F&F:") for deposit,
+  // the contract total, and the remaining balance.
   const discountInstruction = discountTier === 'friends'
     ? '\n- Friends Discount: Apply 20% discount to ALL tiers. Format: "$X,XXX (Friends: $X,XXX)" where second number is 80% of first. Mention friends pricing warmly in the executive summary.'
     : discountTier === 'family'
