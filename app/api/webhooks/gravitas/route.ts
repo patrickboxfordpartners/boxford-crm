@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 
+const PIPELINE_WORKSPACES = new Set(['Real Estate', 'Consulting', 'Product', 'GravitasIndex'])
+
+function pipelineWorkspace(value: unknown): string {
+  return typeof value === 'string' && PIPELINE_WORKSPACES.has(value) ? value : 'Real Estate'
+}
+
 // POST /api/webhooks/gravitas
 // Receives lead classification payloads from GravitasIndex.
 // Upserts contact with score, creates inbox item.
@@ -22,12 +28,14 @@ export async function POST(request: NextRequest) {
     const signalsJson = signals ? JSON.stringify(signals) : '{}'
 
     // Upsert contact with GravitasIndex score
-    const existing = await sql`SELECT id FROM contacts WHERE LOWER(email) = LOWER(${email}) LIMIT 1`
+    const existing = await sql`SELECT id, workspace FROM contacts WHERE LOWER(email) = LOWER(${email}) LIMIT 1`
 
     let contactId: string
+    let workspace = 'Real Estate'
 
     if (existing.length > 0) {
       contactId = existing[0].id
+      workspace = pipelineWorkspace(existing[0].workspace)
       await sql`
         UPDATE contacts SET
           gravitas_score = ${classification},
@@ -45,14 +53,21 @@ export async function POST(request: NextRequest) {
         VALUES (${name||email}, ${email}, ${phone||null}, 'inquiry', 'fin_ai',
           ${classification}, ${signalsJson}, ${rationale||null}, NOW(),
           ${recommended_action||'Review and respond'}, NOW())
-        RETURNING id`
+        RETURNING id, workspace`
       contactId = result[0].id
+      workspace = pipelineWorkspace(result[0].workspace)
+    }
 
-      // Auto-add opportunities to buyer pipeline
-      if (classification === 'opportunity') {
+    // pipeline_items.workspace is the real column (pipeline_type does not exist).
+    // Insert whenever this opportunity has no deal yet, including a retry after
+    // the contact row was already saved.
+    if (classification === 'opportunity') {
+      const existingDeal = await sql`
+        SELECT id FROM pipeline_items WHERE contact_id = ${contactId} LIMIT 1`
+      if (existingDeal.length === 0) {
         await sql`
-          INSERT INTO pipeline_items (contact_id, pipeline_type, stage, last_touch, next_action)
-          VALUES (${contactId}, 'buyer', 'prospect', ${today}, ${recommended_action||'Reach out within 24 hours'})`
+          INSERT INTO pipeline_items (contact_id, workspace, stage, last_touch, next_action)
+          VALUES (${contactId}, ${workspace}, 'lead', ${today}, ${recommended_action||'Reach out within 24 hours'})`
       }
     }
 
