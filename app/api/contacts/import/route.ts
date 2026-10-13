@@ -59,8 +59,8 @@ export async function POST(request: NextRequest) {
           SELECT
             ${contact.name}, ${contact.email}, ${contact.phone}, ${contact.company}, ${contact.title},
             ${contact.workspace}, ${contact.contactType}, ${contact.status}, ${contact.source},
-            ${contact.tags}, ${contact.notes}, ${JSON.stringify(contact.metadata)}::jsonb,
-            ${contact.nextAction}, ${contact.nextActionDate}, NOW()
+            ${contact.tags}::text[], ${contact.notes}, ${JSON.stringify(contact.metadata)}::jsonb,
+            ${contact.nextAction}, ${contact.nextActionDate}::date, NOW()
           WHERE NOT EXISTS (
             SELECT 1 FROM contacts WHERE LOWER(email) = ${contact.email}
           )

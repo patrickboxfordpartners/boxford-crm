@@ -145,8 +145,26 @@ I can create a seed script that inserts the demo data you've been seeing in deve
 
 ## Troubleshooting
 
+**Every API call returns 500 (contacts, pipeline, tasks, inbox, saved views, dashboard):**
+- Pages still render because Clerk is fine; the failure is in the database layer.
+- Open `https://crm.boxfordpartners.com/api/health` while signed in. It reports
+  whether `DATABASE_URL` is present and well-formed, which Neon host/database/user
+  it points at, and whether `SELECT count(*) FROM contacts` succeeds. It never
+  returns the password.
+- The 500 responses also include a `detail` field (visible in the browser's
+  Network tab) with the underlying, credential-free error message.
+- Fix: Vercel → Project → Settings → Environment Variables → `DATABASE_URL`.
+  Make sure it exists for **Production** (not only Preview/Development), is the
+  Neon *pooled* connection string in the form
+  `postgresql://user:password@host/dbname?sslmode=require`, and is pasted
+  without the `psql '...'` wrapper, quotes, or trailing whitespace. Env var
+  edits only take effect on the next deployment, so **redeploy** afterwards.
+- `lib/db.ts` connects lazily (so builds succeed without the variable), which
+  means a missing or wrong `DATABASE_URL` shows up as per-request 500s rather
+  than a failed deploy.
+
 **Database connection errors:**
-- Verify DATABASE_URL is correct in Vercel
+- Verify DATABASE_URL is correct in Vercel (see above)
 - Check Neon project is active
 - Ensure IP allowlist is disabled in Neon (or add Vercel IPs)
 
