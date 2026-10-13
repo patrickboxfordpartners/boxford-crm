@@ -4,13 +4,15 @@ import { sql } from '@/lib/db'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET || 'change-me-in-production'
-
 export async function POST(request: NextRequest) {
+  const adminSecret = process.env.ADMIN_SECRET
+  if (!adminSecret) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   try {
-    // Verify admin secret
     const { secret } = await request.json()
-    if (secret !== ADMIN_SECRET) {
+    if (secret !== adminSecret) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
@@ -120,16 +122,20 @@ export async function POST(request: NextRequest) {
       await sql`
         CREATE TABLE IF NOT EXISTS referrals (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          referring_contact_id UUID REFERENCES contacts(id) ON DELETE SET NULL,
-          referred_contact_id UUID REFERENCES contacts(id) ON DELETE SET NULL,
-          referred_name TEXT NOT NULL,
-          referred_email TEXT,
-          referred_phone TEXT,
-          status TEXT NOT NULL DEFAULT 'pending',
+          referrer_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+          referred_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+          deal_value INTEGER,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'qualified', 'closed', 'paid')),
+          reward_amount INTEGER,
+          reward_paid_at TIMESTAMPTZ,
           notes TEXT,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE(referrer_id, referred_id)
         )
       `
+      await sql`CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id)`
+      await sql`CREATE INDEX IF NOT EXISTS idx_referrals_referred ON referrals(referred_id)`
       results.push('✅ referrals table created')
     } catch (e: any) {
       if (e.code === '42P07') results.push('⚠️  referrals table already exists')
