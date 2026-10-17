@@ -6,9 +6,16 @@ import { __setUserId } from '../contacts-import/stubs/clerk.mjs'
 
 const GOOD = 'postgresql://health_reader:private-password@db.example.test:5432/crm?sslmode=require'
 const routeUrl = new URL('../../app/api/health/route.ts', import.meta.url).href
+// Wrap the shared Clerk fixture so authentication can also reject in a test.
+const authStubUrl = `data:text/javascript,${encodeURIComponent(`
+  import { mock } from 'node:test'
+  import { auth as fixtureAuth } from ${JSON.stringify(new URL('../contacts-import/stubs/clerk.mjs', import.meta.url).href)}
+  export const auth = mock.fn(fixtureAuth)
+`)}`
+const { auth } = await import(authStubUrl)
 const dependencies = new Map([
   ['next/server', new URL('../contacts-import/stubs/next-server.mjs', import.meta.url).href],
-  ['@clerk/nextjs/server', new URL('../contacts-import/stubs/clerk.mjs', import.meta.url).href],
+  ['@clerk/nextjs/server', authStubUrl],
   ['@/lib/db', new URL('../contacts-import/stubs/db.mjs', import.meta.url).href],
   ['@/lib/db-config', new URL('../../lib/db-config.ts', import.meta.url).href],
 ])
@@ -39,6 +46,7 @@ describe('GET /api/health', { concurrency: false }, () => {
     for (const key of envKeys) delete process.env[key]
     process.env.DATABASE_URL = GOOD
     __setUserId('user_health_test')
+    auth.mock.resetCalls()
     query = mock.fn(async (..._args: unknown[]) => [{ n: 42 }])
     __setSql(query)
   })
@@ -51,6 +59,17 @@ describe('GET /api/health', { concurrency: false }, () => {
       assert.equal(response.status, 401)
       assert.deepEqual(await response.json(), { error: 'Unauthorized' })
     }
+    assert.equal(query.mock.callCount(), 0)
+  })
+
+  test('propagates authentication failures without querying the database', async () => {
+    const failure = new Error('authentication service unavailable')
+    auth.mock.mockImplementationOnce(async () => { throw failure })
+    await assert.rejects(GET(), (error: unknown) => {
+      assert.equal(error, failure)
+      return true
+    })
+    assert.equal(auth.mock.callCount(), 1)
     assert.equal(query.mock.callCount(), 0)
   })
 
@@ -121,6 +140,7 @@ describe('GET /api/health', { concurrency: false }, () => {
       ['missing username', 'postgresql://db.example.test/crm', /missing the user, host, or database/],
       ['missing database', 'postgresql://reader:private-password@db.example.test/', /missing the user, host, or database/],
       ['invalid encoding', 'postgresql://reader:private-password@db.example.test/crm%ZZ', /URI malformed/],
+      ['invalid username encoding', 'postgresql://reader%ZZ:private-password@db.example.test/crm', /URI malformed/],
     ] as const) {
       await t.test(label, async () => {
         if (raw === undefined) delete process.env.DATABASE_URL
@@ -189,6 +209,68 @@ describe('GET /api/health', { concurrency: false }, () => {
     assert.equal(body.ok, true)
     assert.equal(body.database.contacts, 42)
     assert.equal(body.database.error, null)
+    assert.equal(query.mock.callCount(), 2)
+  })
+
+  test('reports synchronous database failures with deployment metadata and a check timestamp', async () => {
+    process.env.VERCEL_ENV = 'production'
+    process.env.VERCEL_GIT_COMMIT_SHA = 'abc123'
+    process.env.VERCEL_REGION = 'sfo1'
+    query.mock.mockImplementation(() => { throw new Error(`initialization failed: ${GOOD}`) })
+    const before = Date.now()
+    const response = await GET()
+    const after = Date.now()
+    const body = await response.json()
+
+    assert.equal(response.status, 503)
+    assert.equal(body.ok, false)
+    assert.deepEqual(body.database, {
+      configured: true,
+      host: 'db.example.test',
+      name: 'crm',
+      user: 'health_reader',
+      reachable: false,
+      contacts: null,
+      error: 'initialization failed: postgresql://health_reader:***@db.example.test:5432/crm?sslmode=require',
+    })
+    assert.deepEqual(body.deployment, { env: 'production', commit: 'abc123', region: 'sfo1' })
+    assert.equal(new Date(body.checkedAt).toISOString(), body.checkedAt)
+    assert.ok(Date.parse(body.checkedAt) >= before && Date.parse(body.checkedAt) <= after)
+    assert.equal(query.mock.callCount(), 1)
+    assert.ok(!JSON.stringify(body).includes('private-password'))
+  })
+
+  test('clears previous metadata on invalid configuration and recovers after it is corrected', async () => {
+    const healthy = await GET()
+    assert.equal(healthy.status, 200)
+    assert.equal(query.mock.callCount(), 1)
+
+    delete process.env.DATABASE_URL
+    const unavailable = await GET()
+    const unavailableBody = await unavailable.json()
+    assert.equal(unavailable.status, 503)
+    assert.equal(unavailableBody.ok, false)
+    assert.match(unavailableBody.database.error, /DATABASE_URL environment variable is not set/)
+    assert.deepEqual(unavailableBody.database, {
+      configured: false, host: null, name: null, user: null,
+      reachable: false, contacts: null, error: unavailableBody.database.error,
+    })
+    assert.equal(query.mock.callCount(), 1)
+
+    process.env.DATABASE_URL = 'postgres://backup@backup.example.test/archive'
+    const recovered = await GET()
+    const body = await recovered.json()
+    assert.equal(recovered.status, 200)
+    assert.equal(body.ok, true)
+    assert.deepEqual(body.database, {
+      configured: true,
+      host: 'backup.example.test',
+      name: 'archive',
+      user: 'backup',
+      reachable: true,
+      contacts: 42,
+      error: null,
+    })
     assert.equal(query.mock.callCount(), 2)
   })
 })

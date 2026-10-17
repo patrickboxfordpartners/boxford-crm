@@ -160,4 +160,91 @@ describe('database client configuration', { concurrency: false }, () => {
     assert.equal(client.mock.callCount(), 2)
     assert.equal(client.mock.calls[1].arguments[1], 2)
   })
+
+  test('keeps SQL-like strings and nullable or structured values as query parameters', async () => {
+    process.env.DATABASE_URL = GOOD
+    const { sql } = await freshDb()
+    const input = "'; DROP TABLE contacts; --"
+    const payload = { name: 'Example', tags: ['health', 'test'] }
+    await sql`SELECT ${input}::text, ${null}::text, ${false}::boolean, ${0}::int, ${payload}::jsonb`
+
+    assert.equal(client.mock.callCount(), 1)
+    const [strings, ...values] = client.mock.calls[0].arguments
+    assert.deepEqual([...strings], ['SELECT ', '::text, ', '::text, ', '::boolean, ', '::int, ', '::jsonb'])
+    assert.deepEqual(values, [input, null, false, 0, payload])
+    assert.equal(values[4], payload)
+    assert.ok(!strings.join('').includes(input))
+  })
+
+  test('preserves a query rejection and reuses the initialized client on the next call', async () => {
+    process.env.DATABASE_URL = GOOD
+    const failure = new Error('temporary query failure')
+    client.mock.mockImplementationOnce(async () => { throw failure })
+    const { sql } = await freshDb()
+
+    await assert.rejects(sql`SELECT ${1}`, (error: unknown) => {
+      assert.equal(error, failure)
+      return true
+    })
+
+    delete process.env.DATABASE_URL
+    const result = await sql`SELECT ${2}`
+    assert.equal(neon.mock.callCount(), 1)
+    assert.equal(client.mock.callCount(), 2)
+    assert.equal(result.args[1], 2)
+  })
+
+  test('returns client properties unchanged, including symbol keys and missing properties', async () => {
+    process.env.DATABASE_URL = GOOD
+    const options = { fullResults: false }
+    const symbol = Symbol('client metadata')
+    const queryClient = Object.assign(() => [], { options, [symbol]: 'metadata' })
+    neon.mock.mockImplementation(() => queryClient)
+    const { sql } = await freshDb()
+
+    assert.equal(Reflect.get(sql, 'options'), options)
+    assert.equal(Reflect.get(sql, symbol), 'metadata')
+    assert.equal(Reflect.get(sql, 'missingProperty'), undefined)
+    assert.equal(neon.mock.callCount(), 1)
+    assert.deepEqual(neon.mock.calls[0].arguments, [GOOD])
+  })
+
+  test('binds detached methods and shares a client initialized by property access with tagged queries', async () => {
+    process.env.DATABASE_URL = GOOD
+    const queryClient = Object.assign((...args: unknown[]) => ({ args }), {
+      query(text: string, params: unknown[]) {
+        assert.equal(this, queryClient)
+        return { text, params }
+      },
+    })
+    neon.mock.mockImplementation(() => queryClient)
+    const { sql } = await freshDb()
+    const query = sql.query
+    assert.equal(neon.mock.callCount(), 1)
+
+    delete process.env.DATABASE_URL
+    assert.deepEqual(query('SELECT $1::int', [7]), { text: 'SELECT $1::int', params: [7] })
+    const result = await sql`SELECT ${8}::int`
+    assert.equal(result.args[1], 8)
+    assert.equal(neon.mock.callCount(), 1)
+  })
+
+  test('retries initialization after a property read fails using the corrected configuration', async () => {
+    process.env.DATABASE_URL = GOOD
+    const failure = new Error('initialization failed')
+    neon.mock.mockImplementationOnce(() => { throw failure })
+    const { sql } = await freshDb()
+    assert.throws(() => sql.query, (error: unknown) => {
+      assert.equal(error, failure)
+      return true
+    })
+
+    const replacement = 'postgres://reader:replacement-password@backup.example.test/archive'
+    process.env.DATABASE_URL = replacement
+    await sql`SELECT 1`
+    assert.equal(neon.mock.callCount(), 2)
+    assert.deepEqual(neon.mock.calls[0].arguments, [GOOD])
+    assert.deepEqual(neon.mock.calls[1].arguments, [replacement])
+    assert.equal(client.mock.callCount(), 1)
+  })
 })

@@ -182,3 +182,45 @@ test('formats unknown thrown values and still redacts connection strings', () =>
   assert.equal(describeDbError(GOOD), redacted)
   assert.equal(describeDbError({ toString: () => `failed: ${GOOD}` }), `failed: ${redacted}`)
 })
+
+test('decodes metadata exactly once and preserves literal plus signs and URL options', () => {
+  const url = 'postgresql://reader%252F+team:p%ZZ%40ss@db.example.test:6543/tenant%252F+db%3Farchive%23old?sslmode=require&application_name=health#status'
+  assert.deepEqual(parseDatabaseUrl(`psql '${url}'`), {
+    url,
+    host: 'db.example.test',
+    database: 'tenant%2F+db?archive#old',
+    user: 'reader%2F+team',
+  })
+})
+
+test('rejects invalid UTF-8 in otherwise percent-encoded metadata', () => {
+  for (const raw of [
+    'postgresql://reader%C3%28:secret@db.example.test/crm',
+    'postgresql://reader:secret@db.example.test/crm%E0%A4',
+  ]) {
+    assert.throws(() => parseDatabaseUrl(raw), URIError)
+  }
+})
+
+test('redacts passwords across lines without changing encoded users or URL suffixes', () => {
+  const message = 'primary: postgres://reader%40example.com:first%2Fsecret@[::1]:5433/tenant%20db?application_name=reader@example.com\n' +
+    'fallback: postgresql://backup:second@secret@backup.example.test/archive#reader@example.com'
+  assert.equal(
+    redactConnectionStrings(message),
+    'primary: postgres://reader%40example.com:***@[::1]:5433/tenant%20db?application_name=reader@example.com\n' +
+      'fallback: postgresql://backup:***@backup.example.test/archive#reader@example.com',
+  )
+})
+
+test('propagates errors from converting a non-Error thrown value to a string', () => {
+  const conversionError = new Error('string conversion failed')
+  const value = {
+    toString() {
+      throw conversionError
+    },
+  }
+  assert.throws(() => describeDbError(value), (error: unknown) => {
+    assert.equal(error, conversionError)
+    return true
+  })
+})
