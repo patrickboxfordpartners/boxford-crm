@@ -25,7 +25,15 @@ export function sanitizeDatabaseUrl(raw: string | undefined | null): string {
   return url
 }
 
-/** Parse and validate a Postgres URL. Throws with an actionable message. */
+/**
+ * Normalize and validate a postgres:// or postgresql:// URL with a user, host,
+ * and database path. Returns the normalized URL (including any password),
+ * hostname without the port, and percent-decoded database and user names.
+ *
+ * Throws Error for an empty or malformed URL, an unsupported protocol, or a
+ * missing user, host, or database path. Invalid percent encoding in the
+ * database or user name propagates as URIError.
+ */
 export function parseDatabaseUrl(raw: string | undefined | null): DatabaseUrlInfo {
   const url = sanitizeDatabaseUrl(raw)
   if (!url) {
@@ -58,12 +66,20 @@ export function parseDatabaseUrl(raw: string | undefined | null): DatabaseUrlInf
   }
 }
 
-/** Strip credentials from anything that looks like a connection string. */
+/**
+ * Replace passwords in matching postgres:// and postgresql:// URLs with ***.
+ * Usernames, URL suffixes, and text outside matches are preserved.
+ */
 export function redactConnectionStrings(text: string): string {
   return text.replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^/\s?#]+@/gi, '$1***@')
 }
 
-/** A safe, human-readable message for an error raised by the database layer. */
+/**
+ * Return an error's message, appending a nonempty sourceError message if it is
+ * an Error and its message is not already included. Other values are converted
+ * to strings; conversion errors propagate. Passwords in matching Postgres URLs
+ * are redacted, while usernames and other text remain visible.
+ */
 export function describeDbError(error: unknown): string {
   if (error instanceof Error) {
     const parts = [error.message]
