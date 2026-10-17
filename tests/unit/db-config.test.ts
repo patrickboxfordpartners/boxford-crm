@@ -54,3 +54,131 @@ test('redacts passwords containing @ while preserving the host and URL suffix', 
     assert.ok(!redacted.includes(password))
   }
 })
+
+test('normalizes empty values and dashboard wrappers consistently', () => {
+  for (const raw of [undefined, null, '', ' \t\r\n ', "''", '""', "psql ''"]) {
+    assert.equal(sanitizeDatabaseUrl(raw), '', `input: ${String(raw)}`)
+    assert.throws(() => parseDatabaseUrl(raw), /DATABASE_URL environment variable is not set/)
+  }
+
+  for (const raw of [
+    `'${GOOD}'`,
+    `  PSQL\t"${GOOD}"\r\n`,
+    `psql\n  '${GOOD}'`,
+    `"  ${GOOD}  "`,
+  ]) {
+    assert.equal(sanitizeDatabaseUrl(raw), GOOD, `input: ${raw}`)
+    assert.equal(sanitizeDatabaseUrl(sanitizeDatabaseUrl(raw)), GOOD)
+    assert.equal(parseDatabaseUrl(raw).url, GOOD)
+  }
+})
+
+test('decodes metadata for postgres URLs without changing the connection string', () => {
+  const url = 'postgres://app%40example.com:p%40ss%3Aword@[::1]:5433/tenant%20db?sslmode=require'
+  assert.deepEqual(parseDatabaseUrl(url), {
+    url,
+    host: '[::1]',
+    database: 'tenant db',
+    user: 'app@example.com',
+  })
+})
+
+test('allows passwordless URLs and reports the hostname without the port', () => {
+  const url = 'postgresql://reader@db.example.test:5432/crm'
+  assert.deepEqual(parseDatabaseUrl(url), {
+    url,
+    host: 'db.example.test',
+    database: 'crm',
+    user: 'reader',
+  })
+})
+
+test('validates each required connection component independently', () => {
+  for (const raw of [
+    'postgresql://db.example.test/crm',
+    'postgresql://reader:private-password@db.example.test',
+    'postgresql://reader:private-password@db.example.test/',
+  ]) {
+    assert.throws(() => parseDatabaseUrl(raw), /missing the user, host, or database name/, raw)
+  }
+  assert.throws(
+    () => parseDatabaseUrl('postgresql://reader:private-password@/crm'),
+    /DATABASE_URL is not a valid URL/,
+  )
+})
+
+test('rejects unsupported protocols and malformed input without echoing passwords', () => {
+  for (const [raw, message] of [
+    ['mysql://reader:private-password@db.example.test/crm', /must start with postgresql/],
+    ['https://reader:private-password@db.example.test/crm', /must start with postgresql/],
+    ['reader:private-password@db.example.test/crm', /must start with postgresql/],
+    ['not a url with private-password', /not a valid URL/],
+  ] as const) {
+    assert.throws(() => parseDatabaseUrl(raw), (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.match(error.message, message)
+      assert.ok(!error.message.includes('private-password'))
+      return true
+    })
+  }
+})
+
+test('rejects invalid percent encoding in usernames and database names', () => {
+  for (const raw of [
+    'postgresql://reader%ZZ:secret@db.example.test/crm',
+    'postgresql://reader:secret@db.example.test/crm%ZZ',
+  ]) {
+    assert.throws(() => parseDatabaseUrl(raw), URIError)
+  }
+})
+
+test('redacts every connection string in a message, regardless of protocol casing', () => {
+  const message = 'primary POSTGRES://reader:p%40ss%2Fword@db.example.test:5432/crm?sslmode=require; ' +
+    'fallback postgresql://writer:other:password@backup.example.test/archive#status'
+  assert.equal(
+    redactConnectionStrings(message),
+    'primary POSTGRES://reader:***@db.example.test:5432/crm?sslmode=require; ' +
+      'fallback postgresql://writer:***@backup.example.test/archive#status',
+  )
+})
+
+test('leaves messages without passwords intact and redaction is idempotent', () => {
+  for (const message of ['', 'connection refused', 'postgresql://reader@db.example.test/crm']) {
+    assert.equal(redactConnectionStrings(message), message)
+  }
+  const redacted = redactConnectionStrings(GOOD)
+  assert.equal(redactConnectionStrings(redacted), redacted)
+})
+
+test('redacts credentials in both the top-level error and its source', () => {
+  const error = Object.assign(new Error(`primary failed: ${GOOD}`), {
+    sourceError: new Error('backup failed: postgres://backup:backup-secret@backup.example.test/crm'),
+  })
+  assert.equal(
+    describeDbError(error),
+    'primary failed: postgresql://neondb_owner:***@ep-example-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require: ' +
+      'backup failed: postgres://backup:***@backup.example.test/crm',
+  )
+})
+
+test('does not duplicate a source message already included in the outer error', () => {
+  const error = Object.assign(new Error('connection failed: getaddrinfo ENOTFOUND db.example.test'), {
+    sourceError: new Error('getaddrinfo ENOTFOUND db.example.test'),
+  })
+  assert.equal(describeDbError(error), error.message)
+})
+
+test('ignores empty or non-Error sourceError values', () => {
+  for (const sourceError of [undefined, null, '', 'not an Error', { message: 'not an Error' }, new Error('')]) {
+    assert.equal(describeDbError(Object.assign(new Error('connection failed'), { sourceError })), 'connection failed')
+  }
+})
+
+test('formats unknown thrown values and still redacts connection strings', () => {
+  for (const value of [undefined, null, 503, false]) {
+    assert.equal(describeDbError(value), String(value))
+  }
+  const redacted = 'postgresql://neondb_owner:***@ep-example-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require'
+  assert.equal(describeDbError(GOOD), redacted)
+  assert.equal(describeDbError({ toString: () => `failed: ${GOOD}` }), `failed: ${redacted}`)
+})

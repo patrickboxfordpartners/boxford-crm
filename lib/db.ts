@@ -5,6 +5,11 @@ type Sql = NeonQueryFunction<false, false>
 
 let cached: Sql | undefined
 
+/**
+ * Return the cached Neon query function, initializing it from DATABASE_URL on
+ * first use. Later calls reuse it even if the environment variable changes.
+ * URL validation and Neon initialization errors propagate without caching a result.
+ */
 function getSql(): Sql {
   if (cached) {
     return cached
