@@ -2,12 +2,16 @@
   "name": "boxford-crm",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "test:db-config": "node --experimental-strip-types --test tests/unit/db-config.test.ts",
+    "pretest:health": "node scripts/check-node-version.cjs",
     "test:health": "node --experimental-strip-types --test tests/unit/db-config.test.ts tests/unit/db.test.ts tests/unit/health-route.test.ts",
     "test:contacts-import": "node --experimental-strip-types --import ./tests/contacts-import/register.mjs --test tests/contacts-import/import.test.mjs",
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
