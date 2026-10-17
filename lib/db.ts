@@ -1,4 +1,5 @@
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless'
+import { parseDatabaseUrl } from '@/lib/db-config'
 
 type Sql = NeonQueryFunction<false, false>
 
@@ -9,10 +10,9 @@ function getSql(): Sql {
     return cached
   }
 
-  const url = process.env.DATABASE_URL
-  if (!url) {
-    throw new Error('DATABASE_URL environment variable is not set')
-  }
+  // Validates and normalizes the value (trims quotes / `psql ` prefixes) so a
+  // sloppy paste into the Vercel dashboard still connects.
+  const { url } = parseDatabaseUrl(process.env.DATABASE_URL)
 
   cached = neon(url)
   return cached
