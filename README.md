@@ -30,6 +30,10 @@ boxfordCRM is an infrastructure-grade customer relationship management system th
 
 ## Installation
 
+Node.js **22.15.0 or newer** is required (declared in `package.json` under
+`engines.node`). Use a supported version locally and in CI. `npm run test:health`
+checks this minimum before running tests, which use `node:module.registerHooks`.
+
 ```bash
 # Install dependencies (legacy-peer-deps required for React 19)
 npm install --legacy-peer-deps

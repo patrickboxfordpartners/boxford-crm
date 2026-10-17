@@ -8,8 +8,14 @@ export const dynamic = 'force-dynamic'
 /**
  * GET /api/health — signed-in diagnostics for the production deployment.
  *
- * Reports whether DATABASE_URL is present and well-formed, which host it points
- * at, and whether a trivial query succeeds. Never returns credentials.
+ * Reports database configuration, host, name, username, and contacts count,
+ * plus deployment metadata and the check time. Queries contacts only when
+ * DATABASE_URL validates.
+ *
+ * Returns 401 without a session, 200 when configured and reachable, or 503
+ * otherwise. Configuration and query errors become response error details;
+ * passwords in matching Postgres URLs are redacted, while usernames remain
+ * visible. Errors from authentication propagate.
  */
 export async function GET() {
   const { userId } = await auth()
