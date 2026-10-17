@@ -60,7 +60,7 @@ export function parseDatabaseUrl(raw: string | undefined | null): DatabaseUrlInf
 
 /** Strip credentials from anything that looks like a connection string. */
 export function redactConnectionStrings(text: string): string {
-  return text.replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@/gi, '$1***@')
+  return text.replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^/\s?#]+@/gi, '$1***@')
 }
 
 /** A safe, human-readable message for an error raised by the database layer. */

@@ -44,3 +44,13 @@ test('never leaks credentials in error details', () => {
   assert.ok(described.includes('getaddrinfo ENOTFOUND'))
   assert.equal(describeDbError('plain string'), 'plain string')
 })
+
+test('redacts passwords containing @ while preserving the host and URL suffix', () => {
+  const password = 's3cr@t@value'
+  const host = 'ep-example-pooler.us-east-2.aws.neon.tech'
+  for (const suffix of ['', '/neondb@primary?sslmode=require', '?application_name=reader@example.com', '#reader@example.com']) {
+    const redacted = redactConnectionStrings(`failed for postgresql://neondb_owner:${password}@${host}${suffix}`)
+    assert.equal(redacted, `failed for postgresql://neondb_owner:***@${host}${suffix}`)
+    assert.ok(!redacted.includes(password))
+  }
+})
