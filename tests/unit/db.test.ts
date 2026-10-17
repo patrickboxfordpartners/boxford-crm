@@ -114,6 +114,23 @@ describe('database client configuration', { concurrency: false }, () => {
     assert.equal(client.mock.callCount(), 1)
   })
 
+  test('retries Neon initialization on the same proxy after initialization fails', async () => {
+    process.env.DATABASE_URL = GOOD
+    let attempts = 0
+    neon.mock.mockImplementation(() => {
+      attempts += 1
+      if (attempts === 1) throw new Error('initialization failed')
+      return client
+    })
+
+    const { sql } = await freshDb()
+    assert.throws(() => sql`SELECT 1`, /initialization failed/)
+    await sql`SELECT 1`
+    assert.equal(neon.mock.callCount(), 2)
+    assert.deepEqual(neon.mock.calls[1].arguments, [GOOD])
+    assert.equal(client.mock.callCount(), 1)
+  })
+
   test('also validates and normalizes the URL when accessing a client method', async () => {
     const { sql } = await freshDb()
     assert.throws(() => sql.query, /DATABASE_URL environment variable is not set/)
