@@ -3,6 +3,10 @@
   "installCommand": "npm install --legacy-peer-deps",
   "crons": [
     {
+      "path": "/api/cron/prospecting-source",
+      "schedule": "30 6 * * *"
+    },
+    {
       "path": "/api/cron/proposals-followup",
       "schedule": "0 13 * * *"
     },

@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:db-config": "node --experimental-strip-types --test tests/unit/db-config.test.ts",
+    "test:brightdata-source": "node --experimental-strip-types --test tests/unit/brightdata-source.test.ts",
     "pretest:health": "node scripts/check-node-version.cjs",
     "test:health": "node --experimental-strip-types --test tests/unit/db-config.test.ts tests/unit/db.test.ts tests/unit/health-route.test.ts",
     "test:contacts-import": "node --experimental-strip-types --import ./tests/contacts-import/register.mjs --test tests/contacts-import/import.test.mjs",
