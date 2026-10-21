@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   cleanCompanyName,
   extractOrganic,
+  hostMatchPattern,
   isBlockedDomain,
   normalizeWebsiteUrl,
   pickTownForToday,
@@ -27,6 +28,19 @@ test('normalizes to an origin-only URL without www and drops blocked or invalid 
   assert.equal(normalizeWebsiteUrl('https://www.zillow.com/profile/jane'), null)
   assert.equal(normalizeWebsiteUrl('not a url'), null)
   assert.equal(normalizeWebsiteUrl('https://localhost/'), null)
+})
+
+test('host match pattern is anchored to the whole host', () => {
+  const re = new RegExp(hostMatchPattern('rye.com'), 'i')
+  for (const stored of ['https://rye.com', 'http://www.rye.com', 'https://WWW.Rye.com/', 'https://rye.com/about?x=1', 'https://rye.com:8080/']) {
+    assert.equal(re.test(stored), true, stored)
+  }
+  // Substring, suffix, and lookalike hosts must not match.
+  for (const stored of ['https://tiarye.com', 'https://rye.com.au', 'https://sub.rye.com', 'https://ryexcom', 'https://xrye.com/rye.com']) {
+    assert.equal(re.test(stored), false, stored)
+  }
+  // Regex metacharacters in a host are escaped, not interpreted.
+  assert.equal(new RegExp(hostMatchPattern('a.b-c.com'), 'i').test('https://aXb-c.com'), false)
 })
 
 test('cleans a page title down to a company name', () => {
@@ -95,6 +109,7 @@ test('searchGoogle sends the documented request and parses a direct JSON body', 
   assert.equal(body.format, 'raw')
   assert.match(body.url, /^https:\/\/www\.google\.com\/search\?q=real%20estate%20agent%20Portsmouth%20NH/)
   assert.match(body.url, /brd_json=1/)
+  assert.ok(captured?.init.signal, 'request must carry a timeout signal')
   assert.equal(out.recognized, true)
   assert.equal(out.results.length, 1)
 })

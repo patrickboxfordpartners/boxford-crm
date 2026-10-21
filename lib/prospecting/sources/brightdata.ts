@@ -61,6 +61,16 @@ export function normalizeWebsiteUrl(url: string): string | null {
   return `https://${host}`
 }
 
+/**
+ * POSIX regex matching a stored website_url for exactly this host, in any of the forms older rows
+ * may use (http or https, with or without "www.", with or without a path). Anchored so that
+ * "rye.com" does not match "tiarye.com" or "rye.com.au".
+ */
+export function hostMatchPattern(host: string): string {
+  const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return `^https?://(www\\.)?${escaped}([/:?#]|$)`
+}
+
 export function cleanCompanyName(title: string, host: string): string {
   const first = title.split(/\s[|\-–—•·»:]\s/)[0].trim()
   if (first.length >= 3 && first.length <= 80) return first
@@ -125,7 +135,7 @@ export function pickTownForToday(towns: SourcingTown[], now: Date = new Date()):
 
 export async function searchGoogle(
   query: string,
-  opts: { apiKey: string; zone: string; fetchImpl?: typeof fetch }
+  opts: { apiKey: string; zone: string; fetchImpl?: typeof fetch; timeoutMs?: number }
 ): Promise<SerpSearchOutcome> {
   const doFetch = opts.fetchImpl ?? fetch
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=en&gl=us&num=20&brd_json=1`
@@ -134,7 +144,7 @@ export async function searchGoogle(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${opts.apiKey}` },
     body: JSON.stringify({ zone: opts.zone, url: googleUrl, format: 'raw' }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
   })
 
   if (!res.ok) throw new Error(`Bright Data SERP request failed with HTTP ${res.status}`)

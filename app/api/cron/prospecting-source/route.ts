@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { SOURCING_TOWNS } from '@/lib/prospecting/sources/markets'
-import { pickTownForToday, searchGoogle, toProspects, hostnameOf } from '@/lib/prospecting/sources/brightdata'
+import {
+  hostMatchPattern,
+  hostnameOf,
+  pickTownForToday,
+  searchGoogle,
+  toProspects,
+} from '@/lib/prospecting/sources/brightdata'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -18,9 +24,38 @@ function intFromEnv(name: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback
 }
 
+/**
+ * Atomically reserve up to `wanted` requests against the monthly cap. The cap check and the
+ * increment are a single statement, so overlapping invocations cannot both pass it. Falls back
+ * to smaller reservations when only part of the wanted amount remains.
+ */
+async function reserveRequests(month: string, wanted: number, cap: number): Promise<{ reserved: number; total: number }> {
+  for (let n = wanted; n >= 1; n--) {
+    if (n > cap) continue
+    const rows = await sql`
+      INSERT INTO prospecting_source_usage (month, requests) VALUES (${month}, ${n})
+      ON CONFLICT (month) DO UPDATE
+        SET requests = prospecting_source_usage.requests + ${n}, updated_at = NOW()
+        WHERE prospecting_source_usage.requests + ${n} <= ${cap}
+      RETURNING requests
+    `
+    if (rows.length > 0) return { reserved: n, total: Number(rows[0].requests) }
+  }
+  return { reserved: 0, total: 0 }
+}
+
+async function releaseRequests(month: string, count: number): Promise<void> {
+  if (count <= 0) return
+  await sql`
+    UPDATE prospecting_source_usage
+    SET requests = GREATEST(requests - ${count}, 0), updated_at = NOW()
+    WHERE month = ${month}
+  `
+}
+
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  const cronSecret = process.env.CRON_SECRET
+  if (!cronSecret || request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -46,33 +81,42 @@ export async function GET(request: NextRequest) {
     const month = new Date().toISOString().slice(0, 7)
     const monthlyCap = intFromEnv('BRIGHTDATA_MONTHLY_REQUEST_CAP', 300)
 
-    const usedRows = await sql`SELECT requests FROM prospecting_source_usage WHERE month = ${month}`
-    const used = usedRows.length > 0 ? Number(usedRows[0].requests) : 0
-    const budget = Math.min(QUERY_TEMPLATES.length, monthlyCap - used)
-
-    if (budget <= 0) {
-      return NextResponse.json({ ok: true, skipped: 'monthly request cap reached', month, used, monthlyCap })
+    const { reserved, total } = await reserveRequests(month, QUERY_TEMPLATES.length, monthlyCap)
+    if (reserved === 0) {
+      return NextResponse.json({ ok: true, skipped: 'monthly request cap reached', month, monthlyCap })
     }
 
-    // Reserve the requests before spending them so a failed run can never exceed the cap.
-    await sql`
-      INSERT INTO prospecting_source_usage (month, requests) VALUES (${month}, ${budget})
-      ON CONFLICT (month) DO UPDATE
-        SET requests = prospecting_source_usage.requests + ${budget}, updated_at = NOW()
-    `
-
     const town = pickTownForToday(SOURCING_TOWNS)
+    const queries = QUERY_TEMPLATES.slice(0, reserved).map(t => t(town.town, town.state))
+
+    // Parallel, so total time is one request rather than the sum, and one failure keeps the other's results.
+    const outcomes = await Promise.allSettled(queries.map(q => searchGoogle(q, { apiKey, zone })))
+
+    const succeeded = outcomes.filter(o => o.status === 'fulfilled').length
+    const failedSearches = outcomes.length - succeeded
+
+    // Only successful requests count against the cap; Bright Data bills successful requests.
+    await releaseRequests(month, reserved - succeeded)
+    const monthlyUsed = total - (reserved - succeeded)
+
+    if (succeeded === 0) {
+      console.error('[cron/prospecting-source] all searches failed:', outcomes.map(o => (o.status === 'rejected' ? String(o.reason) : '')))
+      return NextResponse.json({ error: 'All Bright Data searches failed', failedSearches, month, monthlyUsed }, { status: 502 })
+    }
+
     const found = new Map<string, ReturnType<typeof toProspects>[number]>()
     let unrecognizedResponses = 0
 
-    for (const template of QUERY_TEMPLATES.slice(0, budget)) {
-      const query = template(town.town, town.state)
-      const { results, recognized } = await searchGoogle(query, { apiKey, zone })
-      if (!recognized) unrecognizedResponses++
-      for (const p of toProspects(results, town, query)) {
+    outcomes.forEach((outcome, i) => {
+      if (outcome.status === 'rejected') {
+        console.error('[cron/prospecting-source] search failed:', String(outcome.reason))
+        return
+      }
+      if (!outcome.value.recognized) unrecognizedResponses++
+      for (const p of toProspects(outcome.value.results, town, queries[i])) {
         if (!found.has(p.websiteUrl)) found.set(p.websiteUrl, p)
       }
-    }
+    })
 
     let inserted = 0
     let alreadyKnown = 0
@@ -82,7 +126,7 @@ export async function GET(request: NextRequest) {
 
       // website_url is unique, but older rows may be stored in a different URL form.
       const host = hostnameOf(p.websiteUrl) as string
-      const existing = await sql`SELECT id FROM prospect_watchlist WHERE website_url ILIKE ${'%' + host + '%'} LIMIT 1`
+      const existing = await sql`SELECT id FROM prospect_watchlist WHERE website_url ~* ${hostMatchPattern(host)} LIMIT 1`
       if (existing.length > 0) {
         alreadyKnown++
         continue
@@ -110,8 +154,9 @@ export async function GET(request: NextRequest) {
       ok: true,
       town: `${town.town}, ${town.state}`,
       market: town.market,
-      requestsSpent: budget,
-      monthlyUsed: used + budget,
+      requestsSpent: succeeded,
+      failedSearches,
+      monthlyUsed,
       monthlyCap,
       candidates: found.size,
       inserted,
