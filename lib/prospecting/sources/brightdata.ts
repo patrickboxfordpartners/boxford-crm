@@ -63,12 +63,12 @@ export function normalizeWebsiteUrl(url: string): string | null {
 
 /**
  * POSIX regex matching a stored website_url for exactly this host, in any of the forms older rows
- * may use (http or https, with or without "www.", with or without a path). Anchored so that
+ * may use (with or without http/https, "www.", or a path). Anchored so that
  * "rye.com" does not match "tiarye.com" or "rye.com.au".
  */
 export function hostMatchPattern(host: string): string {
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return `^https?://(www\\.)?${escaped}([/:?#]|$)`
+  return `^(https?://)?(www\\.)?${escaped}([/:?#]|$)`
 }
 
 export function cleanCompanyName(title: string, host: string): string {

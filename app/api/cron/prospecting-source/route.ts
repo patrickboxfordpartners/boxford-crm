@@ -25,23 +25,21 @@ function intFromEnv(name: string, fallback: number): number {
 }
 
 /**
- * Atomically reserve up to `wanted` requests against the monthly cap. The cap check and the
- * increment are a single statement, so overlapping invocations cannot both pass it. Falls back
- * to smaller reservations when only part of the wanted amount remains.
+ * Atomically reserve all `wanted` requests against the monthly cap. The cap check and the
+ * increment are a single statement, so overlapping invocations cannot both pass it.
  */
 async function reserveRequests(month: string, wanted: number, cap: number): Promise<{ reserved: number; total: number }> {
-  for (let n = wanted; n >= 1; n--) {
-    if (n > cap) continue
-    const rows = await sql`
-      INSERT INTO prospecting_source_usage (month, requests) VALUES (${month}, ${n})
-      ON CONFLICT (month) DO UPDATE
-        SET requests = prospecting_source_usage.requests + ${n}, updated_at = NOW()
-        WHERE prospecting_source_usage.requests + ${n} <= ${cap}
-      RETURNING requests
-    `
-    if (rows.length > 0) return { reserved: n, total: Number(rows[0].requests) }
-  }
-  return { reserved: 0, total: 0 }
+  const rows = await sql`
+    INSERT INTO prospecting_source_usage (month, requests)
+    SELECT ${month}, ${wanted} WHERE ${wanted} <= ${cap}
+    ON CONFLICT (month) DO UPDATE
+      SET requests = prospecting_source_usage.requests + ${wanted}, updated_at = NOW()
+      WHERE prospecting_source_usage.requests + ${wanted} <= ${cap}
+    RETURNING requests
+  `
+  return rows.length > 0
+    ? { reserved: wanted, total: Number(rows[0].requests) }
+    : { reserved: 0, total: 0 }
 }
 
 async function releaseRequests(month: string, count: number): Promise<void> {

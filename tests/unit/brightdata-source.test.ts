@@ -32,11 +32,18 @@ test('normalizes to an origin-only URL without www and drops blocked or invalid 
 
 test('host match pattern is anchored to the whole host', () => {
   const re = new RegExp(hostMatchPattern('rye.com'), 'i')
-  for (const stored of ['https://rye.com', 'http://www.rye.com', 'https://WWW.Rye.com/', 'https://rye.com/about?x=1', 'https://rye.com:8080/']) {
+  for (const stored of [
+    'https://rye.com', 'http://www.rye.com', 'https://WWW.Rye.com/', 'https://rye.com/about?x=1',
+    'https://rye.com:8080/', 'rye.com', 'WWW.Rye.com/', 'rye.com?x=1', 'www.rye.com#about',
+  ]) {
     assert.equal(re.test(stored), true, stored)
   }
   // Substring, suffix, and lookalike hosts must not match.
-  for (const stored of ['https://tiarye.com', 'https://rye.com.au', 'https://sub.rye.com', 'https://ryexcom', 'https://xrye.com/rye.com']) {
+  for (const stored of [
+    'https://tiarye.com', 'https://rye.com.au', 'https://sub.rye.com', 'https://ryexcom',
+    'https://xrye.com/rye.com', 'tiarye.com', 'rye.com.au', 'sub.rye.com', 'ryexcom',
+    'ftp://rye.com', 'https://other.com/rye.com',
+  ]) {
     assert.equal(re.test(stored), false, stored)
   }
   // Regex metacharacters in a host are escaped, not interpreted.
