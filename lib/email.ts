@@ -14,6 +14,10 @@ interface EmailParams {
   trackLinks?: 'None' | 'HtmlAndText' | 'HtmlOnly' | 'TextOnly'
   /** If provided, the sent email is logged to email_threads for this contact */
   contactId?: string
+  /** Extra Postmark headers, e.g. List-Unsubscribe */
+  headers?: Array<{ Name: string; Value: string }>
+  /** Postmark message stream; defaults to 'outbound' (transactional) */
+  messageStream?: string
 }
 
 export async function sendEmail({
@@ -27,6 +31,8 @@ export async function sendEmail({
   trackOpens = true,
   trackLinks = 'HtmlAndText',
   contactId,
+  headers,
+  messageStream = 'outbound',
 }: EmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const POSTMARK_API_KEY = process.env.POSTMARK_API_KEY
 
@@ -53,7 +59,8 @@ export async function sendEmail({
         Tag: tag,
         TrackOpens: trackOpens,
         TrackLinks: trackLinks,
-        MessageStream: 'outbound',
+        MessageStream: messageStream,
+        ...(headers && headers.length > 0 ? { Headers: headers } : {}),
       }),
     })
 
