@@ -7,11 +7,15 @@ function digest(value: string): Buffer {
 /**
  * Postmark can authenticate webhooks only with HTTP basic auth embedded in the webhook URL
  * (https://user:password@host/path); it does not sign requests or send custom headers.
- * When a secret is configured, the basic-auth password must match it. When none is configured,
+ * When a secret is configured, the basic-auth password must match it. When the variable is absent,
  * every request is accepted (the pre-existing behavior), so enforcement is opt-in.
+ *
+ * A variable that is present but blank (an empty or whitespace-only value) is a misconfiguration,
+ * not a choice to disable auth, so it rejects everything instead of silently failing open.
  */
 export function isWebhookAuthorized(authorizationHeader: string | null, secret: string | undefined): boolean {
-  if (!secret) return true
+  if (secret === undefined) return true
+  if (secret.trim() === '') return false
   if (!authorizationHeader?.startsWith('Basic ')) return false
 
   const decoded = Buffer.from(authorizationHeader.slice(6), 'base64').toString('utf8')

@@ -218,6 +218,18 @@ describe('POST /api/webhooks/prospecting/postmark', { concurrency: false }, () =
     assert.equal(calls.length, 0)
   })
 
+  test('a blank POSTMARK_WEBHOOK_SECRET fails closed, rejects everything, and says why', async (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
+    for (const blank of ['', '   ']) {
+      process.env.POSTMARK_WEBHOOK_SECRET = blank
+      for (const auth of [undefined, basic(''), basic(blank), basic('anything')]) {
+        assert.equal((await call({ RecordType: 'SpamComplaint' }, auth)).status, 401, `${JSON.stringify(blank)} / ${String(auth)}`)
+      }
+    }
+    assert.equal(calls.length, 0, 'nothing may be read or written')
+    assert.match(String(errors.mock.calls[0].arguments[0]), /set but blank/)
+  })
+
   test('with the right basic-auth password the event is processed', async () => {
     process.env.POSTMARK_WEBHOOK_SECRET = 'hook-secret'
     assert.equal((await call({ RecordType: 'SpamComplaint' }, basic('hook-secret'))).status, 200)

@@ -111,9 +111,17 @@ test('a postal address only counts when it has at least one real line', () => {
 test('webhook authorization is opt-in, uses basic-auth passwords, and rejects anything else', () => {
   const basic = (user: string, password: string) => `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
 
-  // No secret configured: accept everything, as before.
+  // Variable absent: auth is not configured, so accept everything, as before.
   assert.equal(isWebhookAuthorized(null, undefined), true)
-  assert.equal(isWebhookAuthorized('anything', ''), true)
+  assert.equal(isWebhookAuthorized('anything', undefined), true)
+
+  // Variable present but blank: a misconfiguration, so fail closed rather than silently disabling auth.
+  for (const blank of ['', ' ', '   ', '\t', '\n']) {
+    assert.equal(isWebhookAuthorized(null, blank), false, `no header, secret ${JSON.stringify(blank)}`)
+    assert.equal(isWebhookAuthorized('anything', blank), false, `junk header, secret ${JSON.stringify(blank)}`)
+    assert.equal(isWebhookAuthorized(basic('postmark', ''), blank), false, `empty password, secret ${JSON.stringify(blank)}`)
+    assert.equal(isWebhookAuthorized(basic('postmark', blank), blank), false, `matching blank password, secret ${JSON.stringify(blank)}`)
+  }
 
   // Secret configured: only the matching basic-auth password passes, whatever the username.
   assert.equal(isWebhookAuthorized(basic('postmark', 's3cret'), 's3cret'), true)

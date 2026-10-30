@@ -8,7 +8,11 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest) {
   // Enforced once POSTMARK_WEBHOOK_SECRET is set (as the basic-auth password in the Postmark webhook URL).
-  if (!isWebhookAuthorized(request.headers.get('authorization'), process.env.POSTMARK_WEBHOOK_SECRET)) {
+  const webhookSecret = process.env.POSTMARK_WEBHOOK_SECRET
+  if (!isWebhookAuthorized(request.headers.get('authorization'), webhookSecret)) {
+    if (webhookSecret !== undefined && webhookSecret.trim() === '') {
+      console.error('[webhook/prospecting/postmark] POSTMARK_WEBHOOK_SECRET is set but blank, so every request is rejected. Remove it or give it a value.')
+    }
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
