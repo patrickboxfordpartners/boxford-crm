@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 type Outcome = 'ok' | 'invalid' | 'unconfigured' | 'error'
 
-async function processUnsubscribe(token: string | null, source: 'link' | 'one-click'): Promise<Outcome> {
+async function processUnsubscribe(token: string | null, source: 'post'): Promise<Outcome> {
   const secret = process.env.UNSUBSCRIBE_SECRET
   if (!secret) return 'unconfigured'
   if (!token) return 'invalid'
@@ -84,23 +84,47 @@ const FAILURE_PAGES: Record<Exclude<Outcome, 'ok'>, [string, string, number]> = 
   error: ['Something went wrong', 'We could not process this right now. Reply to the email and ask to be removed, and it will be done.', 500],
 }
 
-// Link click. Public by design: opting out must not require a login.
+// Link click. Public by design: opting out must not require a login. A GET only asks for confirmation
+// and changes nothing, because mail scanners and link previews fetch links without anyone clicking.
 export async function GET(request: NextRequest) {
   const token = new URL(request.url).searchParams.get('t')
-  const outcome = await processUnsubscribe(token, 'link')
+  const secret = process.env.UNSUBSCRIBE_SECRET
 
-  if (outcome === 'ok') {
-    return htmlPage('You have been unsubscribed', 'You will not receive any more email from us. If this was a mistake, just reply to any earlier message.', 200)
+  if (!secret) {
+    const [heading, message, status] = FAILURE_PAGES.unconfigured
+    return htmlPage(heading, message, status)
   }
-  const [heading, message, status] = FAILURE_PAGES[outcome]
-  return htmlPage(heading, message, status)
+  if (!token || !verifyUnsubscribeToken(token, secret)) {
+    const [heading, message, status] = FAILURE_PAGES.invalid
+    return htmlPage(heading, message, status)
+  }
+
+  return htmlPage(
+    'Unsubscribe from these emails?',
+    `Press the button to stop receiving email from us.
+    <form method="post" action="/api/unsubscribe?t=${encodeURIComponent(token)}" style="margin-top:20px;">
+      <button type="submit" style="padding:10px 20px;font-size:15px;border:0;border-radius:6px;background:#111827;color:#fff;cursor:pointer;">Unsubscribe</button>
+    </form>`,
+    200
+  )
 }
 
-// RFC 8058 one-click unsubscribe, sent by mail clients that read the List-Unsubscribe-Post header.
+// Handles both the RFC 8058 one-click request from mail clients (which read the List-Unsubscribe-Post
+// header) and the confirmation form above. Browsers get a page; mail clients and other services
+// (such as drip-engine forwarding an opt-out) get JSON.
 export async function POST(request: NextRequest) {
   const token = new URL(request.url).searchParams.get('t')
-  const outcome = await processUnsubscribe(token, 'one-click')
+  const outcome = await processUnsubscribe(token, 'post')
+  const wantsHtml = (request.headers.get('accept') ?? '').includes('text/html')
 
-  if (outcome === 'ok') return NextResponse.json({ ok: true })
+  if (outcome === 'ok') {
+    return wantsHtml
+      ? htmlPage('You have been unsubscribed', 'You will not receive any more email from us. If this was a mistake, just reply to any earlier message.', 200)
+      : NextResponse.json({ ok: true })
+  }
+  if (wantsHtml) {
+    const [heading, message, status] = FAILURE_PAGES[outcome]
+    return htmlPage(heading, message, status)
+  }
   return NextResponse.json({ error: outcome }, { status: outcome === 'invalid' ? 400 : 500 })
 }

@@ -6,10 +6,12 @@ import {
   buildComplianceFooter,
   buildUnsubscribeHeaders,
   buildUnsubscribeUrl,
+  hasPostalAddress,
   normalizeEmail,
   signUnsubscribeToken,
   verifyUnsubscribeToken,
 } from '../../lib/prospecting/compliance.ts'
+import { isWebhookAuthorized, suppressionReason } from '../../lib/prospecting/webhook.ts'
 
 const SECRET = 'test-secret-value'
 
@@ -95,6 +97,45 @@ test('appending is idempotent and does not invent a plain-text part', () => {
   // No stored text version means HTML only, never a text part made of just the footer.
   assert.equal(appendComplianceFooter({ html: '<p>Hi</p>', text: null }, footer).text, '')
   assert.equal(appendComplianceFooter({ html: '<p>Hi</p>' }, footer).text, '')
+})
+
+test('a postal address only counts when it has at least one real line', () => {
+  assert.equal(hasPostalAddress('1 Main St'), true)
+  assert.equal(hasPostalAddress('1 Main St | Boston, MA 02110'), true)
+  assert.equal(hasPostalAddress('\n1 Main St\n'), true)
+  for (const blank of [undefined, '', '   ', '|', ' | | ', '\n\n', ' \n | \n ']) {
+    assert.equal(hasPostalAddress(blank), false, JSON.stringify(blank))
+  }
+})
+
+test('webhook authorization is opt-in, uses basic-auth passwords, and rejects anything else', () => {
+  const basic = (user: string, password: string) => `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
+
+  // No secret configured: accept everything, as before.
+  assert.equal(isWebhookAuthorized(null, undefined), true)
+  assert.equal(isWebhookAuthorized('anything', ''), true)
+
+  // Secret configured: only the matching basic-auth password passes, whatever the username.
+  assert.equal(isWebhookAuthorized(basic('postmark', 's3cret'), 's3cret'), true)
+  assert.equal(isWebhookAuthorized(basic('', 's3cret'), 's3cret'), true)
+  assert.equal(isWebhookAuthorized(basic('postmark', 's3cret:with:colons'), 's3cret:with:colons'), true)
+  for (const header of [null, '', 'Bearer s3cret', basic('postmark', 'wrong'), basic('postmark', ''), 'Basic', 'Basic !!!', `Basic ${Buffer.from('nocolon').toString('base64')}`]) {
+    assert.equal(isWebhookAuthorized(header, 's3cret'), false, String(header))
+  }
+})
+
+test('only events that mean "never email again" produce a suppression reason', () => {
+  assert.equal(suppressionReason({ RecordType: 'SpamComplaint' }), 'spam_complaint')
+  assert.equal(suppressionReason({ RecordType: 'Bounce', Type: 'HardBounce' }), 'hard_bounce')
+  assert.equal(suppressionReason({ RecordType: 'Bounce', Type: 'BadEmailAddress', Inactive: true }), 'hard_bounce')
+  assert.equal(suppressionReason({ RecordType: 'SubscriptionChange', SuppressSending: true }), 'unsubscribed')
+
+  assert.equal(suppressionReason({ RecordType: 'Bounce', Type: 'SoftBounce', Inactive: false }), null)
+  assert.equal(suppressionReason({ RecordType: 'Bounce', Type: 'Transient' }), null)
+  assert.equal(suppressionReason({ RecordType: 'SubscriptionChange', SuppressSending: false }), null)
+  for (const RecordType of ['Open', 'Click', 'Delivery', undefined]) {
+    assert.equal(suppressionReason({ RecordType, Type: 'HardBounce', Inactive: true, SuppressSending: true }), null, String(RecordType))
+  }
 })
 
 test('one-click headers follow RFC 8058 and use only an https target', () => {
