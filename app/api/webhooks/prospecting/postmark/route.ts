@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { suppressEmail } from '@/lib/prospecting/suppression'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,6 +39,13 @@ export async function POST(request: NextRequest) {
       INSERT INTO outreach_engagement (outreach_id, prospect_id, event_type, event_data)
       VALUES (${item.id}, ${item.prospect_id}, ${eventType}, ${JSON.stringify(body)})
     `
+
+    // Never email these addresses again. Soft bounces are transient, so only hard bounces count.
+    if (eventType === 'spam_complaint') {
+      await suppressEmail(item.to_email, 'spam_complaint', 'postmark')
+    } else if (eventType === 'bounce' && body.Type === 'HardBounce') {
+      await suppressEmail(item.to_email, 'hard_bounce', 'postmark')
+    }
 
     // On bounce or spam complaint, pause the prospect
     if (eventType === 'bounce' || eventType === 'spam_complaint') {

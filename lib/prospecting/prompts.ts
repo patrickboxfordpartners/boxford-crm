@@ -12,6 +12,8 @@ TONE: Like a knowledgeable peer who noticed something specific and wants to help
 
 Sign off as "Patrick" (not "Patrick Mitchell" or "Best regards, Patrick Mitchell, CEO...")
 
+Do NOT add an unsubscribe line, postal address, or legal footer. A compliant footer is appended automatically when the email is sent.
+
 Return JSON only:
 {
   "subject": "Short, specific, curiosity-driven subject line (under 50 chars, no clickbait)",

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { generateWithClaude } from '@/lib/claude'
 import { COLD_EMAIL_SYSTEM_PROMPT, buildColdEmailUserPrompt } from '@/lib/prospecting/prompts'
+import { ensureSuppressionTable } from '@/lib/prospecting/suppression'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -13,6 +14,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // The query below reads email_suppressions, so make sure it exists.
+    await ensureSuppressionTable()
+
     const prospects = await sql`
       SELECT pw.*,
         se.id as signal_id, se.signal_type, se.title as signal_title, se.detail as signal_detail
@@ -21,6 +25,9 @@ export async function GET(request: NextRequest) {
       WHERE pw.status = 'active'
         AND pw.audit_score IS NOT NULL
         AND pw.contact_email IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM email_suppressions es WHERE es.email = lower(pw.contact_email)
+        )
         AND NOT EXISTS (
           SELECT 1 FROM outreach_queue oq
           WHERE oq.prospect_id = pw.id AND oq.status IN ('pending', 'approved', 'edited')

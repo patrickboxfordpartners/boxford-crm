@@ -5,6 +5,7 @@ const isPublicRoute = createRouteMatcher([
   '/sign-up(.*)',
   '/portal/(.*)',        // client portal — token-based auth handled in route
   '/proposals/(.*)',     // proposal documents — shareable links
+  '/api/unsubscribe',    // email opt-out — must work without a login, authenticated by signed token
   '/api/proposals/deposit', // deposit checkout — client-facing
   '/api/proposals/view/(.*)', // view tracking — client-facing redirect
   '/api/proposals/final-payment', // final payment — client-facing
