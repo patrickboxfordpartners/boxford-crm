@@ -16,6 +16,7 @@ const dependencies = new Map([
   ['@/lib/email', stub('email.mjs')],
   ['@/lib/prospecting/compliance', real('lib/prospecting/compliance.ts')],
   ['@/lib/prospecting/suppression', real('lib/prospecting/suppression.ts')],
+  ['@/lib/prospecting/webhook', real('lib/prospecting/webhook.ts')],
 ])
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -24,12 +25,13 @@ const hooks = registerHooks({
   },
 })
 const unsubscribe = await import('../../app/api/unsubscribe/route.ts')
+const webhook = await import('../../app/api/webhooks/prospecting/postmark/route.ts')
 const send = await import('../../app/api/prospecting/outreach/[id]/send/route.ts').finally(() => hooks.deregister())
 
 const SECRET = 'route-test-secret'
 const ENV_KEYS = [
   'UNSUBSCRIBE_SECRET', 'COMPANY_POSTAL_ADDRESS', 'APP_BASE_URL', 'POSTMARK_OUTREACH_STREAM',
-  'DRIP_ENGINE_URL', 'DRIP_ENGINE_API_KEY',
+  'DRIP_ENGINE_URL', 'DRIP_ENGINE_API_KEY', 'POSTMARK_WEBHOOK_SECRET',
 ] as const
 
 type Call = { text: string; values: unknown[] }
@@ -40,7 +42,7 @@ function installEnv() {
   previousEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
   for (const k of ENV_KEYS) delete process.env[k]
   process.env.UNSUBSCRIBE_SECRET = SECRET
-  process.env.COMPANY_POSTAL_ADDRESS = '345 California St | Suite 600 | San Francisco, CA 94104'
+  process.env.COMPANY_POSTAL_ADDRESS = '345 California Street, Suite 600 | San Francisco, CA 94104'
   process.env.APP_BASE_URL = 'https://crm.test'
 }
 
@@ -56,7 +58,7 @@ function restoreEnv() {
 
 const has = (needle: string) => calls.filter(c => c.text.includes(needle))
 
-describe('GET/POST /api/unsubscribe', { concurrency: false }, () => {
+describe('/api/unsubscribe', { concurrency: false }, () => {
   let failSuppression = false
 
   beforeEach(() => {
@@ -72,20 +74,39 @@ describe('GET/POST /api/unsubscribe', { concurrency: false }, () => {
   })
   afterEach(restoreEnv)
 
-  const req = (token?: string) =>
-    ({ url: `https://crm.test/api/unsubscribe${token === undefined ? '' : `?t=${encodeURIComponent(token)}`}` }) as unknown as NextRequest
+  const url = (token?: string) => `https://crm.test/api/unsubscribe${token === undefined ? '' : `?t=${encodeURIComponent(token)}`}`
+  const get = (token?: string) => unsubscribe.GET({ url: url(token) } as unknown as NextRequest) as Promise<Response>
+  const post = (token?: string, accept?: string) =>
+    unsubscribe.POST({ url: url(token), headers: new Headers(accept ? { accept } : {}) } as unknown as NextRequest)
   const validToken = () => signUnsubscribeToken('Jane@Example.com', SECRET)
 
-  test('a link click suppresses the normalized address, disqualifies matching prospects, and confirms', async () => {
-    const res = (await unsubscribe.GET(req(validToken()))) as Response
+  test('a link click only asks for confirmation and writes nothing', async () => {
+    const res = await get(validToken())
     assert.equal(res.status, 200)
     assert.match(res.headers.get('content-type') ?? '', /text\/html/)
     assert.equal(res.headers.get('cache-control'), 'no-store')
+    const html = await res.text()
+    assert.match(html, /Unsubscribe from these emails\?/)
+    assert.match(html, /<form method="post" action="\/api\/unsubscribe\?t=/)
+    assert.doesNotMatch(html, /You have been unsubscribed/)
+    assert.equal(has('email_suppressions').length, 0, 'a prefetching mail scanner must not unsubscribe anyone')
+    assert.equal(has('prospect_watchlist').length, 0)
+  })
+
+  test('repeated GETs, as from a link scanner, still change nothing', async () => {
+    for (let i = 0; i < 3; i++) await get(validToken())
+    assert.equal(has('email_suppressions').length, 0)
+  })
+
+  test('the confirmation form POST suppresses the normalized address, disqualifies prospects, and shows a page', async () => {
+    const res = (await post(validToken(), 'text/html,application/xhtml+xml')) as unknown as Response
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get('content-type') ?? '', /text\/html/)
     assert.match(await res.text(), /You have been unsubscribed/)
 
     const insert = has('INSERT INTO email_suppressions')
     assert.equal(insert.length, 1)
-    assert.deepEqual(insert[0].values, ['jane@example.com', 'unsubscribed', 'link'])
+    assert.deepEqual(insert[0].values, ['jane@example.com', 'unsubscribed', 'post'])
 
     const update = has('UPDATE prospect_watchlist')
     assert.equal(update.length, 1)
@@ -93,20 +114,21 @@ describe('GET/POST /api/unsubscribe', { concurrency: false }, () => {
     assert.deepEqual(update[0].values, ['jane@example.com'])
   })
 
-  test('the RFC 8058 one-click POST suppresses with the one-click source', async () => {
-    const res = await unsubscribe.POST(req(validToken()))
+  test('the RFC 8058 one-click POST from a mail client or another service gets JSON', async () => {
+    const res = await post(validToken())
     assert.equal(res.status, 200)
     assert.deepEqual(await res.json(), { ok: true })
-    assert.deepEqual(has('INSERT INTO email_suppressions')[0].values, ['jane@example.com', 'unsubscribed', 'one-click'])
+    assert.equal(has('INSERT INTO email_suppressions').length, 1)
   })
 
-  test('forged, missing, or malformed tokens are rejected and write nothing', async () => {
+  test('forged, missing, or malformed tokens are rejected everywhere and write nothing', async () => {
     const tampered = `${Buffer.from('victim@example.com').toString('base64url')}.${validToken().split('.')[1]}`
     for (const token of [tampered, 'garbage', '', undefined]) {
-      const get = (await unsubscribe.GET(req(token))) as Response
-      assert.equal(get.status, 400)
-      assert.match(await get.text(), /not valid/)
-      assert.equal((await unsubscribe.POST(req(token))).status, 400)
+      const page = await get(token)
+      assert.equal(page.status, 400)
+      assert.match(await page.text(), /not valid/)
+      assert.equal((await post(token)).status, 400)
+      assert.equal(((await post(token, 'text/html')) as unknown as Response).status, 400)
     }
     assert.equal(has('email_suppressions').length, 0)
     assert.equal(has('prospect_watchlist').length, 0)
@@ -115,15 +137,15 @@ describe('GET/POST /api/unsubscribe', { concurrency: false }, () => {
   test('with no UNSUBSCRIBE_SECRET configured it refuses rather than trusting any token', async () => {
     const token = validToken()
     delete process.env.UNSUBSCRIBE_SECRET
-    assert.equal(((await unsubscribe.GET(req(token))) as Response).status, 500)
-    assert.equal((await unsubscribe.POST(req(token))).status, 500)
+    assert.equal((await get(token)).status, 500)
+    assert.equal((await post(token)).status, 500)
     assert.equal(has('INSERT INTO email_suppressions').length, 0)
   })
 
   test('if the suppression cannot be recorded it reports failure and does not claim success', async (t) => {
     t.mock.method(console, 'error', () => {})
     failSuppression = true
-    const res = (await unsubscribe.GET(req(validToken()))) as Response
+    const res = (await post(validToken(), 'text/html')) as unknown as Response
     assert.equal(res.status, 500)
     assert.doesNotMatch(await res.text(), /You have been unsubscribed/)
     assert.equal(has('UPDATE prospect_watchlist').length, 0)
@@ -135,17 +157,139 @@ describe('GET/POST /api/unsubscribe', { concurrency: false }, () => {
     t.mock.method(console, 'error', () => {})
 
     const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
-    assert.equal(((await unsubscribe.GET(req(validToken()))) as Response).status, 200)
+    assert.equal((await post(validToken())).status, 200)
     assert.equal(fetchMock.mock.callCount(), 1)
-    const [url, init] = fetchMock.mock.calls[0].arguments as [string, RequestInit]
-    assert.equal(url, 'https://drip.test/api/drip/cancel')
+    const [dripUrl, init] = fetchMock.mock.calls[0].arguments as [string, RequestInit]
+    assert.equal(dripUrl, 'https://drip.test/api/drip/cancel')
     assert.deepEqual(JSON.parse(init.body as string), {
       product: 'boxford-outbound', sequence: 'cold-outreach-follow-up', email: 'jane@example.com',
     })
 
     fetchMock.mock.restore()
     t.mock.method(globalThis, 'fetch', async () => { throw new Error('drip down') })
-    assert.equal(((await unsubscribe.GET(req(validToken()))) as Response).status, 200)
+    assert.equal((await post(validToken())).status, 200)
+  })
+
+  test('a GET never calls the drip engine', async (t) => {
+    process.env.DRIP_ENGINE_URL = 'https://drip.test'
+    process.env.DRIP_ENGINE_API_KEY = 'drip-key'
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
+    await get(validToken())
+    assert.equal(fetchMock.mock.callCount(), 0)
+  })
+})
+
+describe('POST /api/webhooks/prospecting/postmark', { concurrency: false }, () => {
+  let failSuppression = false
+  const outreachRow = { id: 'o1', prospect_id: 'p1', to_email: 'Jane@Example.com' }
+
+  beforeEach(() => {
+    installEnv()
+    calls = []
+    failSuppression = false
+    __setSql(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const text = strings.join('?')
+      calls.push({ text, values })
+      if (text.includes('FROM outreach_queue')) return [outreachRow]
+      if (text.includes('INSERT INTO email_suppressions') && failSuppression) throw new Error('db down')
+      return []
+    })
+  })
+  afterEach(restoreEnv)
+
+  const call = (body: Record<string, unknown>, authorization?: string) =>
+    webhook.POST({
+      headers: new Headers(authorization ? { authorization } : {}),
+      json: async () => ({ MessageID: 'm-1', Tag: 'prospecting-outreach', ...body }),
+    } as unknown as NextRequest)
+  const basic = (password: string) => `Basic ${Buffer.from(`postmark:${password}`).toString('base64')}`
+  const suppressions = () => has('INSERT INTO email_suppressions').map(c => c.values)
+
+  test('without POSTMARK_WEBHOOK_SECRET it accepts requests, as before', async () => {
+    assert.equal((await call({ RecordType: 'Open' })).status, 200)
+    assert.equal(has('INSERT INTO outreach_engagement').length, 1)
+  })
+
+  test('with POSTMARK_WEBHOOK_SECRET set it rejects missing or wrong credentials before touching anything', async () => {
+    process.env.POSTMARK_WEBHOOK_SECRET = 'hook-secret'
+    for (const auth of [undefined, 'Bearer hook-secret', basic('wrong'), 'Basic !!!notbase64']) {
+      assert.equal((await call({ RecordType: 'SpamComplaint' }, auth)).status, 401, String(auth))
+    }
+    assert.equal(calls.length, 0)
+  })
+
+  test('a blank POSTMARK_WEBHOOK_SECRET fails closed, rejects everything, and says why', async (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
+    for (const blank of ['', '   ']) {
+      process.env.POSTMARK_WEBHOOK_SECRET = blank
+      for (const auth of [undefined, basic(''), basic(blank), basic('anything')]) {
+        assert.equal((await call({ RecordType: 'SpamComplaint' }, auth)).status, 401, `${JSON.stringify(blank)} / ${String(auth)}`)
+      }
+    }
+    assert.equal(calls.length, 0, 'nothing may be read or written')
+    assert.match(String(errors.mock.calls[0].arguments[0]), /set but blank/)
+  })
+
+  test('with the right basic-auth password the event is processed', async () => {
+    process.env.POSTMARK_WEBHOOK_SECRET = 'hook-secret'
+    assert.equal((await call({ RecordType: 'SpamComplaint' }, basic('hook-secret'))).status, 200)
+    assert.deepEqual(suppressions(), [['jane@example.com', 'spam_complaint', 'postmark']])
+  })
+
+  test('a failed suppression write returns an error so Postmark retries, and writes nothing else first', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    failSuppression = true
+    const res = await call({ RecordType: 'SpamComplaint' })
+    assert.equal(res.status, 500)
+    assert.equal(has('INSERT INTO outreach_engagement').length, 0, 'a retry must not duplicate engagement rows')
+    assert.equal(has('UPDATE prospect_watchlist').length, 0)
+  })
+
+  test('hard bounces, and bounces where Postmark deactivated the address, are suppressed and the prospect paused', async () => {
+    await call({ RecordType: 'Bounce', Type: 'HardBounce' })
+    await call({ RecordType: 'Bounce', Type: 'BadEmailAddress', Inactive: true })
+    assert.equal(suppressions().length, 2)
+    assert.ok(suppressions().every(v => v[1] === 'hard_bounce'))
+    assert.equal(has('UPDATE prospect_watchlist').length, 2)
+  })
+
+  test('soft and transient bounces that left the address active are logged but not suppressed', async () => {
+    await call({ RecordType: 'Bounce', Type: 'SoftBounce', Inactive: false })
+    await call({ RecordType: 'Bounce', Type: 'Transient' })
+    assert.equal(suppressions().length, 0)
+    assert.equal(has('INSERT INTO outreach_engagement').length, 2)
+  })
+
+  test('a recipient unsubscribing through Postmark itself is suppressed and paused, with no engagement row', async () => {
+    const res = await call({ RecordType: 'SubscriptionChange', SuppressSending: true })
+    assert.equal(res.status, 200)
+    assert.deepEqual(suppressions(), [['jane@example.com', 'unsubscribed', 'postmark']])
+    assert.equal(has('INSERT INTO outreach_engagement').length, 0)
+    assert.equal(has('UPDATE prospect_watchlist').length, 1)
+  })
+
+  test('a re-subscribe event changes nothing', async () => {
+    await call({ RecordType: 'SubscriptionChange', SuppressSending: false })
+    assert.equal(suppressions().length, 0)
+    assert.equal(has('UPDATE prospect_watchlist').length, 0)
+  })
+
+  test('opens, clicks, and deliveries never suppress, even with stray fields', async () => {
+    for (const RecordType of ['Open', 'Click', 'Delivery']) await call({ RecordType, Inactive: true, Type: 'HardBounce' })
+    assert.equal(suppressions().length, 0)
+  })
+
+  test('suppression is keyed to the recipient on record, not to any address in the request body', async () => {
+    await call({ RecordType: 'SpamComplaint', Email: 'victim@example.com' })
+    assert.equal(suppressions()[0][0], 'jane@example.com')
+  })
+
+  test('the drip cancel uses the normalized address', async (t) => {
+    process.env.DRIP_ENGINE_URL = 'https://drip.test'
+    process.env.DRIP_ENGINE_API_KEY = 'drip-key'
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
+    await call({ RecordType: 'SpamComplaint' })
+    assert.equal(JSON.parse((fetchMock.mock.calls[0].arguments[1] as RequestInit).body as string).email, 'jane@example.com')
   })
 })
 
@@ -202,6 +346,26 @@ describe('POST /api/prospecting/outreach/[id]/send', { concurrency: false }, () 
     assert.equal(statusUpdates().length, 0)
   })
 
+  test('a blank or separator-only postal address counts as missing', async () => {
+    for (const blank of ['', '   ', ' | | ', '\n\n']) {
+      process.env.COMPANY_POSTAL_ADDRESS = blank
+      const res = await call()
+      assert.equal(res.status, 500, JSON.stringify(blank))
+      assert.deepEqual((await res.json()).missing, ['COMPANY_POSTAL_ADDRESS'])
+    }
+    assert.equal(sent.length, 0)
+    assert.equal(statusUpdates().length, 0)
+  })
+
+  test('refuses a non-https APP_BASE_URL, because one-click unsubscribe requires https', async () => {
+    process.env.APP_BASE_URL = 'http://crm.test'
+    const res = await call()
+    assert.equal(res.status, 500)
+    assert.match((await res.json()).error, /https/)
+    assert.equal(sent.length, 0)
+    assert.equal(statusUpdates().length, 0)
+  })
+
   test('skips a suppressed recipient without sending', async () => {
     suppressed = true
     const res = await call()
@@ -218,7 +382,7 @@ describe('POST /api/prospecting/outreach/[id]/send', { concurrency: false }, () 
 
     const email = sent[0] as { htmlBody: string; textBody: string; headers: Array<{ Name: string; Value: string }>; messageStream: string; tag: string }
     assert.match(email.htmlBody, /commercial message from Boxford Partners LLC/)
-    assert.match(email.htmlBody, /345 California St<br>Suite 600<br>San Francisco, CA 94104/)
+    assert.match(email.htmlBody, /345 California Street, Suite 600<br>San Francisco, CA 94104/)
     assert.match(email.textBody, /^Hello/)
     assert.match(email.textBody, /San Francisco, CA 94104/)
     assert.equal(email.messageStream, 'outbound')
@@ -229,8 +393,7 @@ describe('POST /api/prospecting/outreach/[id]/send', { concurrency: false }, () 
     const token = decodeURIComponent(new URL(link!).searchParams.get('t')!)
     assert.equal(verifyUnsubscribeToken(token, SECRET), 'jane@example.com')
 
-    const listUnsubscribe = email.headers.find(h => h.Name === 'List-Unsubscribe')?.Value
-    assert.equal(listUnsubscribe, `<${link}>`)
+    assert.equal(email.headers.find(h => h.Name === 'List-Unsubscribe')?.Value, `<${link}>`)
     assert.equal(email.headers.find(h => h.Name === 'List-Unsubscribe-Post')?.Value, 'List-Unsubscribe=One-Click')
 
     assert.match(statusUpdates()[0], /status = 'sent'/)
@@ -257,6 +420,17 @@ describe('POST /api/prospecting/outreach/[id]/send', { concurrency: false }, () 
     item.text_body = null
     await call()
     assert.equal((sent[0] as { textBody?: string }).textBody, undefined)
+  })
+
+  test('follow-ups are enrolled under the normalized address that the cancel paths use', async (t) => {
+    process.env.DRIP_ENGINE_URL = 'https://drip.test'
+    process.env.DRIP_ENGINE_API_KEY = 'drip-key'
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
+    await call()
+    assert.equal(fetchMock.mock.callCount(), 1)
+    const [enqueueUrl, init] = fetchMock.mock.calls[0].arguments as [string, RequestInit]
+    assert.equal(enqueueUrl, 'https://drip.test/api/drip/enqueue')
+    assert.equal(JSON.parse(init.body as string).email, 'jane@example.com')
   })
 
   test('a failed send is recorded as failed, never as sent, and is not enrolled in follow-ups', async (t) => {

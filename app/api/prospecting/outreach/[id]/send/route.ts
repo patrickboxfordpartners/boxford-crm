@@ -7,6 +7,8 @@ import {
   buildComplianceFooter,
   buildUnsubscribeHeaders,
   buildUnsubscribeUrl,
+  hasPostalAddress,
+  normalizeEmail,
   signUnsubscribeToken,
 } from '@/lib/prospecting/compliance'
 import { isSuppressed } from '@/lib/prospecting/suppression'
@@ -36,10 +38,16 @@ export async function POST(request: NextRequest, { params }: Props) {
   const postalAddress = process.env.COMPANY_POSTAL_ADDRESS
   const missing = [
     !unsubscribeSecret && 'UNSUBSCRIBE_SECRET',
-    !postalAddress && 'COMPANY_POSTAL_ADDRESS',
+    !hasPostalAddress(postalAddress) && 'COMPANY_POSTAL_ADDRESS',
   ].filter(Boolean)
-  if (!unsubscribeSecret || !postalAddress) {
+  if (!unsubscribeSecret || !hasPostalAddress(postalAddress)) {
     return NextResponse.json({ error: 'Outreach compliance is not configured', missing }, { status: 500 })
+  }
+
+  // RFC 8058 one-click unsubscribe requires an HTTPS target.
+  const baseUrl = process.env.APP_BASE_URL || DEFAULT_BASE_URL
+  if (!baseUrl.startsWith('https://')) {
+    return NextResponse.json({ error: 'APP_BASE_URL must start with https://' }, { status: 500 })
   }
 
   if (await isSuppressed(item.to_email)) {
@@ -53,10 +61,7 @@ export async function POST(request: NextRequest, { params }: Props) {
 
   const subject = item.edited_subject || item.subject
 
-  const unsubscribeUrl = buildUnsubscribeUrl(
-    process.env.APP_BASE_URL || DEFAULT_BASE_URL,
-    signUnsubscribeToken(item.to_email, unsubscribeSecret)
-  )
+  const unsubscribeUrl = buildUnsubscribeUrl(baseUrl, signUnsubscribeToken(item.to_email, unsubscribeSecret))
   // The stored plain-text version no longer matches an edited HTML body, so drop it in that case.
   const { html: htmlBody, text: textBody } = appendComplianceFooter(
     { html: item.edited_body || item.html_body, text: item.edited_body ? null : item.text_body },
@@ -104,7 +109,8 @@ export async function POST(request: NextRequest, { params }: Props) {
           body: JSON.stringify({
             product: 'boxford-outbound',
             sequence: 'cold-outreach-follow-up',
-            email: item.to_email,
+            // Same canonical form the unsubscribe and bounce paths use when cancelling.
+            email: normalizeEmail(item.to_email),
             name: item.to_name || prospect?.contact_name || '',
             metadata: {
               company_name: prospect?.company_name || '',

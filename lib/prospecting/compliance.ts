@@ -51,6 +51,16 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
+/** Splits a postal address on newlines or pipes and drops blank segments. */
+export function splitAddressLines(address: string): string[] {
+  return address.split(/\r?\n|\s*\|\s*/).map(l => l.trim()).filter(Boolean)
+}
+
+/** True only when the address has at least one real line, so blank or separator-only values do not count. */
+export function hasPostalAddress(address: string | undefined): address is string {
+  return !!address && splitAddressLines(address).length > 0
+}
+
 export interface ComplianceFooter {
   html: string
   text: string
@@ -62,7 +72,7 @@ export function buildComplianceFooter(params: {
   senderName?: string
 }): ComplianceFooter {
   const sender = params.senderName ?? 'Boxford Partners LLC'
-  const addressLines = params.postalAddress.split(/\r?\n|\s*\|\s*/).map(l => l.trim()).filter(Boolean)
+  const addressLines = splitAddressLines(params.postalAddress)
 
   const html =
     `${COMPLIANCE_FOOTER_MARKER}` +

@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
         AND pw.audit_score IS NOT NULL
         AND pw.contact_email IS NOT NULL
         AND NOT EXISTS (
-          SELECT 1 FROM email_suppressions es WHERE es.email = lower(pw.contact_email)
+          SELECT 1 FROM email_suppressions es WHERE es.email = lower(trim(pw.contact_email))
         )
         AND NOT EXISTS (
           SELECT 1 FROM outreach_queue oq
