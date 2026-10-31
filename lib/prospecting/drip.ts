@@ -1,3 +1,5 @@
+import { describeError, redactSecrets } from './errors.ts'
+
 export type DripResult = { ok: true } | { ok: false; reason: string }
 
 /**
@@ -38,16 +40,17 @@ export async function enrollInDrip(params: {
     })
     if (res.ok) return { ok: true }
 
-    // Keep only the drip engine's short error message, never the whole body.
+    // Keep only the drip engine's short error message, never the whole body, and never the key.
     let detail = ''
     try {
       const json = (await res.json()) as { error?: unknown }
-      if (typeof json.error === 'string') detail = json.error.slice(0, 200)
+      if (typeof json.error === 'string') detail = redactSecrets(json.error.slice(0, 200), [apiKey])
     } catch {
       // Not JSON; the status alone is enough.
     }
     return { ok: false, reason: `${url.host} answered HTTP ${res.status}${detail ? `: ${detail}` : ''}` }
   } catch (error) {
-    return { ok: false, reason: `request to ${url.host} failed: ${error instanceof Error ? error.message : String(error)}` }
+    // Include the underlying cause (DNS, refused connection, timeout), not just "fetch failed".
+    return { ok: false, reason: `request to ${url.host} failed: ${describeError(error, [apiKey])}` }
   }
 }

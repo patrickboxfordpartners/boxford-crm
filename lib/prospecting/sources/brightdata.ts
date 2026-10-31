@@ -1,3 +1,5 @@
+import { describeError, redactSecrets } from '../errors.ts'
+
 export interface SourcingTown {
   town: string
   state: string
@@ -140,14 +142,32 @@ export async function searchGoogle(
   const doFetch = opts.fetchImpl ?? fetch
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=en&gl=us&num=20&brd_json=1`
 
-  const res = await doFetch(SERP_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${opts.apiKey}` },
-    body: JSON.stringify({ zone: opts.zone, url: googleUrl, format: 'raw' }),
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
-  })
+  let res: Response
+  try {
+    res = await doFetch(SERP_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${opts.apiKey}` },
+      body: JSON.stringify({ zone: opts.zone, url: googleUrl, format: 'raw' }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
+    })
+  } catch (error) {
+    // Include the underlying cause (DNS, refused connection, timeout), not just "fetch failed".
+    throw new Error(`Bright Data SERP request failed: ${describeError(error, [opts.apiKey])}`)
+  }
 
-  if (!res.ok) throw new Error(`Bright Data SERP request failed with HTTP ${res.status}`)
+  if (!res.ok) {
+    // Bright Data explains most rejections (unknown zone, bad credentials, plan limits) in a header or
+    // the body. Keep a short, redacted piece of it so the failure can be diagnosed from the logs.
+    const header = res.headers.get('x-brd-err-msg') ?? res.headers.get('x-brd-error') ?? res.headers.get('x-luminati-error')
+    let body = ''
+    try {
+      body = (await res.text()).replace(/\s+/g, ' ').trim().slice(0, 200)
+    } catch {
+      // Unreadable body; the status alone is reported.
+    }
+    const detail = redactSecrets([header, body].filter(Boolean).join(' | '), [opts.apiKey])
+    throw new Error(`Bright Data SERP request failed with HTTP ${res.status}${detail ? `: ${detail}` : ''}`)
+  }
 
   let payload: unknown
   try {
