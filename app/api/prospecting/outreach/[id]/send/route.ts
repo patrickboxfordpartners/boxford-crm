@@ -11,6 +11,7 @@ import {
   normalizeEmail,
   signUnsubscribeToken,
 } from '@/lib/prospecting/compliance'
+import { enrollInDrip } from '@/lib/prospecting/drip'
 import { isSuppressed } from '@/lib/prospecting/suppression'
 
 export const dynamic = 'force-dynamic'
@@ -96,41 +97,40 @@ export async function POST(request: NextRequest, { params }: Props) {
     `
 
     // Enroll in drip-engine follow-up sequence
-    const dripUrl = process.env.DRIP_ENGINE_URL
-    const dripKey = process.env.DRIP_ENGINE_API_KEY
-    if (dripUrl && dripKey) {
-      try {
-        const prospectRows = await sql`SELECT * FROM prospect_watchlist WHERE id = ${item.prospect_id}`
-        const prospect = prospectRows[0]
+    // The email has already gone out, so a problem here must never fail the send, but it must be visible.
+    try {
+      const prospectRows = await sql`SELECT * FROM prospect_watchlist WHERE id = ${item.prospect_id}`
+      const prospect = prospectRows[0]
 
-        const dripRes = await fetch(`${dripUrl}/api/drip/enqueue`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${dripKey}` },
-          body: JSON.stringify({
-            product: 'boxford-outbound',
-            sequence: 'cold-outreach-follow-up',
-            // Same canonical form the unsubscribe and bounce paths use when cancelling.
-            email: normalizeEmail(item.to_email),
-            name: item.to_name || prospect?.contact_name || '',
-            metadata: {
-              company_name: prospect?.company_name || '',
-              audit_score: String(prospect?.audit_score || ''),
-              trigger_type: item.trigger_summary || '',
-              outreach_id: id,
-            },
-          }),
-        })
+      const drip = await enrollInDrip({
+        baseUrl: process.env.DRIP_ENGINE_URL,
+        apiKey: process.env.DRIP_ENGINE_API_KEY,
+        body: {
+          product: 'boxford-outbound',
+          sequence: 'cold-outreach-follow-up',
+          // Same canonical form the unsubscribe and bounce paths use when cancelling.
+          email: normalizeEmail(item.to_email),
+          name: item.to_name || prospect?.contact_name || '',
+          metadata: {
+            company_name: prospect?.company_name || '',
+            audit_score: String(prospect?.audit_score || ''),
+            trigger_type: item.trigger_summary || '',
+            outreach_id: id,
+          },
+        },
+      })
 
-        if (dripRes.ok) {
-          await sql`
-            UPDATE outreach_queue
-            SET drip_enrolled = true, drip_enrolled_at = NOW(), drip_sequence = 'cold-outreach-follow-up'
-            WHERE id = ${id}
-          `
-        }
-      } catch (err) {
-        console.error('[prospecting] Drip enrollment failed:', err)
+      if (drip.ok) {
+        await sql`
+          UPDATE outreach_queue
+          SET drip_enrolled = true, drip_enrolled_at = NOW(), drip_sequence = 'cold-outreach-follow-up'
+          WHERE id = ${id}
+        `
+      } else {
+        console.error(`[prospecting] Follow-up enrollment failed for outreach ${id}: ${drip.reason}`)
       }
+    } catch (err) {
+      console.error('[prospecting] Drip enrollment failed:', err)
     }
 
     return NextResponse.json({ success: true, messageId: result.messageId })
