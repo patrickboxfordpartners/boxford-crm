@@ -17,6 +17,7 @@ const dependencies = new Map([
   ['@/lib/prospecting/compliance', real('lib/prospecting/compliance.ts')],
   ['@/lib/prospecting/suppression', real('lib/prospecting/suppression.ts')],
   ['@/lib/prospecting/webhook', real('lib/prospecting/webhook.ts')],
+  ['@/lib/prospecting/drip', real('lib/prospecting/drip.ts')],
 ])
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -428,9 +429,49 @@ describe('POST /api/prospecting/outreach/[id]/send', { concurrency: false }, () 
     const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
     await call()
     assert.equal(fetchMock.mock.callCount(), 1)
-    const [enqueueUrl, init] = fetchMock.mock.calls[0].arguments as [string, RequestInit]
-    assert.equal(enqueueUrl, 'https://drip.test/api/drip/enqueue')
+    const [enqueueUrl, init] = fetchMock.mock.calls[0].arguments as [URL | string, RequestInit]
+    assert.equal(String(enqueueUrl), 'https://drip.test/api/drip/enqueue')
     assert.equal(JSON.parse(init.body as string).email, 'jane@example.com')
+    assert.equal(has('drip_enrolled = true').length, 1, 'a successful enrollment is recorded')
+  })
+
+  test('when the follow-up enrollment is rejected, the email still counts as sent and the log says why', async (t) => {
+    process.env.DRIP_ENGINE_URL = 'https://drip.test'
+    process.env.DRIP_ENGINE_API_KEY = 'drip-key-value'
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Invalid API key or product' }, { status: 401 }))
+    const errors = t.mock.method(console, 'error', () => {})
+
+    const res = await call()
+    assert.equal(res.status, 200)
+    assert.match(statusUpdates()[0], /status = 'sent'/)
+    assert.equal(has('drip_enrolled = true').length, 0, 'a failed enrollment must not be recorded as enrolled')
+
+    const logged = errors.mock.calls.map(c => String(c.arguments[0])).join('\n')
+    assert.match(logged, /Follow-up enrollment failed for outreach q1/)
+    assert.match(logged, /drip\.test answered HTTP 401: Invalid API key or product/)
+    assert.ok(!logged.includes('drip-key-value'), 'the API key must never be logged')
+  })
+
+  test('when the drip settings are missing, the email is sent and the log names the missing setting', async (t) => {
+    process.env.DRIP_ENGINE_URL = '   '
+    process.env.DRIP_ENGINE_API_KEY = 'drip-key-value'
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))
+    const errors = t.mock.method(console, 'error', () => {})
+
+    const res = await call()
+    assert.equal(res.status, 200)
+    assert.equal(fetchMock.mock.callCount(), 0)
+    assert.match(errors.mock.calls.map(c => String(c.arguments[0])).join('\n'), /DRIP_ENGINE_URL is missing or blank/)
+  })
+
+  test('a network failure reaching the drip engine is logged and does not fail the send', async (t) => {
+    process.env.DRIP_ENGINE_URL = 'https://drip.test'
+    process.env.DRIP_ENGINE_API_KEY = 'drip-key-value'
+    t.mock.method(globalThis, 'fetch', async () => { throw new Error('getaddrinfo ENOTFOUND drip.test') })
+    const errors = t.mock.method(console, 'error', () => {})
+
+    assert.equal((await call()).status, 200)
+    assert.match(errors.mock.calls.map(c => String(c.arguments[0])).join('\n'), /request to drip\.test failed: getaddrinfo ENOTFOUND/)
   })
 
   test('a failed send is recorded as failed, never as sent, and is not enrolled in follow-ups', async (t) => {
