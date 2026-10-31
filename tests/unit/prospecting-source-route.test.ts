@@ -8,6 +8,7 @@ const routeUrl = new URL('../../app/api/cron/prospecting-source/route.ts', impor
 const dependencies = new Map([
   ['next/server', new URL('../contacts-import/stubs/next-server.mjs', import.meta.url).href],
   ['@/lib/db', new URL('../contacts-import/stubs/db.mjs', import.meta.url).href],
+  ['@/lib/prospecting/errors', new URL('../../lib/prospecting/errors.ts', import.meta.url).href],
   ['@/lib/prospecting/sources/markets', new URL('../../lib/prospecting/sources/markets.ts', import.meta.url).href],
   ['@/lib/prospecting/sources/brightdata', new URL('../../lib/prospecting/sources/brightdata.ts', import.meta.url).href],
 ])
@@ -128,5 +129,38 @@ describe('GET /api/cron/prospecting-source', { concurrency: false }, () => {
     assert.equal(body.monthlyUsed, 40)
     assert.equal(fetch.mock.callCount(), 2)
     assert.equal(inserts.length, 0)
+  })
+
+  test('says why every search failed, in the response and the log, without leaking the key', async (t) => {
+    t.mock.method(globalThis, 'fetch', async () =>
+      new Response(`bad credentials for ${process.env.BRIGHTDATA_API_KEY}`, { status: 403, headers: { 'x-brd-err-msg': 'zone not found: test-zone' } })
+    )
+    const errors = t.mock.method(console, 'error', () => {})
+
+    const response = await GET(request())
+    const body = await response.json()
+    assert.equal(response.status, 502)
+    assert.equal(body.errors.length, 2)
+    for (const reason of body.errors) assert.match(reason, /HTTP 403: zone not found: test-zone/)
+
+    const everything = JSON.stringify(body) + errors.mock.calls.map(c => JSON.stringify(c.arguments)).join('\n')
+    assert.ok(!everything.includes('test-key'), 'the API key must not appear in the response or the log')
+    assert.match(everything, /zone not found: test-zone/)
+  })
+
+  test('reports the reason for a partial failure too, while keeping the successful results', async (t) => {
+    let calls = 0
+    t.mock.method(globalThis, 'fetch', async () => {
+      calls++
+      if (calls === 1) return new Response('nope', { status: 401 })
+      return Response.json({ organic: [{ title: 'Rye Realty', link: 'https://rye.com/about' }] })
+    })
+    t.mock.method(console, 'error', () => {})
+
+    const body = await (await GET(request())).json()
+    assert.equal(body.inserted, 1)
+    assert.equal(body.failedSearches, 1)
+    assert.equal(body.errors.length, 1)
+    assert.match(body.errors[0], /HTTP 401: nope/)
   })
 })

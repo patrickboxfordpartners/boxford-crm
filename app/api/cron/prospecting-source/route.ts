@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { describeError } from '@/lib/prospecting/errors'
 import { SOURCING_TOWNS } from '@/lib/prospecting/sources/markets'
 import {
   hostMatchPattern,
@@ -93,13 +94,17 @@ export async function GET(request: NextRequest) {
     const succeeded = outcomes.filter(o => o.status === 'fulfilled').length
     const failedSearches = outcomes.length - succeeded
 
+    // Why each failed search failed (HTTP status and Bright Data's message, or the network cause).
+    // Redacted, so it is safe to log and to return to the caller.
+    const errors = outcomes.flatMap(o => (o.status === 'rejected' ? [describeError(o.reason, [apiKey])] : []))
+
     // Only successful requests count against the cap; Bright Data bills successful requests.
     await releaseRequests(month, reserved - succeeded)
     const monthlyUsed = total - (reserved - succeeded)
 
     if (succeeded === 0) {
-      console.error('[cron/prospecting-source] all searches failed:', outcomes.map(o => (o.status === 'rejected' ? String(o.reason) : '')))
-      return NextResponse.json({ error: 'All Bright Data searches failed', failedSearches, month, monthlyUsed }, { status: 502 })
+      console.error('[cron/prospecting-source] all searches failed:', errors)
+      return NextResponse.json({ error: 'All Bright Data searches failed', failedSearches, errors, month, monthlyUsed }, { status: 502 })
     }
 
     const found = new Map<string, ReturnType<typeof toProspects>[number]>()
@@ -107,7 +112,7 @@ export async function GET(request: NextRequest) {
 
     outcomes.forEach((outcome, i) => {
       if (outcome.status === 'rejected') {
-        console.error('[cron/prospecting-source] search failed:', String(outcome.reason))
+        console.error('[cron/prospecting-source] search failed:', describeError(outcome.reason, [apiKey]))
         return
       }
       if (!outcome.value.recognized) unrecognizedResponses++
@@ -154,6 +159,7 @@ export async function GET(request: NextRequest) {
       market: town.market,
       requestsSpent: succeeded,
       failedSearches,
+      ...(errors.length > 0 ? { errors } : {}),
       monthlyUsed,
       monthlyCap,
       candidates: found.size,
