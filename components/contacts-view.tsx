@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
+import { toast } from "sonner"
 import { useCRM, type Contact } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
@@ -43,9 +44,12 @@ export function ContactsView() {
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
       .then(data => setSavedViews(data.views || []))
-      .catch(() => {})
+      .catch(() => toast.error("Couldn't load saved views"))
   }, [])
 
   const handleSelectView = (v: SavedView) => {
@@ -76,20 +80,26 @@ export function ContactsView() {
           sort_dir: 'desc',
         }),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       if (data.view) setSavedViews(prev => [...prev, data.view as SavedView])
     } catch {
-      // ignore
+      toast.error("Couldn't save view")
     }
   }
 
   const handleDeleteView = async (id: string) => {
+    const previousViews = savedViews
+    const previousActiveId = activeViewId
     setSavedViews(prev => prev.filter(v => v.id !== id))
     if (activeViewId === id) setActiveViewId(null)
     try {
-      await fetch(`/api/saved-views?id=${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/saved-views?id=${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
     } catch {
-      // ignore
+      setSavedViews(previousViews)
+      setActiveViewId(previousActiveId)
+      toast.error("Couldn't delete view")
     }
   }
 
@@ -281,12 +291,12 @@ export function ContactsView() {
             <table className="w-full">
               <thead className="sticky top-0 bg-card/50 backdrop-blur-sm z-10">
                 <tr className="border-b border-border/50">
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Name</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Workspace</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Type / Status</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Tags</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Next Action</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Gravitas</th>
+                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Name</th>
+                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Workspace</th>
+                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Type / Status</th>
+                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Tags</th>
+                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Next Action</th>
+                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Gravitas</th>
                   <th className="w-10" />
                 </tr>
               </thead>
@@ -297,6 +307,14 @@ export function ContactsView() {
                     <tr
                       key={contact.id}
                       onClick={() => setSelectedContact(contact)}
+                      tabIndex={0}
+                      onKeyDown={e => {
+                        if (e.target !== e.currentTarget) return
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault()
+                          setSelectedContact(contact)
+                        }
+                      }}
                       className={`border-b border-border/30 cursor-pointer transition-all duration-150 hover:bg-secondary/30 ${
                         displayedContact?.id === contact.id ? "bg-primary/5 ring-1 ring-inset ring-primary/20" : ""
                       } ${overdue ? "bg-red-500/5" : ""}`}

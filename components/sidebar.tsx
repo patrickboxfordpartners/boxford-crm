@@ -66,7 +66,7 @@ function NavLink({ item, isActive, badge }: {
   return (
     <Link
       href={item.href}
-      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+      className={`w-full flex items-center gap-3 px-3 min-h-10 py-2 rounded-lg text-sm transition-all duration-150 ${
         isActive
           ? "bg-primary/10 text-foreground font-medium ring-1 ring-primary/20 shadow-sm"
           : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
@@ -79,7 +79,7 @@ function NavLink({ item, isActive, badge }: {
       />
       <span>{item.label}</span>
       {badge != null && badge > 0 && (
-        <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-destructive/90 text-destructive-foreground">
+        <span className="ml-auto text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-destructive/90 text-destructive-foreground">
           {badge}
         </span>
       )}
@@ -107,9 +107,10 @@ function AccordionGroup({
     <div>
       <button
         onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md group transition-colors hover:bg-secondary/30"
+        aria-expanded={open}
+        className="w-full flex items-center justify-between px-2.5 py-2 rounded-md group transition-colors hover:bg-secondary/30"
       >
-        <span className="text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-wider group-hover:text-muted-foreground/80 transition-colors">
+        <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider group-hover:text-foreground transition-colors">
           {group.section}
         </span>
         <ChevronDown
