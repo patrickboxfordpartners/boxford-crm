@@ -34,6 +34,8 @@ const PAGE_TITLES: Record<string, string> = {
   "workflow-builder":  "Workflow Builder",
   "agent-health":      "Agent Health",
   "unmatched-payments": "Unmatched Payments",
+  "lead-intelligence": "Lead Intelligence",
+  map:                 "Map",
 }
 
 function ThemeToggle() {
@@ -55,6 +57,7 @@ function ThemeToggle() {
       onClick={cycle}
       className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
       title={`Theme: ${theme ?? 'system'} — click to cycle`}
+      aria-label={`Theme: ${theme ?? 'system'}. Click to cycle`}
     >
       {theme === 'light' ? (
         <Sun className="h-4 w-4" />
@@ -79,7 +82,7 @@ export function TopBar() {
         </div>
         <div className="flex flex-col leading-tight">
           <span className="font-semibold text-sm text-foreground tracking-tight">{agentConfig.name}</span>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{agentConfig.title}</span>
+          <span className="text-[11px] text-muted-foreground uppercase tracking-wider">{agentConfig.title}</span>
         </div>
       </div>
 

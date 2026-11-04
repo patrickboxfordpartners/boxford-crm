@@ -33,7 +33,7 @@ export async function sendContractForSigning(params: SendContractParams): Promis
 
   // 1. Upload PDF
   const formData = new FormData()
-  formData.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), `${externalId}.pdf`)
+  formData.append('file', new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }), `${externalId}.pdf`)
   formData.append('title', title)
   formData.append('externalId', externalId)
 

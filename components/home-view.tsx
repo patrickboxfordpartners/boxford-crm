@@ -1,7 +1,7 @@
 // components/home-view.tsx
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { AlertCircle, Clock, Eye, Inbox, CreditCard, ChevronRight, Loader2 } from "lucide-react"
 import { CompanyLogo } from "@/components/company-logo"
 import { AskCopilot } from "@/components/ask-copilot"
@@ -129,7 +129,7 @@ function CategoryGroup({
     <div className="space-y-0.5">
       <div className="flex items-center gap-2 px-3 py-1.5">
         <Icon className="h-3.5 w-3.5 text-muted-foreground/60" />
-        <span className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-wider">{label}</span>
+        <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
         <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-destructive/80 text-destructive-foreground">
           {count}
         </span>
@@ -144,15 +144,23 @@ function CategoryGroup({
 export function HomeView() {
   const [data, setData] = useState<AttentionData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [seedState, setSeedState] = useState<{ message: string; key: number } | undefined>(undefined)
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(false)
     fetch("/api/dashboard/attention")
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
       .then(setData)
-      .catch(() => {})
+      .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => { load() }, [load])
 
   const totalCount = data
     ? data.coldDeals.length +
@@ -189,7 +197,19 @@ export function HomeView() {
             </div>
           )}
 
-          {!loading && data && totalCount === 0 && (
+          {!loading && error && (
+            <div className="px-3 py-8 text-center text-sm text-muted-foreground space-y-3">
+              <p>Couldn&apos;t load.</p>
+              <button
+                onClick={load}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-secondary/80 border border-border/50 text-foreground hover:bg-secondary transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && data && totalCount === 0 && (
             <div className="px-3 py-8 text-center text-sm text-muted-foreground">
               Nothing needs attention.
             </div>
