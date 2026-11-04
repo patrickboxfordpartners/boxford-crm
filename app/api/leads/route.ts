@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { notifySignup } from '@/lib/notify-signup'
 
 const IDEMPOTENCY_TTL_HOURS = 2;
 
@@ -40,14 +41,18 @@ export async function POST(request: NextRequest) {
     const existing = await sql`SELECT id FROM contacts WHERE LOWER(email) = LOWER(${email}) LIMIT 1`
 
     let contactId: string
+    let contactTypeResolved: string
+    let sourceResolved: string
 
     if (existing.length > 0) {
       contactId = existing[0].id
+      contactTypeResolved = contact_type || 'lead'
+      sourceResolved = source === 'mailboxford' ? 'mailboxford' : (source || 'manual')
       await sql`UPDATE contacts SET last_activity_at = NOW(), updated_at = NOW() WHERE id = ${contactId}`
     } else {
       const workspace = workspace_id || 'Real Estate'
-      const contactTypeResolved = contact_type || 'lead'
-      const sourceResolved = source === 'mailboxford' ? 'mailboxford' : (source || 'manual')
+      contactTypeResolved = contact_type || 'lead'
+      sourceResolved = source === 'mailboxford' ? 'mailboxford' : (source || 'manual')
 
       const result = await sql`
         INSERT INTO contacts (
@@ -67,6 +72,16 @@ export async function POST(request: NextRequest) {
     await sql`
       INSERT INTO activities (contact_id, type, description, date)
       VALUES (${contactId}, 'note', ${buildActivityDescription(source, message)}, ${today})`
+
+    // Best-effort owner alert; only for genuinely new contacts
+    if (existing.length === 0) {
+      await notifySignup({
+        kind: contactTypeResolved === 'lead' ? 'lead' : contactTypeResolved,
+        email,
+        name,
+        details: { Company: company, Source: sourceResolved, Message: message },
+      })
+    }
 
     // Cache idempotency key to prevent duplicate processing on retry
     if (idempotencyKey) {
