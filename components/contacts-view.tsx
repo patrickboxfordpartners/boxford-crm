@@ -41,6 +41,8 @@ export function ContactsView() {
   // Saved Views
   const [savedViews, setSavedViews] = useState<SavedView[]>([])
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
+  // Bumps when the active view changes so a failed delete does not restore over a newer selection.
+  const activeViewEpoch = useRef(0)
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')
@@ -53,6 +55,7 @@ export function ContactsView() {
   }, [])
 
   const handleSelectView = (v: SavedView) => {
+    activeViewEpoch.current += 1
     if (v.id === '__all__') {
       setActiveViewId(null)
       setTypeFilter('all')
@@ -89,16 +92,28 @@ export function ContactsView() {
   }
 
   const handleDeleteView = async (id: string) => {
-    const previousViews = savedViews
-    const previousActiveId = activeViewId
+    const removedView = savedViews.find(v => v.id === id)
+    const wasActive = activeViewId === id
+    const epoch = wasActive ? ++activeViewEpoch.current : activeViewEpoch.current
     setSavedViews(prev => prev.filter(v => v.id !== id))
-    if (activeViewId === id) setActiveViewId(null)
+    if (wasActive) setActiveViewId(null)
     try {
       const res = await fetch(`/api/saved-views?id=${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
     } catch {
-      setSavedViews(previousViews)
-      setActiveViewId(previousActiveId)
+      if (removedView) {
+        setSavedViews(prev => {
+          if (prev.some(v => v.id === id)) return prev
+          const originalIds = new Set(savedViews.map(v => v.id))
+          const stillThere = new Set(prev.map(v => v.id))
+          const restored = savedViews.filter(v => v.id === id || stillThere.has(v.id))
+          const addedAfter = prev.filter(v => !originalIds.has(v.id))
+          return [...restored, ...addedAfter]
+        })
+      }
+      if (wasActive) {
+        setActiveViewId(current => (activeViewEpoch.current === epoch ? id : current))
+      }
       toast.error("Couldn't delete view")
     }
   }
