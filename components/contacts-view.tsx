@@ -58,15 +58,26 @@ export function ContactsView() {
     // Contact may be past the first page — fetch by id once
     let cancelled = false
     fetch(`/api/contacts?id=${encodeURIComponent(deepLinkId)}`)
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => {
-        if (cancelled || !data?.contact) return
+      .then(async r => {
+        if (cancelled) return
+        if (!r.ok) {
+          deepLinkHandled.current = deepLinkId
+          return
+        }
+        const data = await r.json()
+        if (cancelled) return
+        if (!data?.contact) {
+          deepLinkHandled.current = deepLinkId
+          return
+        }
         const mapped = mapContact(data.contact as Parameters<typeof mapContact>[0])
         upsertLocalContact(mapped)
         setSelectedContact(mapped)
         deepLinkHandled.current = deepLinkId
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) deepLinkHandled.current = deepLinkId
+      })
     return () => { cancelled = true }
   }, [deepLinkId, contacts, upsertLocalContact])
 

@@ -108,25 +108,36 @@ export async function POST(request: NextRequest) {
     // Generate SQL
     const generatedSql = await generateSql(question)
 
-    // Safety gate: only allow SELECT
-    const normalized = generatedSql.trim().replace(/\s+/g, ' ').toUpperCase()
-    if (!normalized.startsWith('SELECT')) {
-      return NextResponse.json({ error: 'Only read queries are supported' }, { status: 400 })
+    // Safety gate: single read-only statement (no multi-statement writes)
+    const sqlText = generatedSql.trim().replace(/;+\s*$/, '')
+    const normalized = sqlText.replace(/\s+/g, ' ').toUpperCase()
+    const startsRead = normalized.startsWith('SELECT') || normalized.startsWith('WITH')
+    const hasExtraStatements = sqlText.includes(';')
+    const hasComments = /--|\/\*|\*\//.test(sqlText)
+    const hasWriteVerb = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|CALL|COPY|EXECUTE|MERGE)\b/.test(normalized)
+    if (!startsRead || hasExtraStatements || hasComments || hasWriteVerb) {
+      return NextResponse.json({ error: 'Only single read-only SELECT queries are supported' }, { status: 400 })
     }
 
-    // Execute against Neon using Pool (supports raw query strings)
+    // Execute against Neon in a READ ONLY transaction
     const pool = new Pool({ connectionString: process.env.DATABASE_URL! })
+    const client = await pool.connect()
     let rows: unknown[] = []
     try {
-      const result = await pool.query(generatedSql)
+      await client.query('BEGIN READ ONLY')
+      const result = await client.query(sqlText)
       rows = result.rows
+      await client.query('ROLLBACK')
     } catch (sqlError) {
+      try { await client.query('ROLLBACK') } catch { /* ignore */ }
+      client.release()
       await pool.end()
       return NextResponse.json({
         error: 'Query could not be executed for that question. Try rephrasing.',
-        sql: generatedSql,
+        sql: sqlText,
       }, { status: 400 })
     }
+    client.release()
     await pool.end()
 
     // Generate plain-language answer
@@ -136,7 +147,7 @@ export async function POST(request: NextRequest) {
       answer,
       rows: rows.slice(0, 50),
       row_count: rows.length,
-      sql: generatedSql,
+      sql: sqlText,
     })
   } catch (error) {
     console.error('POST /api/ask error:', error)
