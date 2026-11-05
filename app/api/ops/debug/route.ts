@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { fetchVercelDeployments } from '@/lib/ops/sources/vercel'
 import { fetchCrmMetrics } from '@/lib/ops/sources/neon-crm'
-import { fetchReviewSniperMetrics } from '@/lib/ops/sources/supabase-reviewsniper'
+import { fetchReviewSniperMetrics } from '@/lib/ops/sources/neon-reviewsniper'
 
 export async function GET() {
   const { userId } = await auth()

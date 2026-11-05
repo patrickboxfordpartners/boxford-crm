@@ -5,8 +5,8 @@ import { fetchVercelDeployments, VERCEL_PROJECTS } from '@/lib/ops/sources/verce
 import { fetchCrmMetrics } from '@/lib/ops/sources/neon-crm'
 import { fetchRealtyCrmMetrics } from '@/lib/ops/sources/neon-realty'
 import { fetchMailMetrics } from '@/lib/ops/sources/supabase-mail'
-import { fetchSignalsMetrics } from '@/lib/ops/sources/supabase-signals'
-import { fetchReviewSniperMetrics } from '@/lib/ops/sources/supabase-reviewsniper'
+import { fetchSignalsMetrics } from '@/lib/ops/sources/neon-signals'
+import { fetchReviewSniperMetrics } from '@/lib/ops/sources/neon-reviewsniper'
 import { fetchStripeMetrics } from '@/lib/ops/sources/stripe'
 
 export const dynamic = 'force-dynamic'
