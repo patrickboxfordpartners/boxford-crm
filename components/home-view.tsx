@@ -275,10 +275,7 @@ export function HomeView() {
                   primary={t.title}
                   secondary={t.company_name || "No contact linked"}
                   meta={`due ${fmtDate(t.due_date)}`}
-                  onOpen={() => {
-                    if (t.contact_id) router.push(`/contacts?id=${encodeURIComponent(t.contact_id)}`)
-                    else router.push("/tasks")
-                  }}
+                  onOpen={() => router.push("/tasks")}
                   onAsk={() => seed(
                     `[CONTEXT] Overdue task: "${t.title}"${t.company_name ? ` for ${t.company_name}` : ""} — was due ${fmtDate(t.due_date)}. `,
                   )}
@@ -352,10 +349,14 @@ export function HomeView() {
 
   return (
     <div className="flex h-full overflow-hidden flex-col lg:flex-row">
-      {/* Mobile: attention first; Copilot behind a clear entry */}
-      <div className={`lg:hidden flex flex-col h-full ${showCopilot ? "hidden" : "flex"}`}>
+      {/* Single tree: attention + one Copilot instance (CSS toggles visibility; state preserved across resize) */}
+      <div
+        className={`flex flex-col overflow-hidden min-h-0 border-border lg:w-[55%] xl:w-[50%] lg:border-r ${
+          showCopilot ? "hidden lg:flex" : "flex"
+        } h-full`}
+      >
         {attentionFeed}
-        <div className="shrink-0 border-t border-border p-3">
+        <div className="lg:hidden shrink-0 border-t border-border p-3">
           <button
             type="button"
             onClick={() => setShowCopilot(true)}
@@ -366,15 +367,11 @@ export function HomeView() {
           </button>
         </div>
       </div>
-      <div className={`lg:hidden flex flex-col h-full ${showCopilot ? "flex" : "hidden"}`}>
-        {copilotPane}
-      </div>
-
-      {/* Desktop: Needs Attention primary (~55%), Copilot secondary */}
-      <div className="hidden lg:flex w-[55%] xl:w-[50%] border-r border-border flex-col overflow-hidden">
-        {attentionFeed}
-      </div>
-      <div className="hidden lg:flex flex-1 flex-col overflow-hidden">
+      <div
+        className={`flex-1 flex flex-col overflow-hidden min-h-0 ${
+          showCopilot ? "flex" : "hidden lg:flex"
+        } h-full`}
+      >
         {copilotPane}
       </div>
     </div>

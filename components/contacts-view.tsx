@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
-import { useCRM, type Contact } from "@/lib/crm-context"
+import { useCRM, mapContact, type Contact } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
@@ -27,7 +27,7 @@ const GRAVITAS_BADGE = {
 }
 
 export function ContactsView() {
-  const { contacts, deleteContact, hasMore, loadMore } = useCRM()
+  const { contacts, deleteContact, hasMore, loadMore, upsertLocalContact } = useCRM()
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const [search, setSearch] = useState("")
@@ -60,16 +60,15 @@ export function ContactsView() {
     fetch(`/api/contacts?id=${encodeURIComponent(deepLinkId)}`)
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (cancelled || !data) return
-        const contact = (data.contact ?? data) as Contact | undefined
-        if (contact && contact.id) {
-          setSelectedContact(contact)
-          deepLinkHandled.current = deepLinkId
-        }
+        if (cancelled || !data?.contact) return
+        const mapped = mapContact(data.contact as Parameters<typeof mapContact>[0])
+        upsertLocalContact(mapped)
+        setSelectedContact(mapped)
+        deepLinkHandled.current = deepLinkId
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [deepLinkId, contacts])
+  }, [deepLinkId, contacts, upsertLocalContact])
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')
