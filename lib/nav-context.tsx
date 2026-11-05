@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 
 type NavContextValue = {
   /** Desktop sidebar collapsed to icon rail */
@@ -50,24 +50,32 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   const closeMobile = useCallback(() => setMobileOpen(false), [])
   const openQuickAdd = useCallback(() => setQuickAddOpen(true), [])
 
-  return (
-    <NavContext.Provider
-      value={{
-        collapsed,
-        setCollapsed,
-        toggleCollapsed,
-        mobileOpen,
-        setMobileOpen,
-        openMobile,
-        closeMobile,
-        quickAddOpen,
-        setQuickAddOpen,
-        openQuickAdd,
-      }}
-    >
-      {children}
-    </NavContext.Provider>
+  const value = useMemo(
+    () => ({
+      collapsed,
+      setCollapsed,
+      toggleCollapsed,
+      mobileOpen,
+      setMobileOpen,
+      openMobile,
+      closeMobile,
+      quickAddOpen,
+      setQuickAddOpen,
+      openQuickAdd,
+    }),
+    [
+      collapsed,
+      setCollapsed,
+      toggleCollapsed,
+      mobileOpen,
+      openMobile,
+      closeMobile,
+      quickAddOpen,
+      openQuickAdd,
+    ],
   )
+
+  return <NavContext.Provider value={value}>{children}</NavContext.Provider>
 }
 
 export function useNav() {

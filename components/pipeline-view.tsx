@@ -121,6 +121,26 @@ function useLastTouch(contactIds: string[]): Record<string, string> {
   return map
 }
 
+/** Due dates for pipeline contacts, including those outside the first CRM contacts page. */
+function useDueDates(contactIds: string[]): Record<string, string> {
+  const [map, setMap] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    const ids = contactIds.filter(Boolean)
+    if (!ids.length) return
+    fetch("/api/pipeline/due-dates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contactIds: ids }),
+    })
+      .then(r => r.json())
+      .then((data: { map: Record<string, string> }) => setMap(data.map || {}))
+      .catch(() => {})
+  }, [contactIds.join(",")])
+
+  return map
+}
+
 function LastTouchChip({ lastContactAt }: { lastContactAt: string | undefined }) {
   if (!lastContactAt) return null
   const days = Math.floor((Date.now() - new Date(lastContactAt).getTime()) / 86400000)
@@ -179,29 +199,44 @@ function NextActivityChip({
   dueDate?: string
   onSchedule: () => void
 }) {
-  if (!item.nextAction) {
+  // New deals get a default nextAction ("Follow up") with no due date; still allow scheduling.
+  if (!item.nextAction || !dueDate) {
     return (
       <button
         type="button"
         onClick={e => { e.stopPropagation(); onSchedule() }}
-        className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-primary/10 text-primary ring-1 ring-primary/25 hover:bg-primary/20 transition-colors"
+        className="inline-flex items-center gap-1 max-w-full text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-primary/10 text-primary ring-1 ring-primary/25 hover:bg-primary/20 transition-colors"
       >
-        <CalendarPlus className="h-3 w-3" />
-        + schedule
+        {item.nextAction ? (
+          <>
+            <Calendar className="h-3 w-3 shrink-0" />
+            <span className="truncate">{item.nextAction}</span>
+            <span className="shrink-0 opacity-80">· set date</span>
+          </>
+        ) : (
+          <>
+            <CalendarPlus className="h-3 w-3" />
+            + schedule
+          </>
+        )}
       </button>
     )
   }
-  const overdue = dueDate ? dueDate < new Date().toISOString().split("T")[0] : false
+  const overdue = dueDate < new Date().toISOString().split("T")[0]
   return (
-    <span className={`inline-flex items-center gap-1 max-w-full text-[10px] px-1.5 py-0.5 rounded-md font-medium ring-1 ${
+    <button
+      type="button"
+      onClick={e => { e.stopPropagation(); onSchedule() }}
+      className={`inline-flex items-center gap-1 max-w-full text-[10px] px-1.5 py-0.5 rounded-md font-medium ring-1 hover:opacity-90 transition-opacity ${
       overdue
         ? "bg-red-500/15 text-red-400 ring-red-500/30"
         : "bg-secondary text-muted-foreground ring-border"
-    }`}>
+    }`}
+    >
       <Calendar className="h-3 w-3 shrink-0" />
       <span className="truncate">{item.nextAction}</span>
-      {dueDate && <span className="shrink-0 opacity-80">· {dueDate}</span>}
-    </span>
+      <span className="shrink-0 opacity-80">· {dueDate}</span>
+    </button>
   )
 }
 
@@ -768,7 +803,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in" onClick={e => { e.stopPropagation(); onClose() }} onPointerDown={e => e.stopPropagation()}>
       <div className="w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="p-5 border-b border-border/50">
           <div className="flex items-center gap-2 mb-1">
@@ -943,23 +978,44 @@ function PipelineCard({
     const trimmed = action.trim()
     if (!trimmed) return
     const date = window.prompt("Due date (YYYY-MM-DD, optional)", dueDate || "")
+    if (date == null) return
+    const trimmedDate = date.trim()
+    const validDate = trimmedDate && /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) ? trimmedDate : ""
     setScheduling(true)
     try {
-      await fetch(`/api/pipeline?id=${item.id}`, {
+      const pipelineRes = await fetch(`/api/pipeline?id=${item.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nextAction: trimmed }),
       })
-      if (date && /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) && item.contactId) {
-        await fetch(`/api/contacts?id=${item.contactId}`, {
+      if (!pipelineRes.ok) {
+        window.alert("Could not save next action. Try again.")
+        return
+      }
+      if (item.contactId) {
+        const contactRes = await fetch(`/api/contacts?id=${item.contactId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ nextAction: trimmed, nextActionDate: date.trim() }),
-        }).catch(() => {})
+          body: JSON.stringify({
+            nextAction: trimmed,
+            nextActionDate: validDate || null,
+          }),
+        })
+        if (!contactRes.ok) {
+          window.alert("Next action saved on the deal, but the contact due date failed. Refresh and try again.")
+          return
+        }
       }
       window.dispatchEvent(new CustomEvent("pipeline:next-action", {
-        detail: { id: item.id, nextAction: trimmed, dueDate: date?.trim() || dueDate },
+        detail: {
+          id: item.id,
+          contactId: item.contactId,
+          nextAction: trimmed,
+          dueDate: validDate,
+        },
       }))
+    } catch {
+      window.alert("Could not save next action. Check your connection and try again.")
     } finally {
       setScheduling(false)
     }
@@ -1095,7 +1151,9 @@ function PipelineCard({
       </div>
 
       {showProposalModal && (
-        <GenerateProposalModal item={item} onClose={() => setShowProposalModal(false)} />
+        <div onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+          <GenerateProposalModal item={item} onClose={() => setShowProposalModal(false)} />
+        </div>
       )}
     </div>
   )
@@ -1171,26 +1229,39 @@ function PipelineBoard({ pipeline, workspace }: {
   pipeline: PipelineItem[]
   workspace: Workspace
 }) {
-  const { movePipelineItem, contacts } = useCRM()
+  const { movePipelineItem } = useCRM()
   const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [localNext, setLocalNext] = useState<Record<string, string>>({})
+  const [localDue, setLocalDue] = useState<Record<string, string>>({})
   const stages = Object.keys(STAGE_LABELS)
   const workspacePipeline = pipeline
     .filter(p => p.workspace === workspace)
     .map(p => localNext[p.id] != null ? { ...p, nextAction: localNext[p.id] } : p)
   const contactIds = pipeline.map(p => p.contactId).filter(Boolean)
   const lastTouchMap = useLastTouch(contactIds)
+  const fetchedDue = useDueDates(contactIds)
 
-  const dueByContact: Record<string, string> = {}
-  for (const c of contacts) {
-    if (c.nextActionDate) dueByContact[c.id] = c.nextActionDate
+  const dueByContact: Record<string, string> = { ...fetchedDue }
+  for (const [contactId, due] of Object.entries(localDue)) {
+    if (due) dueByContact[contactId] = due
+    else delete dueByContact[contactId]
   }
 
   useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { id: string; nextAction: string }
-      if (detail?.id) setLocalNext(prev => ({ ...prev, [detail.id]: detail.nextAction }))
+      const detail = (e as CustomEvent).detail as {
+        id: string
+        contactId?: string
+        nextAction: string
+        dueDate?: string
+      }
+      if (!detail?.id) return
+      setLocalNext(prev => ({ ...prev, [detail.id]: detail.nextAction }))
+      if (detail.contactId) {
+        // Empty string marks an explicit clear so fetchedDue cannot resurrect a stale date.
+        setLocalDue(prev => ({ ...prev, [detail.contactId!]: detail.dueDate || "" }))
+      }
     }
     window.addEventListener("pipeline:next-action", handler)
     return () => window.removeEventListener("pipeline:next-action", handler)
@@ -1293,7 +1364,7 @@ function PipelineBoard({ pipeline, workspace }: {
         </DragOverlay>
       </DndContext>
       {selectedItem && (
-        <div className="fixed inset-0 z-40 md:static md:z-auto md:inset-auto flex justify-end">
+        <div className="fixed inset-0 z-50 md:static md:z-auto md:inset-auto flex justify-end">
           <button
             type="button"
             className="md:hidden absolute inset-0 bg-background/70 backdrop-blur-sm"

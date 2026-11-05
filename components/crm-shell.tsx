@@ -23,7 +23,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       <TopBar />
       <div className="flex-1 flex overflow-hidden">
         <Sidebar />
-        <main className="flex-1 flex flex-col overflow-hidden pb-14 md:pb-0">
+        <main className="flex-1 flex flex-col overflow-hidden pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
           {children}
         </main>
       </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { useCRM } from "@/lib/crm-context"
@@ -252,11 +252,48 @@ function SidebarPanel({
 export function Sidebar() {
   const { collapsed, mobileOpen, closeMobile } = useNav()
   const pathname = usePathname()
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const drawerRef = useRef<HTMLDivElement>(null)
 
   // Close mobile drawer on route change
   useEffect(() => {
     closeMobile()
   }, [pathname, closeMobile])
+
+  // Escape, initial focus, and simple focus trap while mobile drawer is open
+  useEffect(() => {
+    if (!mobileOpen) return
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    closeBtnRef.current?.focus()
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        closeMobile()
+        return
+      }
+      if (e.key !== "Tab" || !drawerRef.current) return
+      const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
+      )
+      if (focusable.length === 0) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      previouslyFocused?.focus?.()
+    }
+  }, [mobileOpen, closeMobile])
 
   return (
     <>
@@ -273,7 +310,7 @@ export function Sidebar() {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="md:hidden fixed inset-0 z-50 flex">
+        <div ref={drawerRef} className="md:hidden fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <button
             type="button"
             className="absolute inset-0 bg-background/70 backdrop-blur-sm"
@@ -284,6 +321,7 @@ export function Sidebar() {
             <div className="flex items-center justify-between px-3 py-3 border-b border-border/50">
               <span className="text-sm font-semibold">Menu</span>
               <button
+                ref={closeBtnRef}
                 type="button"
                 onClick={closeMobile}
                 className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50"
