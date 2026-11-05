@@ -88,7 +88,7 @@ const LOST_REASON_OPTIONS = [
 
 const STAGE_COLORS: Record<string, string> = {
   lead:        "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
-  qualified:   "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30",
+  qualified:   "bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30",
   proposal:    "bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30",
   negotiation: "bg-orange-500/15 text-orange-400 ring-1 ring-orange-500/30",
   closed:      "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30",
@@ -450,7 +450,7 @@ function CommStatusBadge({
           {open && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-              <div className="absolute left-0 top-full mt-1 w-36 rounded-xl border border-border bg-popover/95 backdrop-blur-sm shadow-xl z-50 overflow-hidden">
+              <div className="absolute left-0 top-full mt-1 w-36 rounded-xl border border-border bg-popover z-50 overflow-hidden">
                 <div className="p-1">
                   {(Object.keys(COMM_STATUS_LABELS) as CommStatus[]).map(s => (
                     <button
@@ -682,7 +682,7 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
   const stages = Object.keys(STAGE_LABELS)
 
   return (
-    <div className="w-full max-w-[360px] md:w-[360px] h-full border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in overflow-hidden">
+    <div className="w-full max-w-[360px] md:w-[360px] h-full border-l border-border bg-card flex flex-col shrink-0 animate-slide-in overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
         <div className="flex items-start gap-2.5 flex-1 min-w-0">
           <CompanyLogo
@@ -824,8 +824,8 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in" onClick={e => { e.stopPropagation(); onClose() }} onPointerDown={e => e.stopPropagation()}>
-      <div className="w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 animate-fade-in" onClick={e => { e.stopPropagation(); onClose() }} onPointerDown={e => e.stopPropagation()}>
+      <div className="w-full max-w-lg rounded-md bg-card border border-border" onClick={e => e.stopPropagation()}>
         <div className="p-5 border-b border-border/50">
           <div className="flex items-center gap-2 mb-1">
             <FileText className="h-4 w-4 text-primary" />
@@ -935,7 +935,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
             <button
               type="submit"
               disabled={loading || !brief.trim()}
-              className="px-4 py-2 text-sm rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               <FileText className="h-3.5 w-3.5" />
               {loading ? status || 'Generating...' : 'Generate'}
@@ -1052,7 +1052,7 @@ function PipelineCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative p-4 rounded-xl bg-card/50 backdrop-blur-sm border border-border/50 hover:border-primary/30 hover:bg-card/70 transition-all hover:shadow-lg hover:shadow-primary/5 cursor-grab active:cursor-grabbing touch-manipulation ${rot}`}
+      className={`group relative p-3 rounded-md bg-card border border-border hover:border-primary/40 transition-colors cursor-grab active:cursor-grabbing touch-manipulation ${rot}`}
       onClick={() => onSelect(item)}
       {...listeners}
       {...attributes}
@@ -1088,7 +1088,7 @@ function PipelineCard({
             {showMove && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowMove(false)} />
-                <div className="absolute right-0 top-full mt-1 w-44 rounded-xl border border-border bg-popover/95 backdrop-blur-sm shadow-2xl z-50 overflow-hidden">
+                <div className="absolute right-0 top-full mt-1 w-44 rounded-xl border border-border bg-popover border-border shadow-none z-50 overflow-hidden">
                   <div className="p-1">
                     {stages.filter(s => s !== item.stage).map(s => (
                       <button
@@ -1098,7 +1098,7 @@ function PipelineCard({
                       >
                         <span className={`w-2 h-2 rounded-full ${
                           s === "lead"        ? "bg-blue-400" :
-                          s === "qualified"   ? "bg-violet-400" :
+                          s === "qualified"   ? "bg-amber-500" :
                           s === "proposal"    ? "bg-amber-400" :
                           s === "negotiation" ? "bg-orange-400" :
                           s === "closed"      ? "bg-emerald-400" :
@@ -1327,7 +1327,7 @@ function PipelineBoard({ pipeline, workspace }: {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
         <div className="relative">
-          <div className="w-20 h-20 rounded-2xl bg-secondary/50 border border-border/50 flex items-center justify-center backdrop-blur-sm">
+          <div className="w-20 h-20 rounded-2xl bg-secondary/50 border border-border/50 flex items-center justify-center">
             <Kanban className="h-10 w-10 text-muted-foreground" />
           </div>
           <div className="absolute -top-1 -right-1 w-7 h-7 rounded-lg bg-primary/10 border border-primary/30 flex items-center justify-center">
@@ -1344,7 +1344,7 @@ function PipelineBoard({ pipeline, workspace }: {
         </div>
         <a
           href="/contacts"
-          className="mt-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
+          className="mt-2 px-5 py-2.5 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center gap-2"
         >
           Go to Contacts
         </a>
@@ -1378,7 +1378,7 @@ function PipelineBoard({ pipeline, workspace }: {
         </div>
         <DragOverlay dropAnimation={null}>
           {activeItem ? (
-            <div className="w-[280px] sm:w-72 opacity-95 rotate-1 shadow-2xl shadow-primary/20 pointer-events-none">
+            <div className="w-[280px] sm:w-72 opacity-95 rotate-1 border border-border pointer-events-none">
               <div className="p-4 rounded-xl bg-card border border-primary/40">
                 <p className="text-sm font-semibold">{activeItem.contactName}</p>
                 {activeItem.dealName && <p className="text-xs text-muted-foreground truncate">{activeItem.dealName}</p>}
@@ -1394,7 +1394,7 @@ function PipelineBoard({ pipeline, workspace }: {
         <div className="fixed inset-0 z-50 md:static md:z-auto md:inset-auto flex justify-end">
           <button
             type="button"
-            className="md:hidden absolute inset-0 bg-background/70 backdrop-blur-sm"
+            className="md:hidden absolute inset-0 bg-background/80"
             aria-label="Close deal detail"
             onClick={() => setSelectedItem(null)}
           />

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { useCRM, type Contact } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
@@ -27,6 +28,8 @@ const GRAVITAS_BADGE = {
 
 export function ContactsView() {
   const { contacts, deleteContact, hasMore, loadMore } = useCRM()
+  const searchParams = useSearchParams()
+  const deepLinkId = searchParams.get("id")
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<string>("all")
@@ -36,11 +39,37 @@ export function ContactsView() {
   const [showImportModal, setShowImportModal] = useState(false)
   const [logActivityContact, setLogActivityContact] = useState<Contact | null>(null)
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const deepLinkHandled = useRef<string | null>(null)
   const today = new Date().toISOString().split("T")[0]
 
   // Saved Views
   const [savedViews, setSavedViews] = useState<SavedView[]>([])
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
+
+  // Deep-link from Today / Needs Attention: /contacts?id=
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    const match = contacts.find(c => c.id === deepLinkId)
+    if (match) {
+      setSelectedContact(match)
+      deepLinkHandled.current = deepLinkId
+      return
+    }
+    // Contact may be past the first page — fetch by id once
+    let cancelled = false
+    fetch(`/api/contacts?id=${encodeURIComponent(deepLinkId)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (cancelled || !data) return
+        const contact = (data.contact ?? data) as Contact | undefined
+        if (contact && contact.id) {
+          setSelectedContact(contact)
+          deepLinkHandled.current = deepLinkId
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [deepLinkId, contacts])
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')

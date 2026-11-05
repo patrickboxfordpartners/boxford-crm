@@ -9,7 +9,7 @@ import agentConfig from "@/agent.config"
 import { useNav } from "@/lib/nav-context"
 
 const PAGE_TITLES: Record<string, string> = {
-  home:                "Home",
+  home:                "Today",
   "command-center":    "Command Center",
   contacts:            "Contacts",
   pipeline:            "Pipeline",
@@ -26,7 +26,7 @@ const PAGE_TITLES: Record<string, string> = {
   deliverability:      "Deliverability",
   performance:         "Performance",
   "pipeline-velocity": "Pipeline Velocity",
-  ask:                 "Ask Copilot",
+  ask:                 "Ask (read)",
   settings:            "Settings",
   dashboard:           "Dashboard",
   "agent-performance": "Agent Performance",
@@ -77,7 +77,7 @@ export function TopBar() {
   const { openMobile } = useNav()
 
   return (
-    <header className="h-14 border-b border-border bg-card/50 backdrop-blur-sm flex items-center px-3 sm:px-6 gap-2 sm:gap-4 shrink-0">
+    <header className="h-14 border-b border-border bg-card flex items-center px-3 sm:px-6 gap-2 sm:gap-4 shrink-0">
       <button
         type="button"
         onClick={openMobile}
