@@ -126,16 +126,37 @@ function useDueDates(contactIds: string[]): Record<string, string> {
   const [map, setMap] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    const ids = contactIds.filter(Boolean)
+    // A contact can appear in more than one pipeline item, and the endpoint
+    // rejects requests with more than 500 IDs: dedupe, then batch large boards.
+    const ids = Array.from(new Set(contactIds.filter(Boolean)))
     if (!ids.length) return
-    fetch("/api/pipeline/due-dates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contactIds: ids }),
-    })
-      .then(r => r.json())
-      .then((data: { map: Record<string, string> }) => setMap(data.map || {}))
+    const batches: string[][] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      batches.push(ids.slice(i, i + 500))
+    }
+    let cancelled = false
+    Promise.all(
+      batches.map(batch =>
+        fetch("/api/pipeline/due-dates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contactIds: batch }),
+        })
+          .then(r => (r.ok ? r.json() : { map: {} }))
+          .catch(() => ({ map: {} }))
+      )
+    )
+      .then(results => {
+        if (cancelled) return
+        // Merge all batches; a failed batch yields {} so the rest still show.
+        const merged: Record<string, string> = {}
+        for (const data of results as Array<{ map?: Record<string, string> }>) {
+          Object.assign(merged, data.map || {})
+        }
+        setMap(merged)
+      })
       .catch(() => {})
+    return () => { cancelled = true }
   }, [contactIds.join(",")])
 
   return map
@@ -977,10 +998,16 @@ function PipelineCard({
     if (action == null) return
     const trimmed = action.trim()
     if (!trimmed) return
-    const date = window.prompt("Due date (YYYY-MM-DD, optional)", dueDate || "")
+    let date = window.prompt("Due date (YYYY-MM-DD, optional)", dueDate || "")
+    // A nonempty but mistyped date must not fall through as an empty value:
+    // that would send nextActionDate: null and erase the saved deadline.
+    while (date != null && date.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+      window.alert("That date didn't match YYYY-MM-DD (e.g., 2026-12-05). Leave the field blank to clear the date, or Cancel to keep the current one.")
+      date = window.prompt("Due date (YYYY-MM-DD, optional)", date)
+    }
     if (date == null) return
     const trimmedDate = date.trim()
-    const validDate = trimmedDate && /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) ? trimmedDate : ""
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) ? trimmedDate : ""
     setScheduling(true)
     try {
       const pipelineRes = await fetch(`/api/pipeline?id=${item.id}`, {
