@@ -1,10 +1,24 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+  useDraggable,
+  type DragEndEvent,
+  type DragStartEvent,
+  closestCorners,
+} from "@dnd-kit/core"
+import { CSS } from "@dnd-kit/utilities"
 import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
-import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, Building2, FileText, ChevronRight, Users, Search, Loader2 } from "lucide-react"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus } from "lucide-react"
 
 const STAGE_LABELS: Record<string, string> = {
   lead:         "Lead",
@@ -107,6 +121,47 @@ function useLastTouch(contactIds: string[]): Record<string, string> {
   return map
 }
 
+/** Due dates for pipeline contacts, including those outside the first CRM contacts page. */
+function useDueDates(contactIds: string[]): Record<string, string> {
+  const [map, setMap] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    // A contact can appear in more than one pipeline item, and the endpoint
+    // rejects requests with more than 500 IDs: dedupe, then batch large boards.
+    const ids = Array.from(new Set(contactIds.filter(Boolean)))
+    if (!ids.length) return
+    const batches: string[][] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      batches.push(ids.slice(i, i + 500))
+    }
+    let cancelled = false
+    Promise.all(
+      batches.map(batch =>
+        fetch("/api/pipeline/due-dates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contactIds: batch }),
+        })
+          .then(r => (r.ok ? r.json() : { map: {} }))
+          .catch(() => ({ map: {} }))
+      )
+    )
+      .then(results => {
+        if (cancelled) return
+        // Merge all batches; a failed batch yields {} so the rest still show.
+        const merged: Record<string, string> = {}
+        for (const data of results as Array<{ map?: Record<string, string> }>) {
+          Object.assign(merged, data.map || {})
+        }
+        setMap(merged)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [contactIds.join(",")])
+
+  return map
+}
+
 function LastTouchChip({ lastContactAt }: { lastContactAt: string | undefined }) {
   if (!lastContactAt) return null
   const days = Math.floor((Date.now() - new Date(lastContactAt).getTime()) / 86400000)
@@ -120,6 +175,89 @@ function LastTouchChip({ lastContactAt }: { lastContactAt: string | undefined })
     }`}>
       {isStale ? "⚠ " : ""}Last touch: {label}
     </span>
+  )
+}
+
+
+function daysSince(iso: string | undefined | null): number | null {
+  if (!iso) return null
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return null
+  return Math.floor((Date.now() - t) / 86400000)
+}
+
+/** Visual rotting: amber after 7d untouched, red after 14d. */
+function rotCardClass(lastContactAt: string | undefined, lastTouch: string): string {
+  const days = daysSince(lastContactAt) ?? daysSince(lastTouch)
+  if (days == null) return ""
+  if (days > 14) return "border-red-500/55 bg-red-500/10 ring-1 ring-red-500/25 shadow-red-500/10"
+  if (days > 7) return "border-amber-500/55 bg-amber-500/10 ring-1 ring-amber-500/25 shadow-amber-500/10"
+  return ""
+}
+
+function formatMoney(n: number): string {
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`
+  return `$${Math.round(n).toLocaleString()}`
+}
+
+function columnTotals(items: PipelineItem[]) {
+  const total = items.reduce((sum, i) => sum + (i.dealValue || 0), 0)
+  const weighted = items.reduce((sum, i) => {
+    const value = i.dealValue || 0
+    const p = i.probability != null ? i.probability / 100 : 0
+    return sum + value * p
+  }, 0)
+  return { count: items.length, total, weighted }
+}
+
+function NextActivityChip({
+  item,
+  dueDate,
+  onSchedule,
+}: {
+  item: PipelineItem
+  dueDate?: string
+  onSchedule: () => void
+}) {
+  // New deals get a default nextAction ("Follow up") with no due date; still allow scheduling.
+  if (!item.nextAction || !dueDate) {
+    return (
+      <button
+        type="button"
+        onClick={e => { e.stopPropagation(); onSchedule() }}
+        className="inline-flex items-center gap-1 max-w-full text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-primary/10 text-primary ring-1 ring-primary/25 hover:bg-primary/20 transition-colors"
+      >
+        {item.nextAction ? (
+          <>
+            <Calendar className="h-3 w-3 shrink-0" />
+            <span className="truncate">{item.nextAction}</span>
+            <span className="shrink-0 opacity-80">· set date</span>
+          </>
+        ) : (
+          <>
+            <CalendarPlus className="h-3 w-3" />
+            + schedule
+          </>
+        )}
+      </button>
+    )
+  }
+  const overdue = dueDate < new Date().toISOString().split("T")[0]
+  return (
+    <button
+      type="button"
+      onClick={e => { e.stopPropagation(); onSchedule() }}
+      className={`inline-flex items-center gap-1 max-w-full text-[10px] px-1.5 py-0.5 rounded-md font-medium ring-1 hover:opacity-90 transition-opacity ${
+      overdue
+        ? "bg-red-500/15 text-red-400 ring-red-500/30"
+        : "bg-secondary text-muted-foreground ring-border"
+    }`}
+    >
+      <Calendar className="h-3 w-3 shrink-0" />
+      <span className="truncate">{item.nextAction}</span>
+      <span className="shrink-0 opacity-80">· {dueDate}</span>
+    </button>
   )
 }
 
@@ -544,7 +682,7 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
   const stages = Object.keys(STAGE_LABELS)
 
   return (
-    <div className="w-[360px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in overflow-hidden">
+    <div className="w-full max-w-[360px] md:w-[360px] h-full border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
         <div className="flex items-start gap-2.5 flex-1 min-w-0">
           <CompanyLogo
@@ -686,7 +824,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in" onClick={e => { e.stopPropagation(); onClose() }} onPointerDown={e => e.stopPropagation()}>
       <div className="w-full max-w-lg rounded-2xl bg-card border border-border shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="p-5 border-b border-border/50">
           <div className="flex items-center gap-2 mb-1">
@@ -809,15 +947,39 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
   )
 }
 
-function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; onSelect: (item: PipelineItem) => void; lastTouchMap: Record<string, string> }) {
+function PipelineCard({
+  item,
+  onSelect,
+  lastTouchMap,
+  dueDate,
+  isDragging,
+}: {
+  item: PipelineItem
+  onSelect: (item: PipelineItem) => void
+  lastTouchMap: Record<string, string>
+  dueDate?: string
+  isDragging?: boolean
+}) {
   const { movePipelineItem, removePipelineItem } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [showProposalModal, setShowProposalModal] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
+
+  const { attributes, listeners, setNodeRef, transform, isDragging: dragging } = useDraggable({
+    id: item.id,
+    data: { type: "deal", stage: item.stage, item },
+  })
+
+  const style = transform
+    ? { transform: CSS.Translate.toString(transform), opacity: dragging || isDragging ? 0.4 : 1 }
+    : { opacity: isDragging ? 0.4 : 1 }
 
   const commStatus = (item.metadata?.communication_status as CommStatus) || null
   const slaStatus = (item.metadata?.sla_status as SlaStatus) || null
   const stages = Object.keys(STAGE_LABELS)
+  const lastAt = lastTouchMap[item.contactId]
+  const rot = rotCardClass(lastAt, item.lastTouch)
 
   const handleMove = async (stage: string) => {
     setShowMove(false)
@@ -830,10 +992,70 @@ function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; on
     await removePipelineItem(item.id)
   }
 
+  const handleSchedule = async () => {
+    if (scheduling) return
+    const action = window.prompt("Next action for this deal?", item.nextAction || "Follow up")
+    if (action == null) return
+    const trimmed = action.trim()
+    if (!trimmed) return
+    let date = window.prompt("Due date (YYYY-MM-DD, optional)", dueDate || "")
+    // A nonempty but mistyped date must not fall through as an empty value:
+    // that would send nextActionDate: null and erase the saved deadline.
+    while (date != null && date.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+      window.alert("That date didn't match YYYY-MM-DD (e.g., 2026-12-05). Leave the field blank to clear the date, or Cancel to keep the current one.")
+      date = window.prompt("Due date (YYYY-MM-DD, optional)", date)
+    }
+    if (date == null) return
+    const trimmedDate = date.trim()
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) ? trimmedDate : ""
+    setScheduling(true)
+    try {
+      const pipelineRes = await fetch(`/api/pipeline?id=${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nextAction: trimmed }),
+      })
+      if (!pipelineRes.ok) {
+        window.alert("Could not save next action. Try again.")
+        return
+      }
+      if (item.contactId) {
+        const contactRes = await fetch(`/api/contacts?id=${item.contactId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nextAction: trimmed,
+            nextActionDate: validDate || null,
+          }),
+        })
+        if (!contactRes.ok) {
+          window.alert("Next action saved on the deal, but the contact due date failed. Refresh and try again.")
+          return
+        }
+      }
+      window.dispatchEvent(new CustomEvent("pipeline:next-action", {
+        detail: {
+          id: item.id,
+          contactId: item.contactId,
+          nextAction: trimmed,
+          dueDate: validDate,
+        },
+      }))
+    } catch {
+      window.alert("Could not save next action. Check your connection and try again.")
+    } finally {
+      setScheduling(false)
+    }
+  }
+
   return (
     <div
-      className="group relative p-4 rounded-xl bg-card/50 backdrop-blur-sm border border-border/50 hover:border-primary/30 hover:bg-card/70 transition-all hover:shadow-lg hover:shadow-primary/5 cursor-pointer"
+      ref={setNodeRef}
+      style={style}
+      className={`group relative p-4 rounded-xl bg-card/50 backdrop-blur-sm border border-border/50 hover:border-primary/30 hover:bg-card/70 transition-all hover:shadow-lg hover:shadow-primary/5 cursor-grab active:cursor-grabbing touch-manipulation ${rot}`}
       onClick={() => onSelect(item)}
+      {...listeners}
+      {...attributes}
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-start gap-2 flex-1 min-w-0 pr-2">
@@ -854,7 +1076,7 @@ function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; on
           )}
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
           <div className="relative">
             <button
               onClick={() => setShowMove(s => !s)}
@@ -909,7 +1131,6 @@ function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; on
       </div>
 
       <div className="space-y-2.5">
-        {/* Comm + SLA badges */}
         {(commStatus || (slaStatus && slaStatus !== 'none')) && (
           <div className="flex items-center gap-1.5 flex-wrap">
             {commStatus && (
@@ -942,11 +1163,9 @@ function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; on
           </div>
         )}
 
-        {item.nextAction && (
-          <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 bg-secondary/50 rounded-lg px-2.5 py-2 border border-border/50">
-            {item.nextAction}
-          </p>
-        )}
+        <div onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+          <NextActivityChip item={item} dueDate={dueDate} onSchedule={handleSchedule} />
+        </div>
 
         {item.gravitasScore && (
           <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider ${GRAVITAS_BADGE[item.gravitasScore]}`}>
@@ -955,12 +1174,80 @@ function PipelineCard({ item, onSelect, lastTouchMap }: { item: PipelineItem; on
           </div>
         )}
 
-        <LastTouchChip lastContactAt={lastTouchMap[item.contactId]} />
+        <LastTouchChip lastContactAt={lastAt} />
       </div>
 
       {showProposalModal && (
-        <GenerateProposalModal item={item} onClose={() => setShowProposalModal(false)} />
+        <div onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+          <GenerateProposalModal item={item} onClose={() => setShowProposalModal(false)} />
+        </div>
       )}
+    </div>
+  )
+}
+
+function StageColumn({
+  stage,
+  items,
+  lastTouchMap,
+  dueByContact,
+  onSelect,
+  activeId,
+}: {
+  stage: string
+  items: PipelineItem[]
+  lastTouchMap: Record<string, string>
+  dueByContact: Record<string, string>
+  onSelect: (item: PipelineItem) => void
+  activeId: string | null
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: stage, data: { type: "stage", stage } })
+  const totals = columnTotals(items)
+
+  return (
+    <div className="w-[280px] sm:w-72 shrink-0 flex flex-col max-h-full">
+      <div className="mb-3 px-1 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${STAGE_COLORS[stage] ?? 'bg-secondary text-muted-foreground'}`}>
+            {STAGE_LABELS[stage]}
+          </span>
+          <span className="px-2 py-1 rounded-md text-xs font-semibold bg-secondary/80 text-muted-foreground ring-1 ring-border">
+            {totals.count}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground px-0.5">
+          <span title="Deal value total">{formatMoney(totals.total)}</span>
+          <span title="Weighted (value × probability)" className="font-medium text-foreground/70">
+            wtd {formatMoney(totals.weighted)}
+          </span>
+        </div>
+      </div>
+
+      <div
+        ref={setNodeRef}
+        className={`flex-1 space-y-3 overflow-y-auto pr-1 rounded-xl p-1 min-h-[120px] transition-colors ${
+          isOver ? "bg-primary/10 ring-2 ring-primary/30 ring-dashed" : ""
+        }`}
+      >
+        {items.map(item => (
+          <PipelineCard
+            key={item.id}
+            item={item}
+            onSelect={onSelect}
+            lastTouchMap={lastTouchMap}
+            dueDate={dueByContact[item.contactId]}
+            isDragging={activeId === item.id}
+          />
+        ))}
+
+        {items.length === 0 && (
+          <div className={`p-8 rounded-xl border-2 border-dashed text-center ${
+            isOver ? "border-primary/50 bg-primary/5" : "border-border/50 bg-secondary/20"
+          }`}>
+            <p className="text-xs text-muted-foreground">{isOver ? "Drop here" : "Empty"}</p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -969,11 +1256,72 @@ function PipelineBoard({ pipeline, workspace }: {
   pipeline: PipelineItem[]
   workspace: Workspace
 }) {
+  const { movePipelineItem } = useCRM()
   const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [localNext, setLocalNext] = useState<Record<string, string>>({})
+  const [localDue, setLocalDue] = useState<Record<string, string>>({})
   const stages = Object.keys(STAGE_LABELS)
-  const workspacePipeline = pipeline.filter(p => p.workspace === workspace)
+  const workspacePipeline = pipeline
+    .filter(p => p.workspace === workspace)
+    .map(p => localNext[p.id] != null ? { ...p, nextAction: localNext[p.id] } : p)
   const contactIds = pipeline.map(p => p.contactId).filter(Boolean)
   const lastTouchMap = useLastTouch(contactIds)
+  const fetchedDue = useDueDates(contactIds)
+
+  const dueByContact: Record<string, string> = { ...fetchedDue }
+  for (const [contactId, due] of Object.entries(localDue)) {
+    if (due) dueByContact[contactId] = due
+    else delete dueByContact[contactId]
+  }
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        id: string
+        contactId?: string
+        nextAction: string
+        dueDate?: string
+      }
+      if (!detail?.id) return
+      setLocalNext(prev => ({ ...prev, [detail.id]: detail.nextAction }))
+      if (detail.contactId) {
+        // Empty string marks an explicit clear so fetchedDue cannot resurrect a stale date.
+        setLocalDue(prev => ({ ...prev, [detail.contactId!]: detail.dueDate || "" }))
+      }
+    }
+    window.addEventListener("pipeline:next-action", handler)
+    return () => window.removeEventListener("pipeline:next-action", handler)
+  }, [])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+  )
+
+  const activeItem = activeId ? workspacePipeline.find(p => p.id === activeId) ?? null : null
+
+  const onDragStart = (event: DragStartEvent) => {
+    setActiveId(String(event.active.id))
+  }
+
+  const onDragEnd = async (event: DragEndEvent) => {
+    setActiveId(null)
+    const { active, over } = event
+    if (!over) return
+    const dealId = String(active.id)
+    const fromStage = (active.data.current as { stage?: string } | undefined)?.stage
+    // over can be a stage column or another card — resolve to stage
+    let toStage: string | undefined
+    if ((over.data.current as { type?: string } | undefined)?.type === "stage") {
+      toStage = String(over.id)
+    } else {
+      const overDeal = workspacePipeline.find(p => p.id === over.id)
+      toStage = overDeal?.stage
+    }
+    if (!toStage || toStage === fromStage) return
+    await movePipelineItem(dealId, toStage)
+  }
 
   if (workspacePipeline.length === 0) {
     return (
@@ -991,7 +1339,7 @@ function PipelineBoard({ pipeline, workspace }: {
             No {workspace} Deals in Pipeline
           </h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Open a contact and click "Add to Pipeline" to track them here.
+            Open a contact and click &quot;Add to Pipeline&quot; to track them here.
           </p>
         </div>
         <a
@@ -1006,47 +1354,57 @@ function PipelineBoard({ pipeline, workspace }: {
 
   return (
     <div className="flex-1 flex overflow-hidden">
-      <div className="flex-1 overflow-x-auto overflow-y-hidden">
-        <div className="flex gap-4 p-6 min-w-max h-full">
-          {stages.map(stage => {
-            const stageItems = workspacePipeline.filter(p => p.stage === stage)
-            return (
-              <div key={stage} className="w-72 shrink-0 flex flex-col">
-                <div className="flex items-center justify-between mb-4 px-1">
-                  <span className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${STAGE_COLORS[stage] ?? 'bg-secondary text-muted-foreground'}`}>
-                    {STAGE_LABELS[stage]}
-                  </span>
-                  <span className="px-2 py-1 rounded-md text-xs font-semibold bg-secondary/80 text-muted-foreground ring-1 ring-border">
-                    {stageItems.length}
-                  </span>
-                </div>
-
-                <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-                  {stageItems.map(item => (
-                    <PipelineCard
-                      key={item.id}
-                      item={item}
-                      onSelect={i => setSelectedItem(prev => prev?.id === i.id ? null : i)}
-                      lastTouchMap={lastTouchMap}
-                    />
-                  ))}
-
-                  {stageItems.length === 0 && (
-                    <div className="p-8 rounded-xl border-2 border-dashed border-border/50 text-center bg-secondary/20">
-                      <p className="text-xs text-muted-foreground">Empty</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setActiveId(null)}
+      >
+        <div className="flex-1 overflow-x-auto overflow-y-hidden">
+          <div className="flex gap-3 sm:gap-4 p-4 sm:p-6 min-w-max h-full">
+            {stages.map(stage => (
+              <StageColumn
+                key={stage}
+                stage={stage}
+                items={workspacePipeline.filter(p => p.stage === stage)}
+                lastTouchMap={lastTouchMap}
+                dueByContact={dueByContact}
+                onSelect={i => setSelectedItem(prev => prev?.id === i.id ? null : i)}
+                activeId={activeId}
+              />
+            ))}
+          </div>
         </div>
-      </div>
+        <DragOverlay dropAnimation={null}>
+          {activeItem ? (
+            <div className="w-[280px] sm:w-72 opacity-95 rotate-1 shadow-2xl shadow-primary/20 pointer-events-none">
+              <div className="p-4 rounded-xl bg-card border border-primary/40">
+                <p className="text-sm font-semibold">{activeItem.contactName}</p>
+                {activeItem.dealName && <p className="text-xs text-muted-foreground truncate">{activeItem.dealName}</p>}
+                {activeItem.dealValue != null && (
+                  <p className="text-xs text-muted-foreground mt-2">${activeItem.dealValue.toLocaleString()}</p>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
       {selectedItem && (
-        <DealDetailPanel
-          item={selectedItem}
-          onClose={() => setSelectedItem(null)}
-        />
+        <div className="fixed inset-0 z-50 md:static md:z-auto md:inset-auto flex justify-end">
+          <button
+            type="button"
+            className="md:hidden absolute inset-0 bg-background/70 backdrop-blur-sm"
+            aria-label="Close deal detail"
+            onClick={() => setSelectedItem(null)}
+          />
+          <div className="relative z-10 h-full max-w-full">
+            <DealDetailPanel
+              item={selectedItem}
+              onClose={() => setSelectedItem(null)}
+            />
+          </div>
+        </div>
       )}
     </div>
   )
@@ -1060,14 +1418,14 @@ export function PipelineView() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2">
+      <div className="px-3 sm:px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2 overflow-x-auto">
         {workspaces.map(workspace => {
           const count = pipeline.filter(p => p.workspace === workspace).length
           return (
             <button
               key={workspace}
               onClick={() => setActiveWorkspace(workspace)}
-              className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
+              className={`shrink-0 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
                 activeWorkspace === workspace
                   ? "bg-primary/10 text-primary ring-1 ring-primary/30"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
