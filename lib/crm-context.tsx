@@ -534,7 +534,12 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       .then(r => r.json())
       .then(({ contacts: rows }: { contacts: DBContact[] }) => {
         if (rows && rows.length > 0) {
-          setContacts(prev => [...prev, ...rows.map(mapContact)])
+          const mapped = rows.map(mapContact)
+          setContacts(prev => {
+            const seen = new Set(prev.map(c => c.id))
+            const fresh = mapped.filter(c => !seen.has(c.id))
+            return fresh.length ? [...prev, ...fresh] : prev
+          })
           setContactOffset(prev => prev + rows.length)
           setHasMore(rows.length === PAGE_SIZE)
         } else {

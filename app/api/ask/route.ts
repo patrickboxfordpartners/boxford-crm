@@ -110,10 +110,12 @@ export async function POST(request: NextRequest) {
 
     // Safety gate: single read-only statement (no multi-statement writes)
     const sqlText = generatedSql.trim().replace(/;+\s*$/, '')
-    const normalized = sqlText.replace(/\s+/g, ' ').toUpperCase()
+    // Strip string literals so write-verb checks ignore values like type = 'call'
+    const withoutStrings = sqlText.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, "''")
+    const normalized = withoutStrings.replace(/\s+/g, ' ').toUpperCase()
     const startsRead = normalized.startsWith('SELECT') || normalized.startsWith('WITH')
-    const hasExtraStatements = sqlText.includes(';')
-    const hasComments = /--|\/\*|\*\//.test(sqlText)
+    const hasExtraStatements = withoutStrings.includes(';')
+    const hasComments = /--|\/\*|\*\//.test(withoutStrings)
     const hasWriteVerb = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|CALL|COPY|EXECUTE|MERGE)\b/.test(normalized)
     if (!startsRead || hasExtraStatements || hasComments || hasWriteVerb) {
       return NextResponse.json({ error: 'Only single read-only SELECT queries are supported' }, { status: 400 })
