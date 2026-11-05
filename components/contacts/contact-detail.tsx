@@ -257,7 +257,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   )
 
   return (
-    <div className="w-[560px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
+    <div className="w-full max-w-[560px] md:w-[560px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
       <div className="flex items-center justify-between px-5 py-4 border-b border-border/50">
         <div className="flex items-start gap-3">
           <CompanyLogo
@@ -316,16 +316,49 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         </div>
       </div>
 
-      {/* Action buttons */}
-      <div className="flex items-center gap-2 px-5 py-3 border-b border-border/30">
+      {/* One-tap quick actions */}
+      <div className="grid grid-cols-3 gap-2 px-5 pt-3">
+        <a
+          href={contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : undefined}
+          aria-disabled={!contact.phone}
+          onClick={e => { if (!contact.phone) e.preventDefault() }}
+          className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-lg transition-all border ${
+            contact.phone
+              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
+              : "bg-secondary/40 text-muted-foreground/50 border-border/40 pointer-events-none"
+          }`}
+          title={contact.phone ? `Call ${contact.phone}` : "No phone on file"}
+        >
+          <Phone className="h-3.5 w-3.5" />
+          Call
+        </a>
+        <a
+          href={contact.email ? `mailto:${contact.email}` : undefined}
+          aria-disabled={!contact.email}
+          onClick={e => { if (!contact.email) e.preventDefault() }}
+          className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-lg transition-all border ${
+            contact.email
+              ? "bg-blue-500/10 text-blue-400 border-blue-500/20 hover:bg-blue-500/20"
+              : "bg-secondary/40 text-muted-foreground/50 border-border/40 pointer-events-none"
+          }`}
+          title={contact.email ? `Email ${contact.email}` : "No email on file"}
+        >
+          <Mail className="h-3.5 w-3.5" />
+          Email
+        </a>
         <button
+          type="button"
           onClick={() => onLogActivity(contact)}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
+          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
           title="Log activity"
         >
           <MessageSquare className="h-3.5 w-3.5" />
           Log
         </button>
+      </div>
+
+      {/* Secondary actions */}
+      <div className="flex items-center gap-2 px-5 py-3 border-b border-border/30">
         <button
           onClick={handleAddToPipeline}
           disabled={inPipeline || addingToPipeline}
@@ -337,7 +370,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         </button>
         <button
           onClick={generateCallBrief}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
           title="Prep call brief"
         >
           <PhoneCall className="h-3.5 w-3.5" />

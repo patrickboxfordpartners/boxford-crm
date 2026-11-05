@@ -4,7 +4,12 @@ import { useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { useCRM } from "@/lib/crm-context"
-import { Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge, Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText, ChevronDown, AlertCircle, Home, Cpu, Map } from "lucide-react"
+import { useNav } from "@/lib/nav-context"
+import {
+  Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge,
+  Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText,
+  ChevronDown, AlertCircle, Home, Cpu, Map, PanelLeftClose, PanelLeftOpen, X,
+} from "lucide-react"
 import agentConfig from "@/agent.config"
 
 type NavItem = { id: string; label: string; icon: React.ElementType; href: string }
@@ -57,16 +62,20 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ]
 
-function NavLink({ item, isActive, badge }: {
+function NavLink({ item, isActive, badge, collapsed, onNavigate }: {
   item: NavItem
   isActive: boolean
   badge?: number
+  collapsed?: boolean
+  onNavigate?: () => void
 }) {
   const Icon = item.icon
   return (
     <Link
       href={item.href}
-      className={`w-full flex items-center gap-3 px-3 min-h-10 py-2 rounded-lg text-sm transition-all duration-150 ${
+      onClick={onNavigate}
+      title={collapsed ? item.label : undefined}
+      className={`w-full flex items-center ${collapsed ? "justify-center px-0" : "gap-3 px-3"} min-h-10 py-2 rounded-lg text-sm transition-all duration-150 ${
         isActive
           ? "bg-primary/10 text-foreground font-medium ring-1 ring-primary/20 shadow-sm"
           : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
@@ -77,11 +86,14 @@ function NavLink({ item, isActive, badge }: {
         className="h-4 w-4 shrink-0 transition-colors"
         style={isActive ? { color: agentConfig.accentColor } : {}}
       />
-      <span>{item.label}</span>
-      {badge != null && badge > 0 && (
+      {!collapsed && <span>{item.label}</span>}
+      {!collapsed && badge != null && badge > 0 && (
         <span className="ml-auto text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-destructive/90 text-destructive-foreground">
           {badge}
         </span>
+      )}
+      {collapsed && badge != null && badge > 0 && (
+        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-destructive" />
       )}
     </Link>
   )
@@ -91,10 +103,14 @@ function AccordionGroup({
   group,
   activeId,
   badge,
+  collapsed,
+  onNavigate,
 }: {
   group: NavGroup
   activeId: string | null
   badge?: (id: string) => number | undefined
+  collapsed?: boolean
+  onNavigate?: () => void
 }) {
   const hasActive = group.items.some(i => i.id === activeId)
   const [open, setOpen] = useState(() => !!(group.defaultOpen || hasActive))
@@ -102,6 +118,24 @@ function AccordionGroup({
   useEffect(() => {
     if (hasActive) setOpen(true)
   }, [hasActive])
+
+  if (collapsed) {
+    return (
+      <div className="space-y-0.5">
+        {group.items.map(item => (
+          <div key={item.id} className="relative">
+            <NavLink
+              item={item}
+              isActive={activeId === item.id}
+              badge={badge?.(item.id)}
+              collapsed
+              onNavigate={onNavigate}
+            />
+          </div>
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -125,6 +159,7 @@ function AccordionGroup({
               item={item}
               isActive={activeId === item.id}
               badge={badge?.(item.id)}
+              onNavigate={onNavigate}
             />
           ))}
         </div>
@@ -138,9 +173,18 @@ function pathToId(pathname: string): string | null {
   return segment || null
 }
 
-export function Sidebar() {
+function SidebarPanel({
+  collapsed,
+  onNavigate,
+  showCollapseToggle,
+}: {
+  collapsed: boolean
+  onNavigate?: () => void
+  showCollapseToggle?: boolean
+}) {
   const pathname = usePathname()
   const { inbox } = useCRM()
+  const { toggleCollapsed } = useNav()
   const activeId = pathToId(pathname)
   const unhandled = inbox.filter(i => !i.handled).length
 
@@ -149,21 +193,22 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-52 border-r border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0">
-      {/* Workspace pill */}
-      <div className="px-3 py-3 border-b border-border/50">
-        <div className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-secondary/50 border border-border/50">
+    <div className="h-full flex flex-col bg-card/30 backdrop-blur-sm">
+      <div className={`px-3 py-3 border-b border-border/50 ${collapsed ? "px-2" : ""}`}>
+        <div className={`flex items-center gap-2 ${collapsed ? "justify-center px-0 py-2" : "px-2.5 py-2"} rounded-lg bg-secondary/50 border border-border/50`}>
           <span
             className="w-2 h-2 rounded-full shrink-0"
             style={{ backgroundColor: agentConfig.accentColor }}
           />
-          <span className="text-xs font-semibold text-foreground/90 uppercase tracking-wider truncate">
-            {agentConfig.name}
-          </span>
+          {!collapsed && (
+            <span className="text-xs font-semibold text-foreground/90 uppercase tracking-wider truncate">
+              {agentConfig.name}
+            </span>
+          )}
         </div>
       </div>
 
-      <nav className="flex-1 px-2 py-2 overflow-y-auto">
+      <nav className={`flex-1 py-2 overflow-y-auto ${collapsed ? "px-1.5" : "px-2"}`}>
         <div className="space-y-1">
           {NAV_GROUPS.map(group => (
             <AccordionGroup
@@ -171,18 +216,88 @@ export function Sidebar() {
               group={group}
               activeId={activeId}
               badge={badgeFor}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
             />
           ))}
         </div>
       </nav>
 
-      {/* Settings pinned at bottom */}
-      <div className="px-2 pb-3 pt-1 border-t border-border/50">
-        <NavLink
-          item={{ id: "settings", label: "Settings", icon: Settings, href: "/settings" }}
-          isActive={activeId === "settings"}
-        />
+      <div className={`pb-3 pt-1 border-t border-border/50 space-y-0.5 ${collapsed ? "px-1.5" : "px-2"}`}>
+        <div className="relative">
+          <NavLink
+            item={{ id: "settings", label: "Settings", icon: Settings, href: "/settings" }}
+            isActive={activeId === "settings"}
+            collapsed={collapsed}
+            onNavigate={onNavigate}
+          />
+        </div>
+        {showCollapseToggle && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            className={`w-full flex items-center ${collapsed ? "justify-center px-0" : "gap-3 px-3"} min-h-10 py-2 rounded-lg text-sm text-muted-foreground hover:bg-secondary/50 hover:text-foreground transition-colors`}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            {!collapsed && <span>Collapse</span>}
+          </button>
+        )}
       </div>
-    </aside>
+    </div>
+  )
+}
+
+export function Sidebar() {
+  const { collapsed, mobileOpen, closeMobile } = useNav()
+  const pathname = usePathname()
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    closeMobile()
+  }, [pathname, closeMobile])
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside
+        className={`hidden md:flex border-r border-border shrink-0 transition-[width] duration-200 ease-out ${
+          collapsed ? "w-14" : "w-52"
+        }`}
+      >
+        <div className="w-full">
+          <SidebarPanel collapsed={collapsed} showCollapseToggle />
+        </div>
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <button
+            type="button"
+            className="absolute inset-0 bg-background/70 backdrop-blur-sm"
+            aria-label="Close menu"
+            onClick={closeMobile}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full border-r border-border bg-card shadow-2xl animate-slide-in flex flex-col">
+            <div className="flex items-center justify-between px-3 py-3 border-b border-border/50">
+              <span className="text-sm font-semibold">Menu</span>
+              <button
+                type="button"
+                onClick={closeMobile}
+                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                aria-label="Close menu"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden">
+              <SidebarPanel collapsed={false} onNavigate={closeMobile} />
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
   )
 }
