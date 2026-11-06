@@ -200,7 +200,7 @@ function QueueView({ items, onSend, onSkip, onDiscard }: {
   return (
     <div className="space-y-4 max-w-3xl">
       {items.map(item => (
-        <div key={item.id} className="rounded-xl border border-border bg-card p-5 space-y-3">
+        <div key={item.id} className="rounded-md border border-border bg-card p-5 space-y-3">
           {/* Header */}
           <div className="flex items-start justify-between">
             <div>
@@ -221,21 +221,41 @@ function QueueView({ items, onSend, onSkip, onDiscard }: {
             </a>
           </div>
 
-          {/* Trigger + Audit context */}
-          <div className="flex gap-3 text-xs">
-            {item.trigger_summary && (
-              <div className="flex-1 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                <span className="font-semibold text-amber-600">Trigger:</span>{" "}
-                <span className="text-foreground/80">{item.trigger_summary}</span>
+          {/* Evidence before outreach — make provenance obvious */}
+          {(item.trigger_summary || item.audit_summary || item.audit_score != null) && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Evidence before outreach
+                </p>
+                {item.audit_score != null && (
+                  <span className={`px-1.5 py-0.5 text-[10px] font-semibold rounded-md tabular-nums ${
+                    item.audit_score < 40
+                      ? "bg-red-500/15 text-red-500 ring-1 ring-red-500/30"
+                      : item.audit_score < 70
+                        ? "bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30"
+                  }`}>
+                    Audit {item.audit_score}/100
+                  </span>
+                )}
               </div>
-            )}
-            {item.audit_summary && (
-              <div className="flex-1 px-3 py-2 rounded-lg bg-blue-500/10 border border-blue-500/20">
-                <span className="font-semibold text-blue-600">Audit:</span>{" "}
-                <span className="text-foreground/80">{item.audit_summary}</span>
+              <div className="flex gap-3 text-xs">
+                {item.trigger_summary && (
+                  <div className="flex-1 px-3 py-2 rounded-md bg-amber-500/10 border border-amber-500/20">
+                    <span className="font-semibold text-amber-600">Trigger</span>
+                    <p className="text-foreground/80 mt-0.5 leading-relaxed">{item.trigger_summary}</p>
+                  </div>
+                )}
+                {item.audit_summary && (
+                  <div className="flex-1 px-3 py-2 rounded-md bg-secondary/60 border border-border">
+                    <span className="font-semibold text-foreground">Website audit</span>
+                    <p className="text-foreground/80 mt-0.5 leading-relaxed">{item.audit_summary}</p>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Email preview */}
           <div className="border border-border/50 rounded-lg p-4 bg-background/50">
@@ -293,9 +313,9 @@ function WatchlistView({ prospects, onRefresh }: { prospects: Prospect[]; onRefr
         <span>Company</span>
         <span>Contact</span>
         <span>Location</span>
-        <span>Score</span>
+        <span>Audit</span>
         <span>Signals</span>
-        <span>Last Audit</span>
+        <span>Evidence</span>
       </div>
       {prospects.map(p => (
         <div key={p.id} className="grid grid-cols-[2fr_1fr_1fr_80px_80px_100px] gap-3 px-4 py-3 rounded-lg border border-border/50 bg-card hover:border-border transition-colors items-center">
@@ -326,7 +346,11 @@ function WatchlistView({ prospects, onRefresh }: { prospects: Prospect[]; onRefr
             )}
           </div>
           <div className="text-[11px] text-muted-foreground">
-            {p.last_audit_at ? new Date(p.last_audit_at).toLocaleDateString() : "Never"}
+            {p.last_audit_at ? (
+              <span title="Last website audit">Audited {new Date(p.last_audit_at).toLocaleDateString()}</span>
+            ) : (
+              <span className="italic">No audit yet</span>
+            )}
           </div>
         </div>
       ))}

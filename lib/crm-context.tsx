@@ -304,7 +304,7 @@ export function mapContact(c: DBContact): Contact {
 function mapPipelineItem(p: DBPipelineItem): PipelineItem {
   return {
     id: p.id,
-    contactId: p.contact_id,
+    contactId: p.contact_id || '',
     contactName: p.contact_name || '',
     workspace: (p.workspace || 'Real Estate') as Workspace,
     stage: p.stage,

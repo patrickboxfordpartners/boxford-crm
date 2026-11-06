@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, useCallback } from "react"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
 import { toast } from "sonner"
 import { useCRM } from "@/lib/crm-context"
@@ -30,6 +30,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof
 
 export function ProposalsView() {
   const { contacts } = useCRM()
+  const router = useRouter()
   const searchParams = useSearchParams()
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [loading, setLoading] = useState(true)
@@ -54,15 +55,19 @@ export function ProposalsView() {
   const [prefillData, setPrefillData] = useState<{companyName: string; contactName: string; contactEmail: string; companyUrl: string; brief: string} | null>(null)
 
   const prefillCompany = searchParams.get("company")
+  // Linked-work chips use contact_id to list that contact's proposals —
+  // not company=, which prefills the generate modal.
+  const filterContactId = searchParams.get("contact_id")
   // Deep-link from Today / Needs Attention: /proposals?id= — reveal and
   // highlight the exact proposal the row pointed at.
   const deepLinkId = searchParams.get("id")
   const deepLinkHandled = useRef<string | null>(null)
   const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [contactFilterLabel, setContactFilterLabel] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchProposals()
-  }, [])
+    fetchProposals(filterContactId)
+  }, [filterContactId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Do not latch until the proposal is actually present: the list loads
   // asynchronously, and latching on the empty list would lose the link.
@@ -99,17 +104,39 @@ export function ProposalsView() {
     }
   }, [prefillCompany])
 
-  async function fetchProposals() {
+  async function fetchProposals(contactId?: string | null) {
+    // Refreshes default to the currently filtered contact so an SMS/contract
+    // send while viewing one contact's proposals reloads that contact's list
+    // instead of silently swapping in every proposal under a contact header.
+    const target = contactId ?? filterContactId
+    setLoading(true)
     try {
-      const res = await fetch("/api/proposals")
-      if (res.ok) {
+      const url = target
+        ? `/api/proposals?contact_id=${encodeURIComponent(target)}`
+        : "/api/proposals"
+      const res = await fetch(url)
+      // Superseded-request guard: Back/Forward while loading starts a new
+      // fetch; the older response must not overwrite the newer list or its
+      // loading state (findings 1-3).
+      if (res.ok && target === filterContactId) {
         const data = await res.json()
-        setProposals(data.proposals || [])
+        const list = data.proposals || []
+        setProposals(list)
+        if (target) {
+          const label = list[0]?.contact_name || list[0]?.company_name || "This contact"
+          setContactFilterLabel(label)
+        } else {
+          setContactFilterLabel(null)
+        }
       }
     } catch {
       // silent
     } finally {
-      setLoading(false)
+      // A superseded response leaves loading alone: the newer request that
+      // replaced it owns the spinner.
+      if (target === filterContactId) {
+        setLoading(false)
+      }
     }
   }
 
@@ -304,7 +331,11 @@ export function ProposalsView() {
       <div className="px-6 py-4 border-b border-border/50 flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold">Proposals</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">{proposals.length} total</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {filterContactId
+              ? <>Linked to {contactFilterLabel || "contact"} · {proposals.length} shown · <button type="button" className="text-primary hover:underline" onClick={() => router.push("/proposals")}>Show all</button></>
+              : <>{proposals.length} total</>}
+          </p>
         </div>
         <button
           onClick={() => setShowGenerateModal(true)}

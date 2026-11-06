@@ -1,13 +1,15 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import { useCRM, type Contact, type GravitasScore } from "@/lib/crm-context"
 import { activityLogBody } from "@/lib/activity-request"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
   User, Phone, Mail, Tag, X, Calendar, Shield, Building2, Briefcase,
-  Trash2, Pencil, MessageSquare, GitBranch, PhoneCall, Copy, Zap, Check, Link, AlertCircle
+  Trash2, Pencil, MessageSquare, GitBranch, PhoneCall, Copy, Zap, Check, Link, AlertCircle,
+  FileText, CheckSquare, Clock,
 } from "lucide-react"
 import { ActivityIcon } from "./activity-icon"
 import { CommBadge } from "./comm-badge"
@@ -28,7 +30,9 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   onDelete: (id: string) => void
   onLogActivity: (contact: Contact) => void
 }) {
-  const { updateContact, addToPipeline, pipeline } = useCRM()
+  const router = useRouter()
+  const { updateContact, addToPipeline, pipeline, tasks } = useCRM()
+  const [proposalCount, setProposalCount] = useState<number | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [editValues, setEditValues] = useState({
@@ -167,9 +171,29 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
     setScratchpadSaving(false)
   }
 
-  const inPipeline = pipeline.some(p => p.contactId === contact.id)
+  const deal = pipeline.find(p => p.contactId === contact.id) || null
+  const inPipeline = !!deal
+  const openTasks = tasks.filter(t =>
+    !t.completed && (
+      t.linkedContactId === contact.id ||
+      (!!deal && t.pipelineItemId === deal.id)
+    )
+  )
   const today = new Date().toISOString().split("T")[0]
   const isOverdue = contact.nextActionDate && contact.nextActionDate < today
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(`/api/proposals?contact_id=${encodeURIComponent(contact.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (cancelled || !data) return
+        const list = Array.isArray(data) ? data : (data.proposals || data.items || [])
+        setProposalCount(Array.isArray(list) ? list.length : 0)
+      })
+      .catch(() => { if (!cancelled) setProposalCount(null) })
+    return () => { cancelled = true }
+  }, [contact.id])
 
   const save = async (field: string) => {
     const updates: Parameters<typeof updateContact>[1] = {}
@@ -257,72 +281,132 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
   )
 
   return (
-    <div className="w-full max-w-[560px] md:w-[560px] border-l border-border bg-card/30 backdrop-blur-sm flex flex-col shrink-0 animate-slide-in">
-      <div className="flex items-center justify-between px-5 py-4 border-b border-border/50">
-        <div className="flex items-start gap-3">
-          <CompanyLogo
-            domain={extractDomain(
-              typeof contact.metadata?.website === "string" && contact.metadata.website
-                ? contact.metadata.website
-                : contact.email
-            )}
-            fallback={contact.company || contact.name}
-            size={32}
-          />
-          <div>
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-base font-semibold text-foreground">{contact.name}</h3>
-            {isOverdue && (
-              <span title="Next action overdue">
-                <AlertCircle className="h-4 w-4 text-red-400" />
-              </span>
-            )}
+    <div className="w-full max-w-[560px] md:w-[560px] border-l border-border bg-card flex flex-col shrink-0 animate-slide-in">
+      {/* Contact 360 header */}
+      <div className="px-5 py-4 border-b border-border space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <CompanyLogo
+              domain={extractDomain(
+                typeof contact.metadata?.website === "string" && contact.metadata.website
+                  ? contact.metadata.website
+                  : contact.email
+              )}
+              fallback={contact.company || contact.name}
+              size={36}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h3 className="text-base font-semibold text-foreground truncate">{contact.name}</h3>
+                {isOverdue && (
+                  <span title="Next action overdue">
+                    <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                {[contact.title, contact.company].filter(Boolean).join(" · ") || "No company"}
+              </p>
+              <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-secondary text-muted-foreground ring-1 ring-border">
+                  {contact.workspace}
+                </span>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/25">
+                  {contact.contactType}
+                </span>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
+                  contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
+                  "bg-secondary text-muted-foreground ring-1 ring-border"
+                }`}>
+                  {contact.status}
+                </span>
+                {deal && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30">
+                    {deal.stage}
+                    {deal.dealValue != null ? ` · $${deal.dealValue.toLocaleString()}` : ""}
+                  </span>
+                )}
+                <CommBadge status={contact.metadata?.communication_status != null ? String(contact.metadata.communication_status) : null} />
+              </div>
+            </div>
           </div>
-          {(contact.title || contact.company) && (
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {[contact.title, contact.company].filter(Boolean).join(" · ")}
-            </p>
-          )}
-          <div className="flex items-center gap-2 mt-1 flex-wrap">
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
-              contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
-              contact.status === "inactive" ? "bg-secondary text-muted-foreground ring-1 ring-border" :
-              "bg-secondary text-muted-foreground ring-1 ring-border"
-            }`}>
-              {contact.status}
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/20">
-              {contact.contactType}
-            </span>
-            <CommBadge status={contact.metadata?.communication_status != null ? String(contact.metadata.communication_status) : null} />
-          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {confirming ? (
+              <>
+                <span className="text-xs text-muted-foreground mr-1">Delete?</span>
+                <button onClick={() => { onDelete(contact.id); onClose() }} className="text-xs px-2 py-1 rounded-md bg-red-500/15 text-red-400 ring-1 ring-red-500/30 hover:bg-red-500/25 transition-colors">Yes</button>
+                <button onClick={() => setConfirming(false)} className="text-xs px-2 py-1 rounded-md bg-secondary text-muted-foreground hover:text-foreground transition-colors">No</button>
+              </>
+            ) : (
+              <button onClick={() => setConfirming(true)} className="text-muted-foreground hover:text-red-400 transition-colors p-1.5 rounded-md hover:bg-red-500/10" title="Delete contact">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+            <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded-md hover:bg-secondary/50">
+              <X className="h-4 w-4" />
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          {confirming ? (
-            <>
-              <span className="text-xs text-muted-foreground mr-1">Delete?</span>
-              <button onClick={() => { onDelete(contact.id); onClose() }} className="text-xs px-2 py-1 rounded-md bg-red-500/15 text-red-400 ring-1 ring-red-500/30 hover:bg-red-500/25 transition-colors">Yes</button>
-              <button onClick={() => setConfirming(false)} className="text-xs px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground hover:text-foreground transition-colors">No</button>
-            </>
-          ) : (
-            <button onClick={() => setConfirming(true)} className="text-muted-foreground hover:text-red-400 transition-colors p-1.5 rounded-lg hover:bg-red-500/10" title="Delete contact">
-              <Trash2 className="h-4 w-4" />
+
+        {/* Next action + last touch — always visible in 360 */}
+        <div className={`rounded-md border px-3 py-2.5 ${isOverdue ? "bg-red-500/5 border-red-500/25" : "bg-secondary/40 border-border"}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Next action</p>
+              <p className="text-sm text-foreground mt-0.5 truncate">{contact.nextAction || "None set"}</p>
+              <p className={`text-[11px] mt-0.5 tabular-nums ${isOverdue ? "text-red-400 font-medium" : "text-muted-foreground"}`}>
+                {contact.nextActionDate ? `Due ${contact.nextActionDate}` : "No due date"}
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1">
+                <Clock className="h-3 w-3" /> Last touch
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                {contact.lastActivityAt || "—"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Linked work — progressive chips, not a tab explosion */}
+        <div className="flex flex-wrap gap-1.5">
+          {deal && (
+            <button
+              type="button"
+              onClick={() => router.push(`/pipeline?id=${encodeURIComponent(deal.id)}`)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+            >
+              <GitBranch className="h-3 w-3 text-primary" />
+              Deal · {deal.stage}
             </button>
           )}
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded-lg hover:bg-secondary/50">
-            <X className="h-4 w-4" />
+          <button
+            type="button"
+            onClick={() => router.push(`/tasks`)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+          >
+            <CheckSquare className="h-3 w-3 text-primary" />
+            Tasks{openTasks.length ? ` · ${openTasks.length}` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push(`/proposals?contact_id=${encodeURIComponent(contact.id)}`)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+          >
+            <FileText className="h-3 w-3 text-primary" />
+            Proposals{proposalCount != null ? ` · ${proposalCount}` : ""}
           </button>
         </div>
       </div>
 
-      {/* One-tap quick actions */}
+      {/* One-tap quick actions — preserve Call / Email / Log */}
       <div className="grid grid-cols-3 gap-2 px-5 pt-3">
         <a
           href={contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : undefined}
           aria-disabled={!contact.phone}
           onClick={e => { if (!contact.phone) e.preventDefault() }}
-          className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-lg transition-all border ${
+          className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-md transition-colors border ${
             contact.phone
               ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
               : "bg-secondary/40 text-muted-foreground/50 border-border/40 pointer-events-none"
@@ -336,9 +420,9 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           href={contact.email ? `mailto:${contact.email}` : undefined}
           aria-disabled={!contact.email}
           onClick={e => { if (!contact.email) e.preventDefault() }}
-          className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-lg transition-all border ${
+          className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-md transition-colors border ${
             contact.email
-              ? "bg-blue-500/10 text-blue-400 border-blue-500/20 hover:bg-blue-500/20"
+              ? "bg-primary/10 text-primary border-primary/20 hover:bg-primary/20"
               : "bg-secondary/40 text-muted-foreground/50 border-border/40 pointer-events-none"
           }`}
           title={contact.email ? `Email ${contact.email}` : "No email on file"}
@@ -349,7 +433,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         <button
           type="button"
           onClick={() => onLogActivity(contact)}
-          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all border border-primary/20"
+          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors border border-primary/20"
           title="Log activity"
         >
           <MessageSquare className="h-3.5 w-3.5" />
@@ -358,11 +442,11 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
       </div>
 
       {/* Secondary actions */}
-      <div className="flex items-center gap-2 px-5 py-3 border-b border-border/30">
+      <div className="flex items-center gap-2 px-5 py-3 border-b border-border">
         <button
           onClick={handleAddToPipeline}
           disabled={inPipeline || addingToPipeline}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-md bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors border border-border disabled:opacity-40 disabled:cursor-not-allowed"
           title={inPipeline ? "Already in pipeline" : "Add to pipeline"}
         >
           <GitBranch className="h-3.5 w-3.5" />
@@ -370,7 +454,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         </button>
         <button
           onClick={generateCallBrief}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-md bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors border border-border"
           title="Prep call brief"
         >
           <PhoneCall className="h-3.5 w-3.5" />
@@ -380,7 +464,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           <button
             onClick={pushToSDR}
             disabled={pushingToSDR}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-md bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors border border-border disabled:opacity-40"
             title="Push to SDR qualification pipeline"
           >
             <Zap className="h-3.5 w-3.5" />
@@ -390,7 +474,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         <button
           onClick={generatePortalLink}
           disabled={generatingPortal}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-lg bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all border border-border/50 disabled:opacity-40"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-md bg-secondary/80 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors border border-border disabled:opacity-40"
           title={portalCopied ? "Copied!" : "Generate client portal link"}
         >
           {portalCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Link className="h-3.5 w-3.5" />}
