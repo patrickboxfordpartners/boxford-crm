@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
   FileText, Receipt, ScrollText, AlertCircle, Landmark, ArrowRight,
@@ -88,6 +88,10 @@ export function FinanceView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  // Increments on every loadWork launch; a batch whose generation has been
+  // superseded must not write state, or an older, slower retry could overwrite
+  // a newer success with failed sources or stale counts (PR51 finding 2).
+  const workGeneration = useRef(0)
 
   // Full refetch — revenue error screen and banner retry share this. Reload
   // also re-runs the aux feeds, so a failed attention/invoices/contracts
@@ -108,26 +112,27 @@ export function FinanceView() {
     }
   }
 
-  const loadWork = useCallback(async (signal: { cancelled: boolean }) => {
+  const loadWork = useCallback(async (generation: number) => {
     const [attention, invoices, contracts] = await Promise.all([
       loadJson("/api/dashboard/attention"),
       loadJson("/api/invoices"),
       loadJson("/api/contracts"),
     ])
-    if (signal.cancelled) return
+    // Drop superseded batches: a newer retry's result must win even if this
+    // batch started earlier and resolved later.
+    if (workGeneration.current !== generation) return
     setWork({
       // Server-reported true totals, not capped sample lengths — the attention
       // endpoint caps its viewed-proposals sample at 20 and unmatched payments
       // at 10, so a plain length would understate the queue (#49 finding 2).
-      viewedProposals: attention.ok && Array.isArray(attention.data?.viewedProposals)
-        ? (typeof attention.data.viewedProposalsTotal === "number"
-          ? attention.data.viewedProposalsTotal
-          : attention.data.viewedProposals.length)
+      // A null/missing total means the count query failed server-side: falling
+      // back to the sample length would dress partial data up as the real
+      // count, so the source shows as unavailable instead (PR51 finding 1).
+      viewedProposals: attention.ok && typeof attention.data?.viewedProposalsTotal === "number"
+        ? attention.data.viewedProposalsTotal
         : null,
-      unmatchedPayments: attention.ok && Array.isArray(attention.data?.unmatchedPayments)
-        ? (typeof attention.data.unmatchedPaymentsTotal === "number"
-          ? attention.data.unmatchedPaymentsTotal
-          : attention.data.unmatchedPayments.length)
+      unmatchedPayments: attention.ok && typeof attention.data?.unmatchedPaymentsTotal === "number"
+        ? attention.data.unmatchedPaymentsTotal
         : null,
       invoice: invoices.ok ? (invoices.data?.summary || null) : null,
       contract: contracts.ok ? (contracts.data?.summary || null) : null,
@@ -140,11 +145,14 @@ export function FinanceView() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    const signal = { cancelled: false }
+    // Each effect run owns a fresh generation. The increment alone invalidates
+    // every batch launched before it (banner retries included) — resetting the
+    // counter in cleanup would recycle stale numbers instead.
+    const generation = ++workGeneration.current
 
     Promise.all([
       loadJson("/api/ops/revenue"),
-      loadWork(signal),
+      loadWork(generation),
     ])
       .then(([revenue]) => {
         if (cancelled) return
@@ -164,7 +172,7 @@ export function FinanceView() {
         if (!cancelled) setLoading(false)
       })
 
-    return () => { cancelled = true; signal.cancelled = true }
+    return () => { cancelled = true }
   }, [loadWork, reloadKey])
 
   if (loading) {
@@ -229,11 +237,14 @@ export function FinanceView() {
       href: "/proposals",
       label: "Proposals viewed, not accepted",
       count: work?.viewedProposals ?? null,
-      meta: work?.attentionOk
+      // The endpoint can answer while its count query fails (null total) —
+      // a count of unknown size is not a zero, so the row goes unavailable
+      // with its sample still reachable via Open (PR51 finding 1).
+      meta: work?.viewedProposals != null
         ? "Needs attention · open full list"
-        : "Needs Attention unavailable",
+        : "Count unavailable",
       tone: "text-amber-500",
-      unavailable: work ? !work.attentionOk : true,
+      unavailable: work ? work.viewedProposals == null : true,
     },
     {
       href: "/invoices?status=overdue",
@@ -267,11 +278,11 @@ export function FinanceView() {
       href: "/unmatched-payments",
       label: "Unmatched payments",
       count: work?.unmatchedPayments ?? null,
-      meta: work?.attentionOk
+      meta: work?.unmatchedPayments != null
         ? "Needs attention · open full list"
-        : "Needs Attention unavailable",
+        : "Count unavailable",
       tone: "text-amber-500",
-      unavailable: work ? !work.attentionOk : true,
+      unavailable: work ? work.unmatchedPayments == null : true,
     },
   ]
 
@@ -280,16 +291,22 @@ export function FinanceView() {
   const allClear = actionable.length === 0 && unavailable.length === 0
   // Name which sources could not load so the desk never mistakes a failure
   // for an empty queue, and let the user retry instead of reloading the page.
+  // A null count with a live endpoint is a partial failure and belongs here too.
   const failedParts = work
     ? [
-        !work.attentionOk ? "proposals and unmatched payments" : null,
+        (!work.attentionOk || work.viewedProposals == null || work.unmatchedPayments == null)
+          ? "proposals and unmatched payments"
+          : null,
         !work.invoicesOk ? "invoices" : null,
         !work.contractsOk ? "contracts" : null,
       ].filter(Boolean)
     : []
   const anyFailed = failedParts.length > 0
+  // Generation-guarded so a second click while this batch is in flight
+  // invalidates it: only the newest batch may write state.
   const retryWork = () => {
-    loadWork({ cancelled: false })
+    const generation = ++workGeneration.current
+    loadWork(generation)
   }
 
   return (
