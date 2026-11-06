@@ -119,12 +119,22 @@ export async function GET() {
       `.catch(() => []),
     ])
 
+  // True totals for the money desk (#49 finding 2): the lists above are capped
+  // samples (20 viewed proposals, 10 unmatched payments), so a plain length
+  // understates the queue. Counts run over the same predicates, uncapped.
+  const [viewedProposalsTotal, unmatchedPaymentsTotal] = await Promise.all([
+    sql`SELECT COUNT(*)::int AS total FROM proposals WHERE status IN ('sent', 'viewed') AND first_viewed_at IS NOT NULL`.catch(() => []),
+    sql`SELECT COUNT(*)::int AS total FROM stripe_payments WHERE contact_id IS NULL`.catch(() => []),
+  ])
+
   return NextResponse.json({
     coldDeals: coldDealsRaw as ColdDeal[],
     viewedProposals: (viewedProposalsRaw as Array<ViewedProposal & { days_since_viewed: string }>).map(r => ({
       ...r,
       days_since_viewed: Math.round(Number(r.days_since_viewed)),
     })),
+    viewedProposalsTotal: (viewedProposalsTotal[0] as { total?: number } | undefined)?.total ?? 0,
+    unmatchedPaymentsTotal: (unmatchedPaymentsTotal[0] as { total?: number } | undefined)?.total ?? 0,
     overdueTasks: overdueTasksRaw as OverdueTask[],
     unhandledInbox: unhandledInboxRaw as UnhandledInboxItem[],
     unmatchedPayments: unmatchedPaymentsRaw as UnmatchedPayment[],

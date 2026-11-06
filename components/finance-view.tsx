@@ -87,6 +87,16 @@ export function FinanceView() {
   const [work, setWork] = useState<MoneyWork | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  // Full refetch — revenue error screen and banner retry share this. Reload
+  // also re-runs the aux feeds, so a failed attention/invoices/contracts
+  // source can recover without leaving the money desk.
+  const retry = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    setReloadKey(k => k + 1)
+  }, [])
 
   async function loadJson(url: string): Promise<{ ok: boolean; data: any }> {
     try {
@@ -106,11 +116,18 @@ export function FinanceView() {
     ])
     if (signal.cancelled) return
     setWork({
+      // Server-reported true totals, not capped sample lengths — the attention
+      // endpoint caps its viewed-proposals sample at 20 and unmatched payments
+      // at 10, so a plain length would understate the queue (#49 finding 2).
       viewedProposals: attention.ok && Array.isArray(attention.data?.viewedProposals)
-        ? attention.data.viewedProposals.length
+        ? (typeof attention.data.viewedProposalsTotal === "number"
+          ? attention.data.viewedProposalsTotal
+          : attention.data.viewedProposals.length)
         : null,
       unmatchedPayments: attention.ok && Array.isArray(attention.data?.unmatchedPayments)
-        ? attention.data.unmatchedPayments.length
+        ? (typeof attention.data.unmatchedPaymentsTotal === "number"
+          ? attention.data.unmatchedPaymentsTotal
+          : attention.data.unmatchedPayments.length)
         : null,
       invoice: invoices.ok ? (invoices.data?.summary || null) : null,
       contract: contracts.ok ? (contracts.data?.summary || null) : null,
@@ -148,7 +165,7 @@ export function FinanceView() {
       })
 
     return () => { cancelled = true; signal.cancelled = true }
-  }, [loadWork])
+  }, [loadWork, reloadKey])
 
   if (loading) {
     return (
@@ -165,6 +182,12 @@ export function FinanceView() {
         <p className="text-xs text-muted-foreground text-center max-w-sm">
           Revenue metrics failed to load. Money routes below still open; attention counts may be incomplete if those APIs also failed.
         </p>
+        <button
+          onClick={retry}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-card text-xs font-medium text-foreground hover:bg-secondary"
+        >
+          Retry
+        </button>
         <div className="flex flex-wrap gap-2 justify-center">
           {MONEY_LINKS.map(l => (
             <Link
@@ -207,7 +230,7 @@ export function FinanceView() {
       label: "Proposals viewed, not accepted",
       count: work?.viewedProposals ?? null,
       meta: work?.attentionOk
-        ? "Needs Attention sample (capped) · open full list"
+        ? "Needs attention · open full list"
         : "Needs Attention unavailable",
       tone: "text-amber-500",
       unavailable: work ? !work.attentionOk : true,
@@ -245,7 +268,7 @@ export function FinanceView() {
       label: "Unmatched payments",
       count: work?.unmatchedPayments ?? null,
       meta: work?.attentionOk
-        ? "Needs Attention sample (capped) · open full list"
+        ? "Needs attention · open full list"
         : "Needs Attention unavailable",
       tone: "text-amber-500",
       unavailable: work ? !work.attentionOk : true,
@@ -349,6 +372,12 @@ export function FinanceView() {
                   <p className="text-sm text-foreground">{item.label}</p>
                   <p className="text-[11px] text-muted-foreground">{item.meta}</p>
                 </div>
+                <button
+                  onClick={retry}
+                  className="text-[11px] text-primary hover:underline shrink-0"
+                >
+                  Retry
+                </button>
                 <Link href={item.href} className="text-[11px] text-primary hover:underline shrink-0">
                   Open
                 </Link>
