@@ -76,9 +76,15 @@ export function ProposalsView() {
     requestAnimationFrame(() => {
       document.getElementById(`proposal-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
     })
+  }, [deepLinkId, proposals, filter])
+
+  // Keep the clear timer on highlightId alone so changing the status
+  // filter cannot cancel it and leave the row highlighted forever.
+  useEffect(() => {
+    if (!highlightId) return
     const timer = setTimeout(() => setHighlightId(null), 4000)
     return () => clearTimeout(timer)
-  }, [deepLinkId, proposals, filter])
+  }, [highlightId])
 
   useEffect(() => {
     if (prefillCompany) {
