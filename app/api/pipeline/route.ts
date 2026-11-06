@@ -10,9 +10,11 @@ export async function GET() {
 
   try {
     const items = await sql`
-      SELECT p.*, c.name AS contact_name, c.gravitas_score
+      SELECT p.*,
+             COALESCE(c.name, p.deal_name, 'Unlinked deal') AS contact_name,
+             c.gravitas_score
       FROM pipeline_items p
-      JOIN contacts c ON c.id = p.contact_id
+      LEFT JOIN contacts c ON c.id = p.contact_id
       ORDER BY p.created_at DESC`
     return NextResponse.json({ items })
   } catch (error) {

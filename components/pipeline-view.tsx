@@ -741,14 +741,16 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Next action</p>
-              <p className="text-sm text-foreground mt-0.5 truncate">{item.nextAction || "None set"}</p>
+              <p className="text-sm text-foreground mt-0.5 leading-snug break-words" title={item.nextAction || undefined}>
+                {item.nextAction || "None set"}
+              </p>
             </div>
             <div className="text-right shrink-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1">
                 <Clock className="h-3 w-3" /> Last touch
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
-                {item.lastTouch || contact?.lastActivityAt || "—"}
+                {contact?.lastActivityAt || item.lastTouch || "—"}
               </p>
             </div>
           </div>
@@ -768,8 +770,8 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
           <button
             type="button"
             onClick={() => router.push(
-              contact?.company
-                ? `/proposals?company=${encodeURIComponent(contact.company)}`
+              item.contactId
+                ? `/proposals?contact_id=${encodeURIComponent(item.contactId)}`
                 : "/proposals"
             )}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
@@ -836,6 +838,14 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
             <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-md bg-secondary/40 border border-border">
               <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>{item.closeDate}</span>
+            </div>
+          )}
+          {item.nextAction && (
+            <div className="space-y-1">
+              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Next action (full)</p>
+              <p className="text-xs text-foreground leading-relaxed bg-secondary/50 rounded-md px-2.5 py-2 border border-border">
+                {item.nextAction}
+              </p>
             </div>
           )}
         </div>

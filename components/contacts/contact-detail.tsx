@@ -386,7 +386,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           </button>
           <button
             type="button"
-            onClick={() => router.push(proposalCount && proposalCount > 0 ? `/proposals?company=${encodeURIComponent(contact.company || contact.name)}` : `/proposals`)}
+            onClick={() => router.push(`/proposals?contact_id=${encodeURIComponent(contact.id)}`)}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
           >
             <FileText className="h-3 w-3 text-primary" />
