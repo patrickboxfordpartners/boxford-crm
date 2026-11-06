@@ -23,10 +23,10 @@ function ResultTable({ rows }: { rows: Record<string, unknown>[] }) {
   if (!rows.length) return null
   const cols = Object.keys(rows[0])
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/50">
+    <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-border/50 bg-secondary/40">
+          <tr className="border-b border-border bg-secondary/40">
             {cols.map(c => (
               <th key={c} className="px-3 py-2 text-left font-medium text-muted-foreground uppercase tracking-wider whitespace-nowrap">
                 {c.replace(/_/g, " ")}
@@ -36,9 +36,9 @@ function ResultTable({ rows }: { rows: Record<string, unknown>[] }) {
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="border-b border-border/30 hover:bg-secondary/20 transition-colors">
+            <tr key={i} className="border-b border-border/60 hover:bg-secondary/20 transition-colors">
               {cols.map(c => (
-                <td key={c} className="px-3 py-2 text-foreground/80 whitespace-nowrap max-w-[200px] truncate">
+                <td key={c} className="px-3 py-2 text-foreground/80 whitespace-nowrap max-w-[200px] truncate tabular-nums">
                   {row[c] === null || row[c] === undefined ? (
                     <span className="text-muted-foreground/40">—</span>
                   ) : typeof row[c] === "boolean" ? (
@@ -103,35 +103,44 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
   }
 
   return (
-    <div className="flex flex-col h-full p-6 max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-violet-500/15 ring-1 ring-violet-500/30">
-          <Sparkles className="h-4 w-4 text-violet-400" />
+    <div className="flex flex-col h-full p-4 sm:p-6 max-w-4xl mx-auto space-y-5 overflow-y-auto">
+      <div className="flex items-start gap-3">
+        <div className="flex items-center justify-center w-8 h-8 rounded-md bg-primary/10 ring-1 ring-primary/25 shrink-0">
+          <Sparkles className="h-4 w-4 text-primary" />
         </div>
-        <div>
-          <h1 className="text-base font-semibold text-foreground">Ask Copilot</h1>
-          <p className="text-xs text-muted-foreground">Ask anything about your pipeline, contacts, or tasks</p>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-base font-semibold text-foreground">Ask Copilot</h1>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground border border-border rounded px-1.5 py-0.5">
+              Suggest · Read
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Read-only Q&amp;A over your CRM data. It does not draft outbound mail, move stages, or change records.
+          </p>
         </div>
       </div>
 
-      {/* Input */}
-      <form
-        onSubmit={e => { e.preventDefault(); handleAsk() }}
-        className="flex gap-2"
-      >
+      <div className="flex gap-2">
         <input
           ref={inputRef}
           value={question}
           onChange={e => setQuestion(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              handleAsk()
+            }
+          }}
           placeholder="Which deals haven't moved in 2 weeks?"
-          className="flex-1 bg-secondary/40 border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500/50 transition-all"
+          className="flex-1 bg-secondary/40 border border-border rounded-md px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-primary/50 transition-all"
           disabled={loading}
         />
         <button
-          type="submit"
+          type="button"
+          onClick={() => handleAsk()}
           disabled={loading || !question.trim()}
-          className="flex items-center gap-2 px-4 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
+          className="flex items-center gap-2 px-4 py-3 rounded-md bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-primary-foreground text-sm font-medium transition-colors"
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -140,9 +149,8 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
           )}
           Ask
         </button>
-      </form>
+      </div>
 
-      {/* Suggestions (shown when no result yet) */}
       {!result && !loading && !error && (
         <div className="space-y-3">
           <p className="text-xs text-muted-foreground uppercase tracking-wider font-medium">Try asking</p>
@@ -150,8 +158,9 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
             {SUGGESTIONS.map(s => (
               <button
                 key={s}
+                type="button"
                 onClick={() => handleAsk(s)}
-                className="px-3 py-1.5 rounded-full text-xs bg-secondary/50 border border-border/50 text-muted-foreground hover:text-foreground hover:border-border hover:bg-secondary transition-all"
+                className="px-3 py-1.5 rounded-full text-xs bg-secondary/50 border border-border text-muted-foreground hover:text-foreground hover:border-border hover:bg-secondary transition-all"
               >
                 {s}
               </button>
@@ -160,42 +169,39 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
         </div>
       )}
 
-      {/* Loading state */}
       {loading && (
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-violet-400" />
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
           <span>Thinking...</span>
         </div>
       )}
 
-      {/* Error */}
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      {/* Answer */}
       {result && (
         <div className="space-y-4">
-          {/* Plain language answer */}
-          <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-5 space-y-1">
+          <div className="rounded-md border border-border bg-card p-5 space-y-1">
             <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="h-3.5 w-3.5 text-violet-400" />
-              <span className="text-xs font-medium text-violet-400 uppercase tracking-wider">Answer</span>
+              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              <span className="text-xs font-medium text-primary uppercase tracking-wider">Answer</span>
+              <span className="text-[10px] text-muted-foreground border border-border rounded px-1.5 py-0.5">Read</span>
             </div>
             <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{result.answer}</p>
             {result.row_count > 0 && (
-              <p className="text-xs text-muted-foreground pt-1">
+              <p className="text-xs text-muted-foreground pt-1 tabular-nums">
                 {result.row_count} row{result.row_count !== 1 ? "s" : ""} returned
               </p>
             )}
           </div>
 
-          {/* Row table (collapsible) */}
           {result.rows.length > 0 && (
             <div className="space-y-2">
               <button
+                type="button"
                 onClick={() => setShowTable(v => !v)}
                 className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
@@ -206,9 +212,9 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
             </div>
           )}
 
-          {/* SQL (collapsible) */}
           <div className="space-y-2">
             <button
+              type="button"
               onClick={() => setShowSql(v => !v)}
               className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
@@ -216,14 +222,14 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
               {showSql ? "Hide" : "Show"} SQL
             </button>
             {showSql && (
-              <pre className="rounded-lg border border-border/50 bg-secondary/30 px-4 py-3 text-xs text-muted-foreground overflow-x-auto whitespace-pre-wrap font-mono">
+              <pre className="rounded-md border border-border bg-secondary/30 px-4 py-3 text-xs text-muted-foreground overflow-x-auto whitespace-pre-wrap font-mono">
                 {result.sql}
               </pre>
             )}
           </div>
 
-          {/* Ask again */}
           <button
+            type="button"
             onClick={() => { setResult(null); setQuestion(""); inputRef.current?.focus() }}
             className="text-xs text-muted-foreground hover:text-foreground transition-colors underline underline-offset-2"
           >

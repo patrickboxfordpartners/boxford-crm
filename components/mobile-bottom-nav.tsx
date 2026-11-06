@@ -6,7 +6,7 @@ import { Home, Kanban, CheckSquare, Plus } from "lucide-react"
 import { useNav } from "@/lib/nav-context"
 
 const TABS = [
-  { id: "home", label: "Home", href: "/home", icon: Home },
+  { id: "home", label: "Today", href: "/home", icon: Home },
   { id: "pipeline", label: "Pipeline", href: "/pipeline", icon: Kanban },
   { id: "tasks", label: "Tasks", href: "/tasks", icon: CheckSquare },
 ] as const
@@ -18,7 +18,7 @@ export function MobileBottomNav() {
 
   return (
     <nav
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]"
       aria-label="Primary"
     >
       <div className="flex items-stretch h-14">

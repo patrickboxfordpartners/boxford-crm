@@ -6,14 +6,14 @@
 const agentConfig = {
   // Company identity
   name: 'Boxford Partners',
-  title: 'Multi-Workspace CRM',
+  title: 'Operating desk',
   brokerage: '', // Not applicable for multi-workspace
   phone: '',
   email: 'crm@boxfordpartners.com',
 
-  // Brand
-  accentColor: '#1a1a1a',       // dark gray/black
-  accentForeground: '#ffffff',
+  // Brand — brass accent aligned with CSS --primary (HSL 38 45% 55%)
+  accentColor: '#C9A04A',
+  accentForeground: '#1C1917',
 
   // Site
   domain: 'crm.boxfordpartners.com',

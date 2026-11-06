@@ -9,6 +9,7 @@ import {
   Users, Kanban, CheckSquare, Inbox, BarChart3, Settings, FileText, GitMerge,
   Crosshair, ShieldAlert, LayoutDashboard, Landmark, Receipt, ScrollText,
   ChevronDown, AlertCircle, Home, Cpu, Map, PanelLeftClose, PanelLeftOpen, X,
+  Sparkles, Workflow, Activity, Bot,
 } from "lucide-react"
 import agentConfig from "@/agent.config"
 
@@ -23,30 +24,37 @@ type NavGroup = {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    key: "crm",
-    section: "CRM",
+    key: "today",
+    section: "Today",
     defaultOpen: true,
     items: [
-      { id: "home",       label: "Home",       icon: Home,       href: "/home" },
-      { id: "contacts",    label: "Contacts",    icon: Users,      href: "/contacts" },
-      { id: "pipeline",    label: "Pipeline",    icon: Kanban,     href: "/pipeline" },
-      { id: "deal-health", label: "Deal Health", icon: ShieldAlert, href: "/deal-health" },
-      { id: "proposals",   label: "Proposals",   icon: FileText,   href: "/proposals" },
-      { id: "prospecting", label: "Prospecting", icon: Crosshair,  href: "/prospecting" },
-      { id: "lead-intelligence", label: "Lead Intelligence", icon: Cpu, href: "/lead-intelligence" },
-      { id: "map",         label: "Map",         icon: Map,         href: "/map" },
-      { id: "tasks",       label: "Tasks",       icon: CheckSquare, href: "/tasks" },
-      { id: "inbox",       label: "Inbox",       icon: Inbox,      href: "/inbox" },
+      { id: "home",      label: "Today",     icon: Home,        href: "/home" },
+      { id: "contacts",  label: "Contacts",  icon: Users,       href: "/contacts" },
+      { id: "pipeline",  label: "Pipeline",  icon: Kanban,      href: "/pipeline" },
+      { id: "tasks",     label: "Tasks",     icon: CheckSquare, href: "/tasks" },
+      { id: "inbox",     label: "Inbox",     icon: Inbox,       href: "/inbox" },
+      { id: "proposals", label: "Proposals", icon: FileText,    href: "/proposals" },
+    ],
+  },
+  {
+    key: "relationships",
+    section: "Relationships",
+    defaultOpen: false,
+    items: [
+      { id: "prospecting",       label: "Prospecting",       icon: Crosshair,  href: "/prospecting" },
+      { id: "lead-intelligence", label: "Lead Intelligence", icon: Cpu,        href: "/lead-intelligence" },
+      { id: "deal-health",       label: "Deal Health",       icon: ShieldAlert, href: "/deal-health" },
+      { id: "map",               label: "Map",               icon: Map,         href: "/map" },
     ],
   },
   {
     key: "finance",
-    section: "Finance",
+    section: "Money",
     defaultOpen: false,
     items: [
-      { id: "finance",   label: "Finance",   icon: Landmark,    href: "/finance" },
-      { id: "invoices",  label: "Invoices",  icon: Receipt,     href: "/invoices" },
-      { id: "contracts", label: "Contracts", icon: ScrollText,  href: "/contracts" },
+      { id: "finance",   label: "Finance",   icon: Landmark,   href: "/finance" },
+      { id: "invoices",  label: "Invoices",  icon: Receipt,    href: "/invoices" },
+      { id: "contracts", label: "Contracts", icon: ScrollText, href: "/contracts" },
       { id: "unmatched-payments", label: "Unmatched", icon: AlertCircle, href: "/unmatched-payments" },
     ],
   },
@@ -58,6 +66,18 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
       { id: "analytics", label: "Analytics", icon: BarChart3,       href: "/analytics" },
       { id: "referrals", label: "Referrals", icon: GitMerge,        href: "/referrals" },
+      { id: "ask",       label: "Ask (read)", icon: Sparkles,       href: "/ask" },
+    ],
+  },
+  {
+    key: "system",
+    section: "System",
+    defaultOpen: false,
+    items: [
+      { id: "workflow-builder",  label: "Workflows",       icon: Workflow, href: "/workflow-builder" },
+      { id: "agent-health",      label: "Agent Health",    icon: Bot,      href: "/agent-health" },
+      { id: "agent-activity",    label: "Agent Activity",  icon: Activity, href: "/agent-activity" },
+      { id: "agent-performance", label: "Agent Performance", icon: BarChart3, href: "/agent-performance" },
     ],
   },
 ]
@@ -77,7 +97,7 @@ function NavLink({ item, isActive, badge, collapsed, onNavigate }: {
       title={collapsed ? item.label : undefined}
       className={`w-full flex items-center ${collapsed ? "justify-center px-0" : "gap-3 px-3"} min-h-10 py-2 rounded-lg text-sm transition-all duration-150 ${
         isActive
-          ? "bg-primary/10 text-foreground font-medium ring-1 ring-primary/20 shadow-sm"
+          ? "bg-primary/10 text-foreground font-medium ring-1 ring-primary/25"
           : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
       }`}
       style={isActive ? { backgroundColor: agentConfig.accentColor + "18", color: "inherit" } : {}}
@@ -193,7 +213,7 @@ function SidebarPanel({
   }
 
   return (
-    <div className="h-full flex flex-col bg-card/30 backdrop-blur-sm">
+    <div className="h-full flex flex-col bg-card">
       <div className={`px-3 py-3 border-b border-border/50 ${collapsed ? "px-2" : ""}`}>
         <div className={`flex items-center gap-2 ${collapsed ? "justify-center px-0 py-2" : "px-2.5 py-2"} rounded-lg bg-secondary/50 border border-border/50`}>
           <span
@@ -313,11 +333,11 @@ export function Sidebar() {
         <div ref={drawerRef} className="md:hidden fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <button
             type="button"
-            className="absolute inset-0 bg-background/70 backdrop-blur-sm"
+            className="absolute inset-0 bg-background/80"
             aria-label="Close menu"
             onClick={closeMobile}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full border-r border-border bg-card shadow-2xl animate-slide-in flex flex-col">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full border-r border-border bg-card animate-slide-in flex flex-col">
             <div className="flex items-center justify-between px-3 py-3 border-b border-border/50">
               <span className="text-sm font-semibold">Menu</span>
               <button

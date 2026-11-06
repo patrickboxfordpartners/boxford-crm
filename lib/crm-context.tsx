@@ -261,7 +261,7 @@ function mapTask(t: DBTask): Task {
   }
 }
 
-function mapContact(c: DBContact): Contact {
+export function mapContact(c: DBContact): Contact {
   return {
     id: c.id,
     name: c.name,
@@ -362,6 +362,7 @@ interface CRMContextType {
 
   hasMore: boolean
   loadMore: () => void
+  upsertLocalContact: (contact: Contact) => void
 
   loading: boolean
 }
@@ -533,7 +534,12 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       .then(r => r.json())
       .then(({ contacts: rows }: { contacts: DBContact[] }) => {
         if (rows && rows.length > 0) {
-          setContacts(prev => [...prev, ...rows.map(mapContact)])
+          const mapped = rows.map(mapContact)
+          setContacts(prev => {
+            const seen = new Set(prev.map(c => c.id))
+            const fresh = mapped.filter(c => !seen.has(c.id))
+            return fresh.length ? [...prev, ...fresh] : prev
+          })
           setContactOffset(prev => prev + rows.length)
           setHasMore(rows.length === PAGE_SIZE)
         } else {
@@ -598,13 +604,23 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     }).catch(console.error)
   }, [])
 
+  const upsertLocalContact = useCallback((contact: Contact) => {
+    setContacts(prev => {
+      const idx = prev.findIndex(c => c.id === contact.id)
+      if (idx === -1) return [contact, ...prev]
+      const next = prev.slice()
+      next[idx] = { ...next[idx], ...contact }
+      return next
+    })
+  }, [])
+
   return (
     <CRMContext.Provider value={{
       contacts, loadContacts, createContact, updateContact, deleteContact, logActivity,
       pipeline, addToPipeline, movePipelineItem, removePipelineItem,
       tasks, toggleTask, addTask, deleteTask,
       inbox, handleInboxItem,
-      hasMore, loadMore,
+      hasMore, loadMore, upsertLocalContact,
       loading,
     }}>
       {children}

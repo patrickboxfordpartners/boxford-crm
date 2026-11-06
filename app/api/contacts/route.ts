@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
+  const id = searchParams.get('id')
   const q = searchParams.get('q')
   const type = searchParams.get('type')
   const workspace = searchParams.get('workspace')
@@ -20,6 +21,24 @@ export async function GET(request: NextRequest) {
   const offset = parseInt(searchParams.get('offset') || '0', 10)
 
   try {
+    if (id) {
+      const rows = await sql`
+        SELECT c.*,
+          COALESCE(json_agg(
+            json_build_object('id', a.id, 'type', a.type, 'description', a.description, 'date', a.date)
+            ORDER BY a.date DESC
+          ) FILTER (WHERE a.id IS NOT NULL), '[]') AS activities
+        FROM contacts c
+        LEFT JOIN activities a ON a.contact_id = c.id
+        WHERE c.id = ${id}
+        GROUP BY c.id
+      `
+      if (!rows.length) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      }
+      return NextResponse.json({ contact: rows[0] })
+    }
+
     const contacts = await queryContacts(sql, { q, type, workspace, status, limit, offset })
     return NextResponse.json({ contacts, limit, offset })
   } catch (error) {

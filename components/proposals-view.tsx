@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useRef, useState, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
 import { toast } from "sonner"
@@ -54,10 +54,37 @@ export function ProposalsView() {
   const [prefillData, setPrefillData] = useState<{companyName: string; contactName: string; contactEmail: string; companyUrl: string; brief: string} | null>(null)
 
   const prefillCompany = searchParams.get("company")
+  // Deep-link from Today / Needs Attention: /proposals?id= — reveal and
+  // highlight the exact proposal the row pointed at.
+  const deepLinkId = searchParams.get("id")
+  const deepLinkHandled = useRef<string | null>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
 
   useEffect(() => {
     fetchProposals()
   }, [])
+
+  // Do not latch until the proposal is actually present: the list loads
+  // asynchronously, and latching on the empty list would lose the link.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (!proposals.some(p => p.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    // A status filter can hide the row; reset to All so it shows.
+    if (filter !== "all") setFilter("all")
+    setHighlightId(deepLinkId)
+    requestAnimationFrame(() => {
+      document.getElementById(`proposal-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+    })
+  }, [deepLinkId, proposals, filter])
+
+  // Keep the clear timer on highlightId alone so changing the status
+  // filter cannot cancel it and leave the row highlighted forever.
+  useEffect(() => {
+    if (!highlightId) return
+    const timer = setTimeout(() => setHighlightId(null), 4000)
+    return () => clearTimeout(timer)
+  }, [highlightId])
 
   useEffect(() => {
     if (prefillCompany) {
@@ -328,7 +355,13 @@ export function ProposalsView() {
               const relative = formatRelative(created)
 
               return (
-                <div key={p.id} className="px-6 py-4 hover:bg-secondary/30 transition-colors group">
+                <div
+                  key={p.id}
+                  id={`proposal-row-${p.id}`}
+                  className={`px-6 py-4 hover:bg-secondary/30 transition-colors group ${
+                    highlightId === p.id ? "ring-2 ring-primary/50 bg-primary/5 rounded-lg" : ""
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1">
