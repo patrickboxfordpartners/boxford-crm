@@ -15,7 +15,7 @@
     "test:outreach-compliance": "node --experimental-strip-types --test tests/unit/outreach-compliance.test.ts tests/unit/outreach-routes.test.ts tests/unit/drip-enrollment.test.ts tests/unit/failure-diagnostics.test.ts",
     "pretest:health": "node scripts/check-node-version.cjs",
     "test:health": "node --experimental-strip-types --test tests/unit/db-config.test.ts tests/unit/db.test.ts tests/unit/health-route.test.ts",
-    "test:contacts-import": "node --experimental-strip-types --import ./tests/contacts-import/register.mjs --test tests/contacts-import/import.test.mjs",
+    "test:contacts-import": "node --experimental-strip-types --import ./tests/contacts-import/register.mjs --test tests/contacts-import/import.test.mjs tests/unit/attention-route.test.mjs",
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
     "eval": "npm run eval:tasks",
     "test:ask-sql": "node --experimental-strip-types --test tests/unit/ask-sql.test.ts"
