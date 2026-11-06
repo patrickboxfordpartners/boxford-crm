@@ -6,7 +6,7 @@ import { Home, Kanban, CheckSquare, Plus } from "lucide-react"
 import { useNav } from "@/lib/nav-context"
 
 const TABS = [
-  { id: "home", label: "Home", href: "/home", icon: Home },
+  { id: "home", label: "Today", href: "/home", icon: Home },
   { id: "pipeline", label: "Pipeline", href: "/pipeline", icon: Kanban },
   { id: "tasks", label: "Tasks", href: "/tasks", icon: CheckSquare },
 ] as const
