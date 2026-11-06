@@ -8,16 +8,21 @@ import { nextActionDatePatch } from '@/lib/contact-fields'
 export const dynamic = 'force-dynamic'
 
 // Sort columns the client may request via ?sort=<field>:<dir>. Column names are
-// allowlisted and interpolated as raw SQL; never pass user input here.
+// allowlisted and interpolated as raw SQL; never pass user input here. Every
+// expression yields NULL for a missing value — empty company strings count as
+// missing (NULLIF), and a contact with no pipeline deal has no stage (the
+// simple CASE falls through to ELSE NULL) — so the orderClause's NULLS LAST
+// keeps missing values last in both directions. The client re-sort in
+// components/contacts-view.tsx mirrors these rules.
 const SORT_COLUMNS: Record<string, string> = {
   name: 'c.name',
-  company: 'c.company',
+  company: "NULLIF(c.company, '')",
   nextAction: 'c.next_action_date',
   lastTouch: 'c.last_activity_at',
-  stage: `CASE COALESCE(p.stage, 'zz')
+  stage: `CASE p.stage
             WHEN 'lead' THEN 0 WHEN 'qualified' THEN 1 WHEN 'proposal' THEN 2
             WHEN 'negotiation' THEN 3 WHEN 'closed' THEN 4 WHEN 'lost' THEN 5
-            ELSE 6 END`,
+            ELSE NULL END`,
 }
 
 export async function GET(request: NextRequest) {

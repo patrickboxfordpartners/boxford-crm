@@ -140,9 +140,11 @@ export function ContactsView() {
   }
 
   // Mirror of the server's stage sort: the earliest deal per contact (LATERAL
-  // "ORDER BY pi.created_at ASC LIMIT 1"), ranked by pipeline position with
-  // unknown stages last (the CASE ... ELSE 6). Must match app/api/contacts/
-  // route.ts SORT_COLUMNS or unloaded pages diverge from the loaded slice.
+  // "ORDER BY pi.created_at ASC LIMIT 1"), ranked by pipeline position. Missing
+  // values — no deal, unknown stage, empty company — are NULL on the server
+  // (CASE ... ELSE NULL, NULLIF) and sort last via NULLS LAST in both
+  // directions. Must match app/api/contacts/route.ts SORT_COLUMNS or unloaded
+  // pages diverge from the loaded slice.
   const STAGE_RANK: Record<string, number> = {
     lead: 0, qualified: 1, proposal: 2, negotiation: 3, closed: 4, lost: 5,
   }
@@ -175,19 +177,23 @@ export function ContactsView() {
 
   // Server ordered the pages; re-sort the loaded slice only so a local upsert
   // that landed out of position still matches the selected order in-view. The
-  // keys must mirror app/api/contacts/route.ts SORT_COLUMNS: same field, missing
-  // values always last (NULLS LAST, in both directions), and the created_at
-  // DESC tiebreak — otherwise pages can disagree with the loaded slice.
+  // keys must mirror app/api/contacts/route.ts SORT_COLUMNS: same field,
+  // missing values always last (NULLS LAST, in both directions), and the
+  // created_at DESC tiebreak — otherwise pages can disagree with the loaded
+  // slice.
   const sorted = [...filtered].sort((a, b) => {
     const asc = sortDir === "asc"
     const stageA = stageByContact[a.id]
     const stageB = stageByContact[b.id]
     // Returns <0/0/>0 with dir applied; nulls sink to the bottom either way.
+    // Empty strings count as missing, matching the server's NULLIF.
     const ordered = (av: string | null, bv: string | null, cmp: (x: string, y: string) => number) => {
-      if (av == null && bv == null) return 0
-      if (av == null) return 1
-      if (bv == null) return -1
-      const c = cmp(av, bv)
+      const aKey = av || null
+      const bKey = bv || null
+      if (aKey == null && bKey == null) return 0
+      if (aKey == null) return 1
+      if (bKey == null) return -1
+      const c = cmp(aKey, bKey)
       return asc ? c : -c
     }
     let cmp = 0
@@ -196,8 +202,9 @@ export function ContactsView() {
     else if (sortBy === "nextAction") cmp = ordered(a.nextActionDate || null, b.nextActionDate || null, (x, y) => x.localeCompare(y))
     else if (sortBy === "lastTouch") cmp = ordered(a.lastActivityAt || null, b.lastActivityAt || null, (x, y) => x.localeCompare(y))
     else if (sortBy === "stage") {
-      const ra = stageA == null ? null : (STAGE_RANK[stageA] ?? 6)
-      const rb = stageB == null ? null : (STAGE_RANK[stageB] ?? 6)
+      // Unknown stage strings are missing, matching the server's ELSE NULL.
+      const ra = stageA == null ? null : (STAGE_RANK[stageA] ?? null)
+      const rb = stageB == null ? null : (STAGE_RANK[stageB] ?? null)
       if (ra == null && rb == null) cmp = 0
       else if (ra == null) cmp = 1
       else if (rb == null) cmp = -1
