@@ -134,7 +134,11 @@ export function ProposalsView() {
         }
       }
     } catch {
-      if (generation === requestGeneration.current) setLoadError("Could not load proposals. Your existing records have not changed.")
+      if (generation === requestGeneration.current) {
+        setLoadError("Could not load the proposal list. Retry to reload.")
+        setProposals([])
+        setContactFilterLabel(null)
+      }
     } finally {
       // A superseded response leaves loading alone: the newer request that
       // replaced it owns the spinner.

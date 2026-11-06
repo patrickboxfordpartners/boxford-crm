@@ -34,3 +34,13 @@ test("rejects missing exact record", async () => {
   const m = mock([{body:{proposals:[]}},{status:404,body:{error:"missing"}}])
   await assert.rejects(loadProposalWorkspace(m.request,null,"missing"))
 })
+
+test("rejects malformed list rather than claiming empty", async () => {
+  const m = mock([{body:{unexpected:[]}}])
+  await assert.rejects(loadProposalWorkspace(m.request,null,null))
+})
+test("encodes contact identifiers in scoped list requests", async () => {
+  const m = mock([{body:{proposals:[]}}])
+  await loadProposalWorkspace(m.request,"contact&other=value",null)
+  assert.deepEqual(m.urls,["/api/proposals?contact_id=contact%26other%3Dvalue"])
+})
