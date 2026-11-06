@@ -158,9 +158,8 @@ export function ContactsView() {
     return matchesSearch && matchesStatus && matchesType && matchesWorkspace
   })
 
-  // The server already ordered pages by the selected sort (so unloaded
-  // contacts don't get lost between pages); this only re-orders the loaded
-  // slice when a local upsert landed out of position.
+  // Server ordered the pages; re-sort the loaded slice only so a local upsert
+  // that landed out of position still matches the selected order in-view.
   const sorted = [...filtered].sort((a, b) => {
     const dir = sortDir === "asc" ? 1 : -1
     const stageA = stageByContact[a.id] || ""
@@ -319,7 +318,8 @@ export function ContactsView() {
                   const [k, d] = e.target.value.split(":") as [typeof sortBy, "asc" | "desc"]
                   setContactSort(k, d)
                 }}
-                aria-label="Sort contacts"
+                aria-label="Sort all contacts (server order)"
+                title="Orders the full contact list on the server. Filters below still apply only to rows already loaded."
                 className="shrink-0 max-w-[10.5rem] px-2.5 py-2 text-xs sm:text-sm rounded-md bg-secondary/80 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
               >
                 <option value="name:asc">Name A–Z</option>
@@ -499,16 +499,19 @@ export function ContactsView() {
                 )}
               </tbody>
             </table>
-            {hasMore && (
-              <div className="flex justify-center py-4 border-t border-border/30">
+            <div className="px-4 sm:px-6 py-2 border-t border-border/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <p className="text-[11px] text-muted-foreground">
+                Sort is server-wide. Search and filters apply to loaded rows{hasMore ? " — load more to include the rest" : ""}.
+              </p>
+              {hasMore && (
                 <button
                   onClick={loadMore}
-                  className="px-4 py-2 text-xs font-medium rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+                  className="shrink-0 px-4 py-2 text-xs font-medium rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
                 >
                   Load more contacts
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
 

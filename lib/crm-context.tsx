@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react"
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react"
 import { useUser } from "@clerk/nextjs"
 import { activityLogBody } from "@/lib/activity-request"
 
@@ -389,18 +389,28 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     dir: 'asc',
   })
   const PAGE_SIZE = 100
+  // Bumps on every page-1 contacts fetch so stale loadMore / older first-page
+  // responses cannot append or replace after a sort change.
+  const contactsFetchGen = useRef(0)
+  const loadMoreInFlight = useRef(false)
 
   const loadContacts = useCallback((sort: { field: ContactSortField; dir: 'asc' | 'desc' } = contactSort) => {
+    const gen = ++contactsFetchGen.current
+    loadMoreInFlight.current = false
     fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0&sort=${sort.field}:${sort.dir}`)
       .then(r => r.json())
       .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+        if (gen !== contactsFetchGen.current) return
         if (rows) {
           setContacts(rows.map(mapContact))
           setContactOffset(rows.length)
           setHasMore(rows.length === PAGE_SIZE)
         }
       })
-      .catch(err => console.error('Failed to load contacts:', err))
+      .catch(err => {
+        if (gen !== contactsFetchGen.current) return
+        console.error('Failed to load contacts:', err)
+      })
   }, [PAGE_SIZE, contactSort])
 
   const loadPipeline = useCallback(() => {
@@ -423,22 +433,28 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoaded) return
     if (!user) { setLoading(false); return }
+    // Initial (and auth-ready) load only — sort changes go through setContactSort
+    // → loadContacts so we do not double-fetch or race page-1 with loadMore.
+    const gen = ++contactsFetchGen.current
+    loadMoreInFlight.current = false
     Promise.all([
       fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0&sort=${contactSort.field}:${contactSort.dir}`).then(r => r.json()) as Promise<{ contacts: DBContact[] }>,
       fetch('/api/pipeline').then(r => r.json()) as Promise<{ items: DBPipelineItem[] }>,
       fetch('/api/inbox').then(r => r.json()) as Promise<{ items: DBInboxItem[] }>,
       fetch('/api/tasks').then(r => r.json()) as Promise<{ tasks: DBTask[] }>,
-    ]).then(([c, p, i, t]) => {
-      if (c.contacts) {
+    ]).then(([c, p, i, taskRows]) => {
+      if (gen === contactsFetchGen.current && c.contacts) {
         setContacts(c.contacts.map(mapContact))
         setContactOffset(c.contacts.length)
         setHasMore(c.contacts.length === PAGE_SIZE)
       }
       if (p.items) setPipeline(p.items.map(mapPipelineItem))
       if (i.items) setInbox(i.items.map(mapInboxItem))
-      if (t.tasks) setTasks(t.tasks.map(mapTask))
+      if (taskRows.tasks) setTasks(taskRows.tasks.map(mapTask))
     }).catch(console.error).finally(() => setLoading(false))
-  }, [user, isLoaded, contactSort])
+    // contactSort intentionally omitted: setContactSort handles refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sort via setContactSort
+  }, [user, isLoaded])
 
   // Reload on tab focus
   useEffect(() => {
@@ -536,7 +552,16 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   // Field-level pipeline update (nextAction, dealValue, …). Optimistically
   // merges into shared state so Board and Table views both see the change.
   const updatePipelineItem = useCallback(async (id: string, fields: Partial<Omit<PipelineItem, 'id' | 'contactId' | 'contactName' | 'workspace'>>): Promise<boolean> => {
-    setPipeline(prev => prev.map(p => p.id === id ? { ...p, ...fields } : p))
+    let previous: PipelineItem | undefined
+    setPipeline(prev => {
+      previous = prev.find(p => p.id === id)
+      return prev.map(p => p.id === id ? { ...p, ...fields } : p)
+    })
+    const restore = () => {
+      if (!previous) return
+      const snap = previous
+      setPipeline(prev => prev.map(p => p.id === id ? snap : p))
+    }
     try {
       const res = await fetch(`/api/pipeline?id=${id}`, {
         method: 'PATCH',
@@ -545,11 +570,13 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       })
       if (!res.ok) {
         console.error('Failed to update pipeline item:', res.status)
+        restore()
         return false
       }
       return true
     } catch (err) {
       console.error('Failed to update pipeline item:', err)
+      restore()
       return false
     }
   }, [])
@@ -560,10 +587,14 @@ export function CRMProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const loadMore = useCallback(() => {
-    if (!hasMore) return
-    fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=${contactOffset}&sort=${contactSort.field}:${contactSort.dir}`)
+    if (!hasMore || loadMoreInFlight.current) return
+    const gen = contactsFetchGen.current
+    const offset = contactOffset
+    loadMoreInFlight.current = true
+    fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=${offset}&sort=${contactSort.field}:${contactSort.dir}`)
       .then(r => r.json())
       .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+        if (gen !== contactsFetchGen.current) return
         if (rows && rows.length > 0) {
           const mapped = rows.map(mapContact)
           setContacts(prev => {
@@ -571,13 +602,19 @@ export function CRMProvider({ children }: { children: ReactNode }) {
             const fresh = mapped.filter(c => !seen.has(c.id))
             return fresh.length ? [...prev, ...fresh] : prev
           })
-          setContactOffset(prev => prev + rows.length)
+          setContactOffset(offset + rows.length)
           setHasMore(rows.length === PAGE_SIZE)
         } else {
           setHasMore(false)
         }
       })
-      .catch(err => console.error('Failed to load more contacts:', err))
+      .catch(err => {
+        if (gen !== contactsFetchGen.current) return
+        console.error('Failed to load more contacts:', err)
+      })
+      .finally(() => {
+        if (gen === contactsFetchGen.current) loadMoreInFlight.current = false
+      })
   }, [hasMore, contactOffset, PAGE_SIZE, contactSort])
 
   const toggleTask = useCallback(async (id: string) => {
@@ -645,8 +682,8 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  // Changing the sort refetches page 1 from the server so pagination (and the
-  // "Load more" offset) stays consistent with the new order.
+  // Changing the sort bumps contactsFetchGen (via loadContacts) and refetches
+  // page 1 so "Load more" cannot append a stale page from the prior order.
   const setContactSort = useCallback((field: ContactSortField, dir: 'asc' | 'desc') => {
     const next = { field, dir }
     setContactSortState(prev => (prev.field === field && prev.dir === dir ? prev : next))
