@@ -7,11 +7,10 @@ import { useCRM, mapContact, type Contact } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
-  Search, Plus, User, ChevronRight, Upload, Download, AlertCircle
+  Search, Plus, User, ChevronRight, Upload, Download, AlertCircle, ArrowUpDown
 } from "lucide-react"
 
 // Import extracted components
-import { CommBadge } from "./contacts/comm-badge"
 import { SavedViewsRow, type SavedView } from "./contacts/saved-views-row"
 import { AddContactModal } from "./contacts/add-contact-modal"
 import { LogActivityModal } from "./contacts/log-activity-modal"
@@ -19,21 +18,16 @@ import { ContactDetail } from "./contacts/contact-detail"
 import { ImportCSVModal } from "./contacts/import-csv-modal"
 import { exportCSV } from "./contacts/export-csv"
 
-const GRAVITAS_BADGE = {
-  opportunity: "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30",
-  reputation:  "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/30",
-  risk:        "bg-red-500/15 text-red-400 ring-1 ring-red-500/30",
-  noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
-}
-
 export function ContactsView() {
-  const { contacts, deleteContact, hasMore, loadMore, upsertLocalContact } = useCRM()
+  const { contacts, deleteContact, hasMore, loadMore, upsertLocalContact, pipeline } = useCRM()
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<string>("all")
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
+  const [sortBy, setSortBy] = useState<"name" | "company" | "nextAction" | "lastTouch" | "stage">("name")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -142,6 +136,11 @@ export function ContactsView() {
     }
   }
 
+  const stageByContact: Record<string, string> = {}
+  for (const p of pipeline) {
+    if (p.contactId && !(p.contactId in stageByContact)) stageByContact[p.contactId] = p.stage
+  }
+
   const filtered = contacts.filter(c => {
     const q = search.toLowerCase()
     const matchesSearch = !q ||
@@ -155,6 +154,28 @@ export function ContactsView() {
     const matchesWorkspace = workspaceFilter === "all" || c.workspace === workspaceFilter
     return matchesSearch && matchesStatus && matchesType && matchesWorkspace
   })
+
+  const sorted = [...filtered].sort((a, b) => {
+    const dir = sortDir === "asc" ? 1 : -1
+    const stageA = stageByContact[a.id] || ""
+    const stageB = stageByContact[b.id] || ""
+    let cmp = 0
+    if (sortBy === "name") cmp = a.name.localeCompare(b.name)
+    else if (sortBy === "company") cmp = (a.company || "").localeCompare(b.company || "")
+    else if (sortBy === "nextAction") cmp = (a.nextActionDate || "9999-99-99").localeCompare(b.nextActionDate || "9999-99-99")
+    else if (sortBy === "lastTouch") cmp = (a.lastActivityAt || "").localeCompare(b.lastActivityAt || "")
+    else if (sortBy === "stage") cmp = stageA.localeCompare(stageB)
+    return cmp * dir
+  })
+
+  function toggleSort(key: typeof sortBy) {
+    if (sortBy === key) setSortDir(d => (d === "asc" ? "desc" : "asc"))
+    else {
+      setSortBy(key)
+      setSortDir("asc")
+    }
+  }
+
   const overdueCount = contacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
 
   // Keep selectedContact in sync when contacts update
@@ -252,7 +273,7 @@ export function ContactsView() {
           </div>
 
           {/* Toolbar */}
-          <div className="px-6 py-3 border-b border-border/50 bg-card/30 space-y-2.5">
+          <div className="px-4 sm:px-6 py-3 border-b border-border bg-card space-y-2.5">
             <div className="flex items-center gap-2">
               {/* Search */}
               <div className="flex-1 relative min-w-0">
@@ -289,10 +310,29 @@ export function ContactsView() {
                 <option value="vendor">Vendor</option>
                 <option value="other">Other</option>
               </select>
+              <select
+                value={`${sortBy}:${sortDir}`}
+                onChange={e => {
+                  const [k, d] = e.target.value.split(":") as [typeof sortBy, "asc" | "desc"]
+                  setSortBy(k)
+                  setSortDir(d)
+                }}
+                aria-label="Sort contacts"
+                className="shrink-0 max-w-[10.5rem] px-2.5 py-2 text-xs sm:text-sm rounded-md bg-secondary/80 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <option value="name:asc">Name A–Z</option>
+                <option value="name:desc">Name Z–A</option>
+                <option value="company:asc">Company A–Z</option>
+                <option value="nextAction:asc">Next soonest</option>
+                <option value="nextAction:desc">Next latest</option>
+                <option value="lastTouch:desc">Touch recent</option>
+                <option value="lastTouch:asc">Touch oldest</option>
+                <option value="stage:asc">Stage A–Z</option>
+              </select>
               {/* CSV import */}
               <button
                 onClick={() => setShowImportModal(true)}
-                className="shrink-0 p-2 rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+                className="shrink-0 p-2 rounded-md bg-secondary/80 border border-border text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
                 title="Import CSV"
               >
                 <Upload className="h-4 w-4" />
@@ -327,21 +367,43 @@ export function ContactsView() {
 
           {/* Table */}
           <div className="flex-1 overflow-y-auto">
-            <table className="w-full">
-              <thead className="sticky top-0 bg-card/50 backdrop-blur-sm z-10">
-                <tr className="border-b border-border/50">
-                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Name</th>
-                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Workspace</th>
-                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Type / Status</th>
-                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Tags</th>
-                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Next Action</th>
-                  <th className="text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-6 py-4">Gravitas</th>
-                  <th className="w-10" />
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-card z-10 border-b border-border">
+                <tr>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 sm:px-4 py-2.5">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("name")}>
+                      Name <ArrowUpDown className="h-3 w-3" aria-hidden />
+                    </button>
+                  </th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden md:table-cell">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("company")}>
+                      Company <ArrowUpDown className="h-3 w-3" aria-hidden />
+                    </button>
+                  </th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden sm:table-cell">Ws</th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("stage")}>
+                      Stage <ArrowUpDown className="h-3 w-3" aria-hidden />
+                    </button>
+                  </th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden lg:table-cell">Type</th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("nextAction")}>
+                      Next <ArrowUpDown className="h-3 w-3" aria-hidden />
+                    </button>
+                  </th>
+                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden md:table-cell">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("lastTouch")}>
+                      Last <ArrowUpDown className="h-3 w-3" aria-hidden />
+                    </button>
+                  </th>
+                  <th className="w-8" />
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(contact => {
+                {sorted.map(contact => {
                   const overdue = contact.nextActionDate && contact.nextActionDate < today
+                  const dealStage = stageByContact[contact.id]
                   return (
                     <tr
                       key={contact.id}
@@ -354,96 +416,79 @@ export function ContactsView() {
                           setSelectedContact(contact)
                         }
                       }}
-                      className={`border-b border-border/30 cursor-pointer transition-all duration-150 hover:bg-secondary/30 ${
+                      className={`border-b border-border cursor-pointer hover:bg-secondary/40 ${
                         displayedContact?.id === contact.id ? "bg-primary/5 ring-1 ring-inset ring-primary/20" : ""
                       } ${overdue ? "bg-red-500/5" : ""}`}
                     >
-                      <td className="px-6 py-4">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <CompanyLogo
-                              domain={extractDomain(
-                                typeof contact.metadata?.website === "string" && contact.metadata.website
-                                  ? contact.metadata.website
-                                  : contact.email
-                              )}
-                              fallback={contact.company || contact.name}
-                              size={20}
-                            />
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-sm font-medium text-foreground">{contact.name}</span>
+                      <td className="px-3 sm:px-4 py-2.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CompanyLogo
+                            domain={extractDomain(
+                              typeof contact.metadata?.website === "string" && contact.metadata.website
+                                ? contact.metadata.website
+                                : contact.email
+                            )}
+                            fallback={contact.company || contact.name}
+                            size={18}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-sm font-medium text-foreground truncate">{contact.name}</span>
                               {overdue && <AlertCircle className="h-3.5 w-3.5 text-red-400 shrink-0" />}
                             </div>
+                            <div className="text-[11px] text-muted-foreground truncate">{contact.email || contact.title || "—"}</div>
+                            <div className="text-[11px] text-muted-foreground truncate md:hidden">{contact.company || "—"}</div>
                           </div>
-                          <div className="text-xs text-muted-foreground mt-0.5">{contact.email}</div>
-                          {(contact.company || contact.title) && (
-                            <div className="text-[11px] text-muted-foreground/80 mt-0.5 truncate max-w-[220px]">
-                              {[contact.title, contact.company].filter(Boolean).join(" · ")}
-                            </div>
-                          )}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="text-xs text-muted-foreground">{contact.workspace}</span>
+                      <td className="px-3 py-2.5 hidden md:table-cell">
+                        <span className="text-xs text-foreground/90 truncate block max-w-[140px]">{contact.company || "—"}</span>
                       </td>
-                      <td className="px-6 py-4">
-                        <div className="space-y-1">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/20">
+                      <td className="px-3 py-2.5 hidden sm:table-cell">
+                        <span className="text-[11px] text-muted-foreground">{contact.workspace}</span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {dealStage ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30">
+                            {dealStage}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 hidden lg:table-cell">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="inline-flex w-fit items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-primary/10 text-primary ring-1 ring-primary/20">
                             {contact.contactType}
                           </span>
-                          <br />
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
+                          <span className={`inline-flex w-fit items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider ${
                             contact.status === "active" ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30" :
                             "bg-secondary text-muted-foreground ring-1 ring-border"
                           }`}>
                             {contact.status}
                           </span>
-                          {contact.metadata?.communication_status != null && (
-                            <>
-                              <br />
-                              <CommBadge status={String(contact.metadata.communication_status)} />
-                            </>
-                          )}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <div className="flex gap-1.5 flex-wrap">
-                          {contact.tags.slice(0, 2).map(tag => (
-                            <span key={tag} className="px-2 py-1 rounded-md text-[10px] bg-secondary/80 border border-border/50 text-foreground/90">{tag}</span>
-                          ))}
-                          {contact.tags.length > 2 && <span className="text-[10px] text-muted-foreground font-medium">+{contact.tags.length - 2}</span>}
+                      <td className="px-3 py-2.5">
+                        <div className={`text-xs truncate max-w-[140px] ${overdue ? "text-red-400 font-medium" : "text-foreground/85"}`}>
+                          {contact.nextAction || "—"}
+                        </div>
+                        <div className={`text-[10px] tabular-nums ${overdue ? "text-red-400" : "text-muted-foreground"}`}>
+                          {contact.nextActionDate || ""}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <div>
-                          <div className={`text-xs font-medium ${overdue ? "text-red-400" : "text-foreground/80"} truncate max-w-[160px]`}>
-                            {contact.nextAction || "—"}
-                          </div>
-                          {contact.nextActionDate && (
-                            <div className={`text-[10px] mt-0.5 ${overdue ? "text-red-400" : "text-muted-foreground"}`}>
-                              {contact.nextActionDate}
-                            </div>
-                          )}
-                        </div>
+                      <td className="px-3 py-2.5 hidden md:table-cell">
+                        <span className="text-[11px] text-muted-foreground tabular-nums">{contact.lastActivityAt || "—"}</span>
                       </td>
-                      <td className="px-6 py-4">
-                        {contact.gravitasScore ? (
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider ${GRAVITAS_BADGE[contact.gravitasScore]}`}>
-                            {contact.gravitasScore}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground/40">—</span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4">
+                      <td className="px-2 py-2.5">
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
                       </td>
                     </tr>
                   )
                 })}
-                {filtered.length === 0 && (
+                {sorted.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-sm text-muted-foreground">
+                    <td colSpan={8} className="px-6 py-12 text-center text-sm text-muted-foreground">
                       No contacts match your filters
                     </td>
                   </tr>
