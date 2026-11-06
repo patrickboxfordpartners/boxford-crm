@@ -1346,9 +1346,17 @@ function PipelineBoard({ pipeline, workspace, deepLinkId }: {
   workspace: Workspace
   deepLinkId?: string | null
 }) {
+  const router = useRouter()
   const { movePipelineItem } = useCRM()
   const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
   const deepLinkHandled = useRef<string | null>(null)
+
+  const clearDealDeepLink = () => {
+    setSelectedItem(null)
+    if (!deepLinkId) return
+    deepLinkHandled.current = null
+    router.replace("/pipeline")
+  }
   const [activeId, setActiveId] = useState<string | null>(null)
   const [localNext, setLocalNext] = useState<Record<string, string>>({})
   const [localDue, setLocalDue] = useState<Record<string, string>>({})
@@ -1470,7 +1478,18 @@ function PipelineBoard({ pipeline, workspace, deepLinkId }: {
                 items={workspacePipeline.filter(p => p.stage === stage)}
                 lastTouchMap={lastTouchMap}
                 dueByContact={dueByContact}
-                onSelect={i => setSelectedItem(prev => prev?.id === i.id ? null : i)}
+                onSelect={i => {
+                  setSelectedItem(prev => {
+                    if (prev?.id === i.id) {
+                      if (deepLinkId) {
+                        deepLinkHandled.current = null
+                        router.replace("/pipeline")
+                      }
+                      return null
+                    }
+                    return i
+                  })
+                }}
                 activeId={activeId}
               />
             ))}
@@ -1496,13 +1515,13 @@ function PipelineBoard({ pipeline, workspace, deepLinkId }: {
             type="button"
             className="md:hidden absolute inset-0 bg-background/80"
             aria-label="Close deal detail"
-            onClick={() => setSelectedItem(null)}
+            onClick={clearDealDeepLink}
           />
           <div className="relative z-10 h-full max-w-full">
             <DealDetailPanel
               key={selectedItem.id}
               item={selectedItem}
-              onClose={() => setSelectedItem(null)}
+              onClose={clearDealDeepLink}
             />
           </div>
         </div>

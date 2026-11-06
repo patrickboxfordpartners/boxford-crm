@@ -173,7 +173,12 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
 
   const deal = pipeline.find(p => p.contactId === contact.id) || null
   const inPipeline = !!deal
-  const openTasks = tasks.filter(t => t.linkedContactId === contact.id && !t.completed)
+  const openTasks = tasks.filter(t =>
+    !t.completed && (
+      t.linkedContactId === contact.id ||
+      (!!deal && t.pipelineItemId === deal.id)
+    )
+  )
   const today = new Date().toISOString().split("T")[0]
   const isOverdue = contact.nextActionDate && contact.nextActionDate < today
 
