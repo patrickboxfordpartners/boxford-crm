@@ -20,7 +20,7 @@ import { CSS } from "@dnd-kit/utilities"
 import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
-import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus, User, Clock, ExternalLink } from "lucide-react"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus, User, Clock, ExternalLink, LayoutGrid, List } from "lucide-react"
 
 const STAGE_LABELS: Record<string, string> = {
   lead:         "Lead",
@@ -108,16 +108,35 @@ function useLastTouch(contactIds: string[]): Record<string, string> {
   const [map, setMap] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    const ids = contactIds.filter(Boolean)
+    // Endpoint rejects >500 IDs; dedupe and batch like useDueDates.
+    const ids = Array.from(new Set(contactIds.filter(Boolean)))
     if (!ids.length) return
-    fetch("/api/pipeline/last-touch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contactIds: ids }),
-    })
-      .then(r => r.json())
-      .then((data: { map: Record<string, string> }) => setMap(data.map || {}))
+    const batches: string[][] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      batches.push(ids.slice(i, i + 500))
+    }
+    let cancelled = false
+    Promise.all(
+      batches.map(batch =>
+        fetch("/api/pipeline/last-touch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contactIds: batch }),
+        })
+          .then(r => (r.ok ? r.json() : { map: {} }))
+          .catch(() => ({ map: {} }))
+      )
+    )
+      .then(results => {
+        if (cancelled) return
+        const merged: Record<string, string> = {}
+        for (const data of results as Array<{ map?: Record<string, string> }>) {
+          Object.assign(merged, data.map || {})
+        }
+        setMap(merged)
+      })
       .catch(() => {})
+    return () => { cancelled = true }
   }, [contactIds.join(",")])
 
   return map
@@ -675,6 +694,10 @@ function DealDetailPanel({ item, lastTouchMap, onClose }: {
   const router = useRouter()
   const { movePipelineItem, contacts, tasks } = useCRM()
   const [stage, setStage] = useState(item.stage)
+  // The row's stage can change outside this panel (table dropdown, board drag,
+  // activity auto-advance) — keep the panel's selector and Lost/Closed reason
+  // form in step with the updated deal.
+  useEffect(() => { setStage(item.stage) }, [item.stage])
   const [commStatus, setCommStatus] = useState<CommStatus | null>(
     (item.metadata?.communication_status as CommStatus) || null
   )
@@ -1058,7 +1081,7 @@ function PipelineCard({
   dueDate?: string
   isDragging?: boolean
 }) {
-  const { movePipelineItem, removePipelineItem } = useCRM()
+  const { movePipelineItem, removePipelineItem, updatePipelineItem, updateContact } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [showProposalModal, setShowProposalModal] = useState(false)
@@ -1108,25 +1131,19 @@ function PipelineCard({
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) ? trimmedDate : ""
     setScheduling(true)
     try {
-      const pipelineRes = await fetch(`/api/pipeline?id=${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nextAction: trimmed }),
-      })
-      if (!pipelineRes.ok) {
+      // Update shared CRM state so the Table view (which reads pipeline and
+      // contacts from context, not localNext) also shows the saved action.
+      const dealSaved = await updatePipelineItem(item.id, { nextAction: trimmed })
+      if (!dealSaved) {
         window.alert("Could not save next action. Try again.")
         return
       }
       if (item.contactId) {
-        const contactRes = await fetch(`/api/contacts?id=${item.contactId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nextAction: trimmed,
-            nextActionDate: validDate || null,
-          }),
+        const contactSaved = await updateContact(item.contactId, {
+          nextAction: trimmed,
+          nextActionDate: validDate,
         })
-        if (!contactRes.ok) {
+        if (!contactSaved) {
           window.alert("Next action saved on the deal, but the contact due date failed. Refresh and try again.")
           return
         }
@@ -1540,22 +1557,195 @@ function PipelineBoard({ pipeline, workspace, deepLinkId }: {
   )
 }
 
+
+function PipelineTable({
+  pipeline,
+  workspace,
+  onSelect,
+  selectedId,
+}: {
+  pipeline: PipelineItem[]
+  workspace: Workspace
+  onSelect: (item: PipelineItem) => void
+  selectedId?: string | null
+}) {
+  const { movePipelineItem } = useCRM()
+  const rows = pipeline
+    .filter(p => p.workspace === workspace)
+    .slice()
+    .sort((a, b) => {
+      const stageOrder = Object.keys(STAGE_LABELS)
+      const si = stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage)
+      if (si !== 0) return si
+      return (b.dealValue || 0) - (a.dealValue || 0)
+    })
+  const contactIds = rows.map(r => r.contactId).filter(Boolean)
+  const lastTouchMap = useLastTouch(contactIds)
+
+  // Deep-link open/close is owned by PipelineView so row click + ?id= do not toggle-fight.
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <Kanban className="h-8 w-8 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">No {workspace} deals in pipeline.</p>
+      </div>
+    )
+  }
+
+  const stages = Object.keys(STAGE_LABELS)
+
+  return (
+    <div className="flex-1 overflow-auto">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-card z-10 border-b border-border">
+          <tr>
+            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 sm:px-4 py-2.5">Deal</th>
+            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5">Stage</th>
+            <th className="text-right text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5 hidden sm:table-cell">Value</th>
+            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5">Next action</th>
+            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5 hidden md:table-cell">Last touch</th>
+            <th className="w-8" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(item => {
+            const lastAt = lastTouchMap[item.contactId]
+            const rot = rotCardClass(lastAt, item.lastTouch)
+            return (
+              <tr
+                key={item.id}
+                onClick={() => onSelect(item)}
+                tabIndex={0}
+                aria-label={`Open deal ${item.contactName}`}
+                onKeyDown={e => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    onSelect(item)
+                  }
+                }}
+                className={`border-b border-border cursor-pointer hover:bg-secondary/40 ${
+                  selectedId === item.id ? "bg-primary/5 ring-1 ring-inset ring-primary/20" : ""
+                } ${rot}`}
+              >
+                <td className="px-3 sm:px-4 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CompanyLogo
+                      domain={extractDomain(
+                        typeof item.metadata?.website === "string" && item.metadata.website
+                          ? item.metadata.website
+                          : null
+                      )}
+                      fallback={item.contactName}
+                      size={16}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">{item.contactName}</p>
+                      {item.dealName && (
+                        <p className="text-[11px] text-muted-foreground truncate">{item.dealName}</p>
+                      )}
+                    </div>
+                  </div>
+                </td>
+                <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
+                  <select
+                    value={item.stage}
+                    aria-label={`Stage for ${item.contactName}`}
+                    onChange={async e => {
+                      await movePipelineItem(item.id, e.target.value)
+                    }}
+                    className="max-w-[8.5rem] px-2 py-1 text-[11px] rounded-md bg-secondary/60 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    {stages.map(s => (
+                      <option key={s} value={s}>{STAGE_LABELS[s]}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-3 py-2.5 text-right hidden sm:table-cell tabular-nums text-xs text-foreground/90">
+                  {item.dealValue != null ? `$${item.dealValue.toLocaleString()}` : "—"}
+                </td>
+                <td className="px-3 py-2.5">
+                  <p className="text-xs text-foreground/85 truncate max-w-[180px]">{item.nextAction || "—"}</p>
+                </td>
+                <td className="px-3 py-2.5 hidden md:table-cell text-[11px] text-muted-foreground tabular-nums">
+                  {(lastAt || item.lastTouch || "—").toString().slice(0, 10)}
+                </td>
+                <td className="px-2 py-2.5">
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export function PipelineView() {
   const { pipeline } = useCRM()
+  const router = useRouter()
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const [activeWorkspace, setActiveWorkspace] = useState<Workspace>('Real Estate')
+  const [viewMode, setViewMode] = useState<"board" | "table">("board")
+  const [tableSelectedId, setTableSelectedId] = useState<string | null>(null)
   const deepLinkWorkspaceHandled = useRef<string | null>(null)
+  const tableSelected = tableSelectedId
+    ? pipeline.find(p => p.id === tableSelectedId) || null
+    : null
+  const tableLastTouchMap = useLastTouch(
+    tableSelected?.contactId ? [tableSelected.contactId] : []
+  )
+  const tableRows = pipeline.filter(p => p.workspace === activeWorkspace)
+  const tableTotals = columnTotals(tableRows)
 
   const workspaces: Workspace[] = ['Real Estate', 'Consulting', 'Product', 'GravitasIndex']
 
   useEffect(() => {
-    if (!deepLinkId || deepLinkWorkspaceHandled.current === deepLinkId) return
+    if (!deepLinkId) return
     const match = pipeline.find(p => p.id === deepLinkId)
     if (!match) return
-    setActiveWorkspace(match.workspace)
-    deepLinkWorkspaceHandled.current = deepLinkId
-  }, [deepLinkId, pipeline])
+    if (deepLinkWorkspaceHandled.current !== deepLinkId) {
+      setActiveWorkspace(match.workspace)
+      deepLinkWorkspaceHandled.current = deepLinkId
+    }
+    if (viewMode === "table") setTableSelectedId(match.id)
+  }, [deepLinkId, pipeline, viewMode])
+
+  // Track the last non-null URL id so the selection clears exactly when the
+  // URL param goes away (e.g. closing the deal from the Board view), without
+  // clobbering a selection the user just made after landing on /pipeline.
+  const lastDeepLinkId = useRef<string | null>(null)
+  useEffect(() => {
+    if (deepLinkId) {
+      lastDeepLinkId.current = deepLinkId
+      return
+    }
+    if (lastDeepLinkId.current) {
+      lastDeepLinkId.current = null
+      setTableSelectedId(null)
+    }
+  }, [deepLinkId])
+
+  const clearTableDeepLink = () => {
+    setTableSelectedId(null)
+    if (deepLinkId) {
+      deepLinkWorkspaceHandled.current = null
+      router.replace("/pipeline")
+    }
+  }
+
+  const selectTableItem = (item: PipelineItem) => {
+    if (tableSelectedId === item.id) {
+      clearTableDeepLink()
+      return
+    }
+    setTableSelectedId(item.id)
+    deepLinkWorkspaceHandled.current = item.id
+    router.replace(`/pipeline?id=${encodeURIComponent(item.id)}`)
+  }
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -1577,9 +1767,69 @@ export function PipelineView() {
             </button>
           )
         })}
+        <div className="ml-auto flex items-center gap-1 shrink-0 border border-border rounded-md p-0.5 bg-secondary/40">
+          <button
+            type="button"
+            onClick={() => setViewMode("board")}
+            aria-pressed={viewMode === "board"}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-semibold uppercase tracking-wider ${
+              viewMode === "board" ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            Board
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            aria-pressed={viewMode === "table"}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-semibold uppercase tracking-wider ${
+              viewMode === "table" ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <List className="h-3.5 w-3.5" />
+            Table
+          </button>
+        </div>
       </div>
 
-      <PipelineBoard pipeline={pipeline} workspace={activeWorkspace} deepLinkId={deepLinkId} />
+      {viewMode === "board" ? (
+        <PipelineBoard pipeline={pipeline} workspace={activeWorkspace} deepLinkId={deepLinkId} />
+      ) : (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="px-3 sm:px-4 py-2 border-b border-border bg-card/80 flex items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
+            <span>{tableTotals.count} deals</span>
+            <span title="Deal value total">{formatMoney(tableTotals.total)}</span>
+            <span title="Weighted">wtd {formatMoney(tableTotals.weighted)}</span>
+          </div>
+          <div className="flex-1 flex overflow-hidden">
+            <PipelineTable
+              pipeline={pipeline}
+              workspace={activeWorkspace}
+              selectedId={tableSelected?.id}
+              onSelect={selectTableItem}
+            />
+            {tableSelected && (
+              <div className="fixed inset-0 z-50 md:static md:z-auto md:inset-auto flex justify-end">
+                <button
+                  type="button"
+                  className="md:hidden absolute inset-0 bg-background/80"
+                  aria-label="Close deal detail"
+                  onClick={clearTableDeepLink}
+                />
+                <div className="relative z-10 h-full max-w-full">
+                  <DealDetailPanel
+                    key={tableSelected.id}
+                    item={tableSelected}
+                    lastTouchMap={tableLastTouchMap}
+                    onClose={clearTableDeepLink}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
