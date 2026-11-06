@@ -694,6 +694,10 @@ function DealDetailPanel({ item, lastTouchMap, onClose }: {
   const router = useRouter()
   const { movePipelineItem, contacts, tasks } = useCRM()
   const [stage, setStage] = useState(item.stage)
+  // The row's stage can change outside this panel (table dropdown, board drag,
+  // activity auto-advance) — keep the panel's selector and Lost/Closed reason
+  // form in step with the updated deal.
+  useEffect(() => { setStage(item.stage) }, [item.stage])
   const [commStatus, setCommStatus] = useState<CommStatus | null>(
     (item.metadata?.communication_status as CommStatus) || null
   )
@@ -1077,7 +1081,7 @@ function PipelineCard({
   dueDate?: string
   isDragging?: boolean
 }) {
-  const { movePipelineItem, removePipelineItem } = useCRM()
+  const { movePipelineItem, removePipelineItem, updatePipelineItem, updateContact } = useCRM()
   const [showMove, setShowMove] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [showProposalModal, setShowProposalModal] = useState(false)
@@ -1127,25 +1131,19 @@ function PipelineCard({
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) ? trimmedDate : ""
     setScheduling(true)
     try {
-      const pipelineRes = await fetch(`/api/pipeline?id=${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nextAction: trimmed }),
-      })
-      if (!pipelineRes.ok) {
+      // Update shared CRM state so the Table view (which reads pipeline and
+      // contacts from context, not localNext) also shows the saved action.
+      const dealSaved = await updatePipelineItem(item.id, { nextAction: trimmed })
+      if (!dealSaved) {
         window.alert("Could not save next action. Try again.")
         return
       }
       if (item.contactId) {
-        const contactRes = await fetch(`/api/contacts?id=${item.contactId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nextAction: trimmed,
-            nextActionDate: validDate || null,
-          }),
+        const contactSaved = await updateContact(item.contactId, {
+          nextAction: trimmed,
+          nextActionDate: validDate,
         })
-        if (!contactRes.ok) {
+        if (!contactSaved) {
           window.alert("Next action saved on the deal, but the contact due date failed. Refresh and try again.")
           return
         }
@@ -1714,6 +1712,21 @@ export function PipelineView() {
     }
     if (viewMode === "table") setTableSelectedId(match.id)
   }, [deepLinkId, pipeline, viewMode])
+
+  // Track the last non-null URL id so the selection clears exactly when the
+  // URL param goes away (e.g. closing the deal from the Board view), without
+  // clobbering a selection the user just made after landing on /pipeline.
+  const lastDeepLinkId = useRef<string | null>(null)
+  useEffect(() => {
+    if (deepLinkId) {
+      lastDeepLinkId.current = deepLinkId
+      return
+    }
+    if (lastDeepLinkId.current) {
+      lastDeepLinkId.current = null
+      setTableSelectedId(null)
+    }
+  }, [deepLinkId])
 
   const clearTableDeepLink = () => {
     setTableSelectedId(null)

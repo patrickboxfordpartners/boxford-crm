@@ -7,6 +7,19 @@ import { nextActionDatePatch } from '@/lib/contact-fields'
 
 export const dynamic = 'force-dynamic'
 
+// Sort columns the client may request via ?sort=<field>:<dir>. Column names are
+// allowlisted and interpolated as raw SQL; never pass user input here.
+const SORT_COLUMNS: Record<string, string> = {
+  name: 'c.name',
+  company: 'c.company',
+  nextAction: 'c.next_action_date',
+  lastTouch: 'c.last_activity_at',
+  stage: `CASE COALESCE(p.stage, 'zz')
+            WHEN 'lead' THEN 0 WHEN 'qualified' THEN 1 WHEN 'proposal' THEN 2
+            WHEN 'negotiation' THEN 3 WHEN 'closed' THEN 4 WHEN 'lost' THEN 5
+            ELSE 6 END`,
+}
+
 export async function GET(request: NextRequest) {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -39,7 +52,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ contact: rows[0] })
     }
 
-    const contacts = await queryContacts(sql, { q, type, workspace, status, limit, offset })
+    // Sort is applied server-side so pagination cuts the same list the user
+    // asked for; the tiebreak keeps pages stable. Stage sorting needs the
+    // contact's pipeline stage, joined via LATERAL (one row per contact).
+    const sortParam = searchParams.get('sort') || ''
+    const [sortFieldRaw, sortDirectionRaw] = sortParam.split(':')
+    const sortColumn = SORT_COLUMNS[sortFieldRaw]
+    const sortDirection = sortDirectionRaw === 'desc' ? 'DESC' : 'ASC'
+    const orderClause = sortColumn
+      ? `${sortColumn} ${sortDirection} NULLS LAST, c.created_at DESC`
+      : 'c.created_at DESC'
+
+    const contacts = await queryContacts(sql, { q, type, workspace, status, limit, offset }, orderClause)
     return NextResponse.json({ contacts, limit, offset })
   } catch (error) {
     console.error('GET /api/contacts error:', error)

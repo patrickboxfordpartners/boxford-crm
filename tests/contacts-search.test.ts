@@ -46,7 +46,10 @@ function includesQuery(value: string | null | undefined, q: string) {
 
 // Applies the list query's search rules. Tag matching is enabled only when the
 // SQL itself searches c.tags, so dropping that clause fails the tag-only case.
-function searchContacts(strings: TemplateStringsArray, ...values: unknown[]) {
+function searchContacts(strings: TemplateStringsArray, ...rawValues: unknown[]) {
+  // sql.unsafe fragments (the allowlisted ORDER BY) splice into the text;
+  // drop them so only real bound parameters are inspected.
+  const values = rawValues.filter(v => !(typeof v === 'object' && v !== null && 'sql' in (v as Record<string, unknown>)))
   const queryText = strings.join('')
   if (!queryText.includes('FROM contacts')) {
     throw new Error('expected the contacts list query')
@@ -77,6 +80,13 @@ function searchContacts(strings: TemplateStringsArray, ...values: unknown[]) {
   return Promise.resolve(rows)
 }
 
+// The real Neon function interpolates sql.unsafe fragments as raw SQL; the
+// mock tags them with `.sql` so they can be filtered out of bound values.
+const searchContactsSql = searchContacts as unknown as Sql & {
+  unsafe: (raw: string) => unknown
+}
+searchContactsSql.unsafe = (raw: string) => ({ sql: raw })
+
 const filters = {
   type: null,
   workspace: null,
@@ -86,7 +96,7 @@ const filters = {
 }
 
 test('returns a contact when the query matches only a tag', async () => {
-  const rows = await queryContacts(searchContacts as unknown as Sql, {
+  const rows = await queryContacts(searchContactsSql, {
     ...filters,
     q: 'Alumni',
   })
@@ -95,7 +105,7 @@ test('returns a contact when the query matches only a tag', async () => {
 })
 
 test('still returns a contact matched by name', async () => {
-  const rows = await queryContacts(searchContacts as unknown as Sql, {
+  const rows = await queryContacts(searchContactsSql, {
     ...filters,
     q: 'Hopper',
   })

@@ -11,7 +11,9 @@ export type ContactSearchFilters = {
   offset: number
 }
 
-export function queryContacts(sql: Sql, filters: ContactSearchFilters) {
+// orderClause must be built by the caller from an allowlist (never from user
+// input) — it is interpolated as raw SQL.
+export function queryContacts(sql: Sql, filters: ContactSearchFilters, orderClause: string = 'c.created_at DESC') {
   const { q, type, workspace, status, limit, offset } = filters
   return sql`
     SELECT c.*,
@@ -21,6 +23,12 @@ export function queryContacts(sql: Sql, filters: ContactSearchFilters) {
       ) FILTER (WHERE a.id IS NOT NULL), '[]') AS activities
     FROM contacts c
     LEFT JOIN activities a ON a.contact_id = c.id
+    LEFT JOIN LATERAL (
+      SELECT pi.stage FROM pipeline_items pi
+      WHERE pi.contact_id = c.id
+      ORDER BY pi.created_at ASC
+      LIMIT 1
+    ) p ON true
     WHERE (${q}::text IS NULL OR
             c.name ILIKE ${'%' + (q || '') + '%'} OR
             c.email ILIKE ${'%' + (q || '') + '%'} OR
@@ -33,8 +41,8 @@ export function queryContacts(sql: Sql, filters: ContactSearchFilters) {
       AND (${type}::text IS NULL OR c.contact_type = ${type})
       AND (${workspace}::text IS NULL OR c.workspace = ${workspace})
       AND (${status}::text IS NULL OR c.status = ${status})
-    GROUP BY c.id
-    ORDER BY c.created_at DESC
+    GROUP BY c.id, p.stage
+    ORDER BY ${sql.unsafe(orderClause)}
     LIMIT ${limit} OFFSET ${offset}
   `
 }

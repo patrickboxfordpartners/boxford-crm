@@ -19,15 +19,18 @@ import { ImportCSVModal } from "./contacts/import-csv-modal"
 import { exportCSV } from "./contacts/export-csv"
 
 export function ContactsView() {
-  const { contacts, deleteContact, hasMore, loadMore, upsertLocalContact, pipeline } = useCRM()
+  const {
+    contacts, deleteContact, hasMore, loadMore, upsertLocalContact, pipeline,
+    contactSort, setContactSort,
+  } = useCRM()
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<string>("all")
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all")
-  const [sortBy, setSortBy] = useState<"name" | "company" | "nextAction" | "lastTouch" | "stage">("name")
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
+  const sortBy = contactSort.field
+  const sortDir = contactSort.dir
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -155,6 +158,9 @@ export function ContactsView() {
     return matchesSearch && matchesStatus && matchesType && matchesWorkspace
   })
 
+  // The server already ordered pages by the selected sort (so unloaded
+  // contacts don't get lost between pages); this only re-orders the loaded
+  // slice when a local upsert landed out of position.
   const sorted = [...filtered].sort((a, b) => {
     const dir = sortDir === "asc" ? 1 : -1
     const stageA = stageByContact[a.id] || ""
@@ -169,11 +175,8 @@ export function ContactsView() {
   })
 
   function toggleSort(key: typeof sortBy) {
-    if (sortBy === key) setSortDir(d => (d === "asc" ? "desc" : "asc"))
-    else {
-      setSortBy(key)
-      setSortDir("asc")
-    }
+    if (sortBy === key) setContactSort(key, sortDir === "asc" ? "desc" : "asc")
+    else setContactSort(key, "asc")
   }
 
   const overdueCount = contacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
@@ -314,8 +317,7 @@ export function ContactsView() {
                 value={`${sortBy}:${sortDir}`}
                 onChange={e => {
                   const [k, d] = e.target.value.split(":") as [typeof sortBy, "asc" | "desc"]
-                  setSortBy(k)
-                  setSortDir(d)
+                  setContactSort(k, d)
                 }}
                 aria-label="Sort contacts"
                 className="shrink-0 max-w-[10.5rem] px-2.5 py-2 text-xs sm:text-sm rounded-md bg-secondary/80 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
