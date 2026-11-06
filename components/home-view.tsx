@@ -244,7 +244,7 @@ export function HomeView() {
                   meta={daysAgo(d.days_since_contact)}
                   onOpen={() => {
                     if (d.contact_id) router.push(`/contacts?id=${encodeURIComponent(d.contact_id)}`)
-                    else router.push("/pipeline")
+                    else router.push(`/pipeline?id=${encodeURIComponent(d.id)}`)
                   }}
                   onAsk={() => seed(
                     `[CONTEXT] Cold deal: ${d.company_name}${d.deal_value ? ` ($${d.deal_value.toLocaleString()} · ${d.stage})` : ` (${d.stage})`} — ${daysAgo(d.days_since_contact)} since last contact. `,

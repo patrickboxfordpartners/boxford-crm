@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   DndContext,
   DragOverlay,
@@ -18,7 +19,7 @@ import { CSS } from "@dnd-kit/utilities"
 import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
-import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus } from "lucide-react"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus, User, Clock, ExternalLink } from "lucide-react"
 
 const STAGE_LABELS: Record<string, string> = {
   lead:         "Lead",
@@ -666,13 +667,36 @@ function StakeholdersPanel({ itemId }: { itemId: string }) {
 
 // ── Deal Detail Panel ──────────────────────────────────────────
 function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () => void }) {
-  const { movePipelineItem } = useCRM()
+  const router = useRouter()
+  const { movePipelineItem, contacts, tasks } = useCRM()
   const [stage, setStage] = useState(item.stage)
   const [commStatus, setCommStatus] = useState<CommStatus | null>(
     (item.metadata?.communication_status as CommStatus) || null
   )
+  const [proposalCount, setProposalCount] = useState<number | null>(null)
   const slaStatus = (item.metadata?.sla_status as SlaStatus) || null
   const lostReasonSaved = useRef(0)
+  const contact = contacts.find(c => c.id === item.contactId)
+  const openTasks = tasks.filter(t =>
+    (t.pipelineItemId === item.id || t.linkedContactId === item.contactId) && !t.completed
+  )
+
+  useEffect(() => {
+    if (!item.contactId) {
+      setProposalCount(0)
+      return
+    }
+    let cancelled = false
+    fetch(`/api/proposals?contact_id=${encodeURIComponent(item.contactId)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (cancelled || !data) return
+        const list = Array.isArray(data) ? data : (data.proposals || [])
+        setProposalCount(Array.isArray(list) ? list.length : 0)
+      })
+      .catch(() => { if (!cancelled) setProposalCount(null) })
+    return () => { cancelled = true }
+  }, [item.contactId])
 
   const handleStageChange = async (s: string) => {
     setStage(s)
@@ -683,25 +707,85 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
 
   return (
     <div className="w-full max-w-[360px] md:w-[360px] h-full border-l border-border bg-card flex flex-col shrink-0 animate-slide-in overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
-        <div className="flex items-start gap-2.5 flex-1 min-w-0">
-          <CompanyLogo
-            domain={extractDomain(
-              typeof item.metadata?.website === 'string' && item.metadata.website
-                ? item.metadata.website
-                : null
-            )}
-            fallback={item.contactName}
-            size={28}
-          />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground truncate">{item.contactName}</p>
-            {item.dealName && <p className="text-xs text-muted-foreground truncate">{item.dealName}</p>}
+      <div className="px-4 py-3 border-b border-border space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            <CompanyLogo
+              domain={extractDomain(
+                typeof item.metadata?.website === 'string' && item.metadata.website
+                  ? item.metadata.website
+                  : null
+              )}
+              fallback={item.contactName}
+              size={28}
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground truncate">{item.contactName}</p>
+              {item.dealName && <p className="text-xs text-muted-foreground truncate">{item.dealName}</p>}
+              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-secondary text-muted-foreground ring-1 ring-border">
+                  {item.workspace}
+                </span>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30">
+                  {STAGE_LABELS[stage] || stage}
+                </span>
+              </div>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors shrink-0">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="rounded-md border border-border bg-secondary/40 px-3 py-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Next action</p>
+              <p className="text-sm text-foreground mt-0.5 truncate">{item.nextAction || "None set"}</p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1">
+                <Clock className="h-3 w-3" /> Last touch
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                {item.lastTouch || contact?.lastActivityAt || "—"}
+              </p>
+            </div>
           </div>
         </div>
-        <button onClick={onClose} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors shrink-0">
-          <X className="h-4 w-4" />
-        </button>
+
+        <div className="flex flex-wrap gap-1.5">
+          {item.contactId && (
+            <button
+              type="button"
+              onClick={() => router.push(`/contacts?id=${encodeURIComponent(item.contactId)}`)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+            >
+              <User className="h-3 w-3 text-primary" />
+              Open contact
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => router.push(
+              contact?.company
+                ? `/proposals?company=${encodeURIComponent(contact.company)}`
+                : "/proposals"
+            )}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+          >
+            <FileText className="h-3 w-3 text-primary" />
+            Proposals{proposalCount != null ? ` · ${proposalCount}` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/tasks")}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+          >
+            <ExternalLink className="h-3 w-3 text-primary" />
+            Tasks{openTasks.length ? ` · ${openTasks.length}` : ""}
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -711,7 +795,7 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
           <select
             value={stage}
             onChange={e => handleStageChange(e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full px-3 py-2 text-sm rounded-md bg-secondary/50 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
           >
             {stages.map(s => (
               <option key={s} value={s}>{STAGE_LABELS[s]}</option>
@@ -742,22 +826,17 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
         {/* Deal info */}
         <div className="space-y-2">
           {item.dealValue != null && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-lg bg-secondary/30">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-md bg-secondary/40 border border-border">
               <DollarSign className="h-3.5 w-3.5 text-primary shrink-0" />
               <span className="font-medium text-foreground">${item.dealValue.toLocaleString()}</span>
               {item.probability != null && <span className="text-muted-foreground">({item.probability}%)</span>}
             </div>
           )}
           {item.closeDate && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-lg bg-secondary/30">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2.5 rounded-md bg-secondary/40 border border-border">
               <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>{item.closeDate}</span>
             </div>
-          )}
-          {item.nextAction && (
-            <p className="text-xs text-muted-foreground leading-relaxed bg-secondary/50 rounded-lg px-2.5 py-2 border border-border/50">
-              {item.nextAction}
-            </p>
           )}
         </div>
 
@@ -1252,15 +1331,26 @@ function StageColumn({
   )
 }
 
-function PipelineBoard({ pipeline, workspace }: {
+function PipelineBoard({ pipeline, workspace, deepLinkId }: {
   pipeline: PipelineItem[]
   workspace: Workspace
+  deepLinkId?: string | null
 }) {
   const { movePipelineItem } = useCRM()
   const [selectedItem, setSelectedItem] = useState<PipelineItem | null>(null)
+  const deepLinkHandled = useRef<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [localNext, setLocalNext] = useState<Record<string, string>>({})
   const [localDue, setLocalDue] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    const match = pipeline.find(p => p.id === deepLinkId)
+    if (!match) return
+    if (match.workspace !== workspace) return
+    setSelectedItem(match)
+    deepLinkHandled.current = deepLinkId
+  }, [deepLinkId, pipeline, workspace])
+
   const stages = Object.keys(STAGE_LABELS)
   const workspacePipeline = pipeline
     .filter(p => p.workspace === workspace)
@@ -1400,6 +1490,7 @@ function PipelineBoard({ pipeline, workspace }: {
           />
           <div className="relative z-10 h-full max-w-full">
             <DealDetailPanel
+              key={selectedItem.id}
               item={selectedItem}
               onClose={() => setSelectedItem(null)}
             />
@@ -1412,20 +1503,31 @@ function PipelineBoard({ pipeline, workspace }: {
 
 export function PipelineView() {
   const { pipeline } = useCRM()
+  const searchParams = useSearchParams()
+  const deepLinkId = searchParams.get("id")
   const [activeWorkspace, setActiveWorkspace] = useState<Workspace>('Real Estate')
+  const deepLinkWorkspaceHandled = useRef<string | null>(null)
 
   const workspaces: Workspace[] = ['Real Estate', 'Consulting', 'Product', 'GravitasIndex']
 
+  useEffect(() => {
+    if (!deepLinkId || deepLinkWorkspaceHandled.current === deepLinkId) return
+    const match = pipeline.find(p => p.id === deepLinkId)
+    if (!match) return
+    setActiveWorkspace(match.workspace)
+    deepLinkWorkspaceHandled.current = deepLinkId
+  }, [deepLinkId, pipeline])
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="px-3 sm:px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2 overflow-x-auto">
+      <div className="px-3 sm:px-6 py-3 border-b border-border bg-card flex items-center gap-2 overflow-x-auto">
         {workspaces.map(workspace => {
           const count = pipeline.filter(p => p.workspace === workspace).length
           return (
             <button
               key={workspace}
               onClick={() => setActiveWorkspace(workspace)}
-              className={`shrink-0 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
+              className={`shrink-0 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-md transition-all ${
                 activeWorkspace === workspace
                   ? "bg-primary/10 text-primary ring-1 ring-primary/30"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
@@ -1438,7 +1540,7 @@ export function PipelineView() {
         })}
       </div>
 
-      <PipelineBoard pipeline={pipeline} workspace={activeWorkspace} />
+      <PipelineBoard pipeline={pipeline} workspace={activeWorkspace} deepLinkId={deepLinkId} />
     </div>
   )
 }
