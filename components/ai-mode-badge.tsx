@@ -3,7 +3,9 @@
 /**
  * Truthful AI mode labels for redesign direction.
  * Suggest = recommendations / read answers only (no CRM write from this control).
- * Draft   = creates or fills editable content you still review before send.
+ * Draft   = creates or fills editable content you still review; may also apply
+ *           linked CRM updates that the same control already performed historically
+ *           (e.g. moving a deal to Proposal when generating). Outbound send stays separate.
  * Act     = mutation or outbound that runs when you click (already gated by that click).
  */
 export type AiMode = "suggest" | "draft" | "act"
@@ -15,7 +17,7 @@ const COPY: Record<AiMode, { label: string; title: string }> = {
   },
   draft: {
     label: "Draft",
-    title: "Creates or fills editable content for you to review. Sending or applying still needs a separate action.",
+    title: "Creates or fills editable content for you to review. This control may also update linked CRM fields when that is existing product behavior (for example moving a deal to Proposal). Outbound email/SMS still needs a separate send action.",
   },
   act: {
     label: "Act",

@@ -787,7 +787,7 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts, prefi
               <h2 className="text-base font-semibold">Generate Proposal</h2>
               <AiModeBadge mode="draft" />
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">Creates an editable proposal draft. Email/SMS send is a separate Act.</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Creates an editable proposal draft (and may advance a linked deal). Email/SMS send is a separate Act.</p>
             <p className="text-xs text-muted-foreground mt-0.5">Create a new AI-powered proposal</p>
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50 transition-colors">

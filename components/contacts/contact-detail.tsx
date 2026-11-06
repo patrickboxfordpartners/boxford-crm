@@ -491,9 +491,9 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-semibold">Call Brief</h2>
-                  <AiModeBadge mode="suggest" />
+                  <AiModeBadge mode="act" />
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">{contact.name} · {contact.company} — suggestions only; copy or apply yourself.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{contact.name} · {contact.company} — generates a brief and logs it as a note on this contact.</p>
               </div>
               <div className="flex items-center gap-2">
                 {callBrief && !callBriefLoading && !(callBrief as any).error && (

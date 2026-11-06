@@ -927,7 +927,7 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
               <h3 className="text-sm font-semibold">Generate Proposal</h3>
               <AiModeBadge mode="draft" />
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">Creates an editable proposal draft. Sending remains a separate Act.</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Creates an editable proposal draft and moves this deal to Proposal. Email/SMS send remains a separate Act.</p>
           </div>
           <p className="text-xs text-muted-foreground">
             For {item.contactName}{item.dealName ? ` — ${item.dealName}` : ''}

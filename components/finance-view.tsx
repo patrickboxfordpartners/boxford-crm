@@ -46,10 +46,14 @@ interface ContractSummary {
 }
 
 interface MoneyWork {
-  viewedProposals: number
-  unmatchedPayments: number
+  /** null = attention feed unavailable (do not show as zero / all-clear) */
+  viewedProposals: number | null
+  unmatchedPayments: number | null
   invoice?: InvoiceSummary | null
   contract?: ContractSummary | null
+  attentionOk: boolean
+  invoicesOk: boolean
+  contractsOk: boolean
 }
 
 function fmt(n: number) {
@@ -88,26 +92,44 @@ export function FinanceView() {
     let cancelled = false
     setLoading(true)
 
+    async function loadJson(url: string): Promise<{ ok: boolean; data: any }> {
+      try {
+        const r = await fetch(url)
+        if (!r.ok) return { ok: false, data: null }
+        return { ok: true, data: await r.json() }
+      } catch {
+        return { ok: false, data: null }
+      }
+    }
+
     Promise.all([
-      fetch("/api/ops/revenue").then(r => r.json()),
-      fetch("/api/dashboard/attention").then(r => (r.ok ? r.json() : null)).catch(() => null),
-      fetch("/api/invoices").then(r => (r.ok ? r.json() : null)).catch(() => null),
-      fetch("/api/contracts").then(r => (r.ok ? r.json() : null)).catch(() => null),
+      loadJson("/api/ops/revenue"),
+      loadJson("/api/dashboard/attention"),
+      loadJson("/api/invoices"),
+      loadJson("/api/contracts"),
     ])
       .then(([revenue, attention, invoices, contracts]) => {
         if (cancelled) return
-        if (revenue?.error) {
-          setError(revenue.error)
+        const rev = revenue.data
+        if (!revenue.ok || rev?.error) {
+          setError((rev && rev.error) || "Failed to load revenue")
           setData(null)
         } else {
-          setData(revenue)
+          setData(rev)
           setError(null)
         }
         setWork({
-          viewedProposals: Array.isArray(attention?.viewedProposals) ? attention.viewedProposals.length : 0,
-          unmatchedPayments: Array.isArray(attention?.unmatchedPayments) ? attention.unmatchedPayments.length : 0,
-          invoice: invoices?.summary || null,
-          contract: contracts?.summary || null,
+          viewedProposals: attention.ok && Array.isArray(attention.data?.viewedProposals)
+            ? attention.data.viewedProposals.length
+            : null,
+          unmatchedPayments: attention.ok && Array.isArray(attention.data?.unmatchedPayments)
+            ? attention.data.unmatchedPayments.length
+            : null,
+          invoice: invoices.ok ? (invoices.data?.summary || null) : null,
+          contract: contracts.ok ? (contracts.data?.summary || null) : null,
+          attentionOk: attention.ok,
+          invoicesOk: invoices.ok,
+          contractsOk: contracts.ok,
         })
       })
       .catch(() => {
@@ -133,7 +155,7 @@ export function FinanceView() {
       <div className="flex flex-col items-center justify-center h-[60vh] gap-3 px-6">
         <div className="text-destructive text-sm">{error ?? "No data"}</div>
         <p className="text-xs text-muted-foreground text-center max-w-sm">
-          Revenue metrics failed to load. Proposals, invoices, contracts, and unmatched payments are still available below.
+          Revenue metrics failed to load. Money routes below still open; attention counts may be incomplete if those APIs also failed.
         </p>
         <div className="flex flex-wrap gap-2 justify-center">
           {MONEY_LINKS.map(l => (
@@ -152,46 +174,79 @@ export function FinanceView() {
   }
 
   const m = data.mercury
-  const overdueN = work?.invoice ? parseInt(work.invoice.overdue_count, 10) || 0 : 0
-  const outstandingN = work?.invoice ? parseInt(work.invoice.outstanding_count, 10) || 0 : 0
-  const contractsSent = work?.contract ? parseInt(work.contract.sent, 10) || 0 : 0
-  const workItems = [
+  const overdueN = work?.invoicesOk && work.invoice
+    ? (Number.parseInt(work.invoice.overdue_count, 10) || 0)
+    : null
+  const outstandingN = work?.invoicesOk && work.invoice
+    ? (Number.parseInt(work.invoice.outstanding_count, 10) || 0)
+    : null
+  const contractsSent = work?.contractsOk && work.contract
+    ? (Number.parseInt(work.contract.sent, 10) || 0)
+    : null
+
+  type WorkRow = {
+    href: string
+    label: string
+    count: number | null
+    meta: string
+    tone: string
+    unavailable?: boolean
+  }
+
+  const workItems: WorkRow[] = [
     {
       href: "/proposals",
       label: "Proposals viewed, not accepted",
-      count: work?.viewedProposals ?? 0,
-      meta: "Open proposals list",
+      count: work?.viewedProposals ?? null,
+      meta: work?.attentionOk
+        ? "Needs Attention sample (capped) · open full list"
+        : "Needs Attention unavailable",
       tone: "text-amber-500",
+      unavailable: work ? !work.attentionOk : true,
     },
     {
       href: "/invoices?status=overdue",
       label: "Overdue invoices",
       count: overdueN,
-      meta: work?.invoice ? `${fmtCents(work.invoice.overdue_cents)} overdue` : "Open invoices",
+      meta: work?.invoicesOk && work.invoice
+        ? `${fmtCents(work.invoice.overdue_cents)} overdue`
+        : "Invoice summary unavailable",
       tone: "text-destructive",
+      unavailable: work ? !work.invoicesOk : true,
     },
     {
       href: "/invoices",
       label: "Outstanding invoices",
       count: outstandingN,
-      meta: work?.invoice ? `${fmtCents(work.invoice.outstanding_cents)} open` : "Open invoices",
+      meta: work?.invoicesOk && work.invoice
+        ? `${fmtCents(work.invoice.outstanding_cents)} open`
+        : "Invoice summary unavailable",
       tone: "text-primary",
+      unavailable: work ? !work.invoicesOk : true,
     },
     {
       href: "/contracts?status=sent",
       label: "Contracts awaiting signature",
       count: contractsSent,
-      meta: "Open contracts",
+      meta: work?.contractsOk ? "Open contracts" : "Contract summary unavailable",
       tone: "text-blue-400",
+      unavailable: work ? !work.contractsOk : true,
     },
     {
       href: "/unmatched-payments",
       label: "Unmatched payments",
-      count: work?.unmatchedPayments ?? 0,
-      meta: "Assign to a contact",
+      count: work?.unmatchedPayments ?? null,
+      meta: work?.attentionOk
+        ? "Needs Attention sample (capped) · open full list"
+        : "Needs Attention unavailable",
       tone: "text-amber-500",
+      unavailable: work ? !work.attentionOk : true,
     },
-  ].filter(i => i.count > 0)
+  ]
+
+  const actionable = workItems.filter(i => !i.unavailable && (i.count ?? 0) > 0)
+  const unavailable = workItems.filter(i => i.unavailable)
+  const allClear = actionable.length === 0 && unavailable.length === 0
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto">
@@ -222,7 +277,7 @@ export function FinanceView() {
 
       <section className="space-y-2">
         <h2 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Needs money attention</h2>
-        {workItems.length === 0 ? (
+        {allClear ? (
           <div className="rounded-md border border-border bg-card px-4 py-6 text-center">
             <p className="text-sm text-muted-foreground">Nothing money-related needs attention right now.</p>
             <div className="flex flex-wrap gap-2 justify-center mt-3">
@@ -235,7 +290,7 @@ export function FinanceView() {
           </div>
         ) : (
           <div className="rounded-md border border-border bg-card divide-y divide-border">
-            {workItems.map(item => (
+            {actionable.map(item => (
               <Link
                 key={item.href + item.label}
                 href={item.href}
@@ -248,6 +303,21 @@ export function FinanceView() {
                 </div>
                 <ArrowRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               </Link>
+            ))}
+            {unavailable.map(item => (
+              <div
+                key={"u-" + item.href + item.label}
+                className="flex items-center gap-3 px-4 py-3 opacity-80"
+              >
+                <span className="text-sm font-semibold tabular-nums w-8 text-muted-foreground">—</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-foreground">{item.label}</p>
+                  <p className="text-[11px] text-muted-foreground">{item.meta}</p>
+                </div>
+                <Link href={item.href} className="text-[11px] text-primary hover:underline shrink-0">
+                  Open
+                </Link>
+              </div>
             ))}
           </div>
         )}
