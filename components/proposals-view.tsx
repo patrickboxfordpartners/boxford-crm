@@ -67,7 +67,7 @@ export function ProposalsView() {
 
   useEffect(() => {
     fetchProposals(filterContactId)
-  }, [filterContactId])
+  }, [filterContactId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Do not latch until the proposal is actually present: the list loads
   // asynchronously, and latching on the empty list would lose the link.
@@ -105,17 +105,24 @@ export function ProposalsView() {
   }, [prefillCompany])
 
   async function fetchProposals(contactId?: string | null) {
+    // Refreshes default to the currently filtered contact so an SMS/contract
+    // send while viewing one contact's proposals reloads that contact's list
+    // instead of silently swapping in every proposal under a contact header.
+    const target = contactId ?? filterContactId
     setLoading(true)
     try {
-      const url = contactId
-        ? `/api/proposals?contact_id=${encodeURIComponent(contactId)}`
+      const url = target
+        ? `/api/proposals?contact_id=${encodeURIComponent(target)}`
         : "/api/proposals"
       const res = await fetch(url)
-      if (res.ok) {
+      // Superseded-request guard: Back/Forward while loading starts a new
+      // fetch; the older response must not overwrite the newer list or its
+      // loading state (findings 1-3).
+      if (res.ok && target === filterContactId) {
         const data = await res.json()
         const list = data.proposals || []
         setProposals(list)
-        if (contactId) {
+        if (target) {
           const label = list[0]?.contact_name || list[0]?.company_name || "This contact"
           setContactFilterLabel(label)
         } else {
@@ -125,7 +132,11 @@ export function ProposalsView() {
     } catch {
       // silent
     } finally {
-      setLoading(false)
+      // A superseded response leaves loading alone: the newer request that
+      // replaced it owns the spinner.
+      if (target === filterContactId) {
+        setLoading(false)
+      }
     }
   }
 

@@ -666,7 +666,11 @@ function StakeholdersPanel({ itemId }: { itemId: string }) {
 }
 
 // ── Deal Detail Panel ──────────────────────────────────────────
-function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () => void }) {
+function DealDetailPanel({ item, lastTouchMap, onClose }: {
+  item: PipelineItem
+  lastTouchMap: Record<string, string>
+  onClose: () => void
+}) {
   const router = useRouter()
   const { movePipelineItem, contacts, tasks } = useCRM()
   const [stage, setStage] = useState(item.stage)
@@ -750,7 +754,7 @@ function DealDetailPanel({ item, onClose }: { item: PipelineItem; onClose: () =>
                 <Clock className="h-3 w-3" /> Last touch
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
-                {contact?.lastActivityAt || item.lastTouch || "—"}
+                {contact?.lastActivityAt || lastTouchMap[item.contactId]?.slice(0, 10) || "—"}
               </p>
             </div>
           </div>
@@ -1521,6 +1525,7 @@ function PipelineBoard({ pipeline, workspace, deepLinkId }: {
             <DealDetailPanel
               key={selectedItem.id}
               item={selectedItem}
+              lastTouchMap={lastTouchMap}
               onClose={clearDealDeepLink}
             />
           </div>

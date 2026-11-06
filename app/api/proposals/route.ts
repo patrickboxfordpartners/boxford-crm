@@ -20,8 +20,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (contactId) {
+      // Same field set as the unfiltered list: ProposalsView renders
+      // contact_email (Email button) and deposit_amount_cents (final-payment
+      // button) per row, and a narrower SELECT broke both under a filter.
       const rows = await sql`
-        SELECT id, company_name, contact_name, status, created_at
+        SELECT id, company_name, contact_name, contact_email, company_url, status, created_at, updated_at, first_viewed_at, deposit_amount_cents, selected_tier_name
         FROM proposals WHERE contact_id = ${contactId}
         ORDER BY created_at DESC`
       return NextResponse.json({ proposals: rows })
