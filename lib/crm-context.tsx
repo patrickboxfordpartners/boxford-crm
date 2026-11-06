@@ -114,6 +114,7 @@ export interface PipelineItem {
   nextAction: string
   gravitasScore: GravitasScore | null
   metadata: Record<string, unknown>
+  createdAt: string
 
   // Frappe CRM fields
   lostReason?: string
@@ -211,6 +212,7 @@ interface DBPipelineItem {
   next_action: string | null
   gravitas_score: string | null
   metadata: Record<string, unknown> | null
+  created_at: string | null
 }
 
 interface DBTask {
@@ -316,6 +318,7 @@ function mapPipelineItem(p: DBPipelineItem): PipelineItem {
     nextAction: p.next_action || '',
     gravitasScore: (p.gravitas_score as GravitasScore) || null,
     metadata: p.metadata || {},
+    createdAt: p.created_at || '',
   }
 }
 

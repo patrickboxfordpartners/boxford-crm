@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
-import { useCRM, mapContact, type Contact } from "@/lib/crm-context"
+import { useCRM, mapContact, type Contact, type PipelineItem } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
@@ -139,9 +139,24 @@ export function ContactsView() {
     }
   }
 
-  const stageByContact: Record<string, string> = {}
+  // Mirror of the server's stage sort: the earliest deal per contact (LATERAL
+  // "ORDER BY pi.created_at ASC LIMIT 1"), ranked by pipeline position with
+  // unknown stages last (the CASE ... ELSE 6). Must match app/api/contacts/
+  // route.ts SORT_COLUMNS or unloaded pages diverge from the loaded slice.
+  const STAGE_RANK: Record<string, number> = {
+    lead: 0, qualified: 1, proposal: 2, negotiation: 3, closed: 4, lost: 5,
+  }
+  const earliestDealByContact: Record<string, PipelineItem> = {}
   for (const p of pipeline) {
-    if (p.contactId && !(p.contactId in stageByContact)) stageByContact[p.contactId] = p.stage
+    if (!p.contactId) continue
+    const held = earliestDealByContact[p.contactId]
+    if (!held || (p.createdAt && p.createdAt < held.createdAt)) {
+      earliestDealByContact[p.contactId] = p
+    }
+  }
+  const stageByContact: Record<string, string> = {}
+  for (const [contactId, deal] of Object.entries(earliestDealByContact)) {
+    stageByContact[contactId] = deal.stage
   }
 
   const filtered = contacts.filter(c => {
@@ -159,18 +174,38 @@ export function ContactsView() {
   })
 
   // Server ordered the pages; re-sort the loaded slice only so a local upsert
-  // that landed out of position still matches the selected order in-view.
+  // that landed out of position still matches the selected order in-view. The
+  // keys must mirror app/api/contacts/route.ts SORT_COLUMNS: same field, missing
+  // values always last (NULLS LAST, in both directions), and the created_at
+  // DESC tiebreak — otherwise pages can disagree with the loaded slice.
   const sorted = [...filtered].sort((a, b) => {
-    const dir = sortDir === "asc" ? 1 : -1
-    const stageA = stageByContact[a.id] || ""
-    const stageB = stageByContact[b.id] || ""
+    const asc = sortDir === "asc"
+    const stageA = stageByContact[a.id]
+    const stageB = stageByContact[b.id]
+    // Returns <0/0/>0 with dir applied; nulls sink to the bottom either way.
+    const ordered = (av: string | null, bv: string | null, cmp: (x: string, y: string) => number) => {
+      if (av == null && bv == null) return 0
+      if (av == null) return 1
+      if (bv == null) return -1
+      const c = cmp(av, bv)
+      return asc ? c : -c
+    }
     let cmp = 0
-    if (sortBy === "name") cmp = a.name.localeCompare(b.name)
-    else if (sortBy === "company") cmp = (a.company || "").localeCompare(b.company || "")
-    else if (sortBy === "nextAction") cmp = (a.nextActionDate || "9999-99-99").localeCompare(b.nextActionDate || "9999-99-99")
-    else if (sortBy === "lastTouch") cmp = (a.lastActivityAt || "").localeCompare(b.lastActivityAt || "")
-    else if (sortBy === "stage") cmp = stageA.localeCompare(stageB)
-    return cmp * dir
+    if (sortBy === "name") cmp = ordered(a.name, b.name, (x, y) => x.localeCompare(y))
+    else if (sortBy === "company") cmp = ordered(a.company || null, b.company || null, (x, y) => x.localeCompare(y))
+    else if (sortBy === "nextAction") cmp = ordered(a.nextActionDate || null, b.nextActionDate || null, (x, y) => x.localeCompare(y))
+    else if (sortBy === "lastTouch") cmp = ordered(a.lastActivityAt || null, b.lastActivityAt || null, (x, y) => x.localeCompare(y))
+    else if (sortBy === "stage") {
+      const ra = stageA == null ? null : (STAGE_RANK[stageA] ?? 6)
+      const rb = stageB == null ? null : (STAGE_RANK[stageB] ?? 6)
+      if (ra == null && rb == null) cmp = 0
+      else if (ra == null) cmp = 1
+      else if (rb == null) cmp = -1
+      else cmp = asc ? ra - rb : rb - ra
+    }
+    if (cmp !== 0) return cmp
+    // Server tiebreak: c.created_at DESC.
+    return (b.createdAt || "").localeCompare(a.createdAt || "")
   })
 
   function toggleSort(key: typeof sortBy) {

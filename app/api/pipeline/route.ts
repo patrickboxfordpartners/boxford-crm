@@ -30,7 +30,9 @@ export async function POST(request: NextRequest) {
   try {
     const { contact_id, workspace, stage, next_action, deal_name } = await request.json()
     if (!contact_id || !workspace) return NextResponse.json({ error: 'contact_id and workspace required' }, { status: 400 })
-    const existing = await sql`SELECT id FROM pipeline_items WHERE contact_id = ${contact_id} AND workspace = ${workspace}`
+    // Full row so the client's mapped item carries created_at (used to pick the
+    // contact's earliest deal when reproducing the server's stage sort).
+    const existing = await sql`SELECT * FROM pipeline_items WHERE contact_id = ${contact_id} AND workspace = ${workspace}`
     if (existing.length > 0) return NextResponse.json({ item: existing[0] })
     const today = new Date().toISOString().split('T')[0]
     const result = await sql`
