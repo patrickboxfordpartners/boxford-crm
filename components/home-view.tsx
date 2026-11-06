@@ -260,7 +260,7 @@ export function HomeView() {
                   primary={p.company_name}
                   secondary={p.contact_name}
                   meta={`viewed ${daysAgo(p.days_since_viewed)}`}
-                  onOpen={() => router.push("/proposals")}
+                  onOpen={() => router.push(`/proposals?id=${encodeURIComponent(p.id)}`)}
                   onAsk={() => seed(
                     `[CONTEXT] Viewed proposal: ${p.company_name} (${p.contact_name}) viewed the proposal ${daysAgo(p.days_since_viewed)} and hasn't responded. `,
                   )}
@@ -275,7 +275,7 @@ export function HomeView() {
                   primary={t.title}
                   secondary={t.company_name || "No contact linked"}
                   meta={`due ${fmtDate(t.due_date)}`}
-                  onOpen={() => router.push("/tasks")}
+                  onOpen={() => router.push(`/tasks?id=${encodeURIComponent(t.id)}`)}
                   onAsk={() => seed(
                     `[CONTEXT] Overdue task: "${t.title}"${t.company_name ? ` for ${t.company_name}` : ""} — was due ${fmtDate(t.due_date)}. `,
                   )}
@@ -290,7 +290,7 @@ export function HomeView() {
                   primary={i.from_name || "Unknown sender"}
                   secondary={i.subject || "(no subject)"}
                   meta={fmtDate(i.received_at)}
-                  onOpen={() => router.push("/inbox")}
+                  onOpen={() => router.push(`/inbox?id=${encodeURIComponent(i.id)}`)}
                   onAsk={() => seed(
                     `[CONTEXT] Unhandled inbox item from ${i.from_name || "unknown"}: "${i.subject || "no subject"}" received ${fmtDate(i.received_at)}. `,
                   )}
@@ -305,7 +305,7 @@ export function HomeView() {
                   primary={fmtCents(p.amount_cents)}
                   secondary={p.description || "No description"}
                   meta={fmtDate(p.payment_date)}
-                  onOpen={() => router.push("/unmatched-payments")}
+                  onOpen={() => router.push(`/unmatched-payments?id=${encodeURIComponent(p.id)}`)}
                   onAsk={() => seed(
                     `[CONTEXT] Unmatched Stripe payment: ${fmtCents(p.amount_cents)} received ${fmtDate(p.payment_date)}${p.description ? ` — "${p.description}"` : ""}. `,
                   )}

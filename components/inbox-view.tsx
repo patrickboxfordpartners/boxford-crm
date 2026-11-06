@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { useCRM, type InboxItem } from "@/lib/crm-context"
 import { Inbox, Check, UserPlus, AlertTriangle, Sparkles, Shield, Volume2, ExternalLink, ChevronDown, ChevronUp } from "lucide-react"
 
@@ -97,8 +98,32 @@ function SignalPanel({ item }: { item: InboxItem }) {
 }
 
 export function InboxView() {
+  return (
+    <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">Loading inbox…</div>}>
+      <InboxViewInner />
+    </Suspense>
+  )
+}
+
+function InboxViewInner() {
   const { inbox, handleInboxItem } = useCRM()
+  const searchParams = useSearchParams()
+  const deepLinkId = searchParams.get("id")
+  const deepLinkHandled = useRef<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  // Deep-link from Today / Needs Attention: /inbox?id= — expand the
+  // clicked item so its signal detail is already open. Do not latch until
+  // the item is actually present: the CRM inbox loads asynchronously.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (!inbox.some(item => item.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    setExpandedId(deepLinkId)
+    requestAnimationFrame(() => {
+      document.getElementById(`inbox-item-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+    })
+  }, [deepLinkId, inbox])
 
   const unhandled = inbox.filter((item) => !item.handled)
   const handled = inbox.filter((item) => item.handled)
@@ -157,7 +182,7 @@ export function InboxView() {
               const isExpanded = expandedId === item.id
               const expandable = hasDetail(item)
               return (
-                <div key={item.id} className="px-6 py-5 hover:bg-secondary/30 transition-all duration-150 group">
+                <div key={item.id} id={`inbox-item-${item.id}`} className="px-6 py-5 hover:bg-secondary/30 transition-all duration-150 group">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0 space-y-3">
                       <div className="flex items-center gap-2">
@@ -225,7 +250,7 @@ export function InboxView() {
               const isExpanded = expandedId === item.id
               const expandable = hasDetail(item)
               return (
-                <div key={item.id} className={`px-6 py-4 ${isExpanded ? '' : 'opacity-40'}`}>
+                <div key={item.id} id={`inbox-item-${item.id}`} className={`px-6 py-4 ${isExpanded ? '' : 'opacity-40'}`}>
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-2">

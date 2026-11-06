@@ -1,11 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { Pool } from '@neondatabase/serverless'
+import { assertSingleReadOnlySelect } from '@/lib/ask-sql'
+import { parseDatabaseUrl } from '@/lib/db-config'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 const XAI_API_KEY = process.env.XAI_API_KEY
+
+/**
+ * Connection for Ask Copilot. ASK_DATABASE_URL names a read-only Postgres
+ * role (CREATE ROLE ask_reader ...; GRANT SELECT ON ALL TABLES ...) so a
+ * gate bug cannot turn into a write — the role itself refuses. Falls back
+ * to DATABASE_URL, where BEGIN + SET TRANSACTION READ ONLY still prevents
+ * writes inside the transaction.
+ */
+function askDatabaseUrl(): string {
+  const raw = process.env.ASK_DATABASE_URL || process.env.DATABASE_URL
+  return parseDatabaseUrl(raw).url
+}
 
 const SCHEMA_CONTEXT = `
 Database schema (PostgreSQL):
@@ -108,25 +122,27 @@ export async function POST(request: NextRequest) {
     // Generate SQL
     const generatedSql = await generateSql(question)
 
-    // Safety gate: single read-only statement (no multi-statement writes)
+    // Safety gate: exactly one read-only statement, checked with a
+    // PostgreSQL-aware tokenizer so literals cannot hide verbs or
+    // separators. Only the exact text that passed the gate is executed.
     const sqlText = generatedSql.trim().replace(/;+\s*$/, '')
-    // Strip string literals so write-verb checks ignore values like type = 'call'
-    const withoutStrings = sqlText.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, "''")
-    const normalized = withoutStrings.replace(/\s+/g, ' ').toUpperCase()
-    const startsRead = normalized.startsWith('SELECT') || normalized.startsWith('WITH')
-    const hasExtraStatements = withoutStrings.includes(';')
-    const hasComments = /--|\/\*|\*\//.test(withoutStrings)
-    const hasWriteVerb = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|CALL|COPY|EXECUTE|MERGE)\b/.test(normalized)
-    if (!startsRead || hasExtraStatements || hasComments || hasWriteVerb) {
-      return NextResponse.json({ error: 'Only single read-only SELECT queries are supported' }, { status: 400 })
+    const gate = assertSingleReadOnlySelect(sqlText)
+    if (!gate.ok) {
+      return NextResponse.json(
+        { error: 'Only single read-only SELECT queries are supported' },
+        { status: 400 },
+      )
     }
 
-    // Execute against Neon in a READ ONLY transaction
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL! })
+    // Execute against Neon in a READ ONLY transaction. When
+    // ASK_DATABASE_URL names a read-only role, the role itself refuses
+    // writes; SET TRANSACTION READ ONLY is the second layer.
+    const pool = new Pool({ connectionString: askDatabaseUrl() })
     const client = await pool.connect()
     let rows: unknown[] = []
     try {
-      await client.query('BEGIN READ ONLY')
+      await client.query('BEGIN')
+      await client.query('SET TRANSACTION READ ONLY')
       const result = await client.query(sqlText)
       rows = result.rows
       await client.query('ROLLBACK')

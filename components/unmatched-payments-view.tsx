@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { useCRM } from "@/lib/crm-context"
 import { AlertCircle, Search, X } from "lucide-react"
 import { toast } from "sonner"
@@ -98,9 +99,19 @@ function ContactSearch({ onSelect, onClose }: { onSelect: (contactId: string) =>
   )
 }
 
-function PaymentRow({ payment, onAssigned }: { payment: UnmatchedPayment; onAssigned: () => void }) {
+function PaymentRow({ payment, onAssigned, highlight }: { payment: UnmatchedPayment; onAssigned: () => void; highlight: boolean }) {
   const [showSearch, setShowSearch] = useState(false)
   const [assigning, setAssigning] = useState(false)
+
+  // The deep-link handler asks this exact row to open its Assign modal.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { id?: string } | null
+      if (detail?.id === payment.id) setShowSearch(true)
+    }
+    window.addEventListener("payments:open-assign", handler)
+    return () => window.removeEventListener("payments:open-assign", handler)
+  }, [payment.id])
 
   async function handleAssign(contactId: string) {
     setAssigning(true)
@@ -127,7 +138,12 @@ function PaymentRow({ payment, onAssigned }: { payment: UnmatchedPayment; onAssi
   return (
     <>
       {showSearch && <ContactSearch onSelect={handleAssign} onClose={() => setShowSearch(false)} />}
-      <div className="bg-card border border-border rounded-xl px-5 py-4 hover:bg-secondary/20 transition-colors">
+      <div
+        id={`payment-row-${payment.id}`}
+        className={`bg-card border rounded-xl px-5 py-4 hover:bg-secondary/20 transition-colors ${
+          highlight ? "border-primary/60 ring-2 ring-primary/40" : "border-border"
+        }`}
+      >
         <div className="flex items-center gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -167,6 +183,18 @@ function PaymentRow({ payment, onAssigned }: { payment: UnmatchedPayment; onAssi
 }
 
 export function UnmatchedPaymentsView() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading payments…</div>}>
+      <UnmatchedPaymentsViewInner />
+    </Suspense>
+  )
+}
+
+function UnmatchedPaymentsViewInner() {
+  const searchParams = useSearchParams()
+  const deepLinkId = searchParams.get("id")
+  const deepLinkHandled = useRef<string | null>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
   const [payments, setPayments] = useState<UnmatchedPayment[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -183,6 +211,24 @@ export function UnmatchedPaymentsView() {
   }
 
   useEffect(() => { fetchPayments() }, [])
+
+  // Deep-link from Today / Needs Attention: /unmatched-payments?id= —
+  // highlight the payment and open its Assign modal so the user acts
+  // immediately instead of re-finding the row. Do not latch until the
+  // payment is actually present: the list loads asynchronously.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (!payments.some(p => p.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    setHighlightId(deepLinkId)
+    requestAnimationFrame(() => {
+      document.getElementById(`payment-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+    })
+    // PaymentRow owns its modal state; ask the matching row directly.
+    window.dispatchEvent(new CustomEvent("payments:open-assign", { detail: { id: deepLinkId } }))
+    const timer = setTimeout(() => setHighlightId(null), 6000)
+    return () => clearTimeout(timer)
+  }, [deepLinkId, payments])
 
   function handleAssigned() {
     fetchPayments()
@@ -215,7 +261,7 @@ export function UnmatchedPaymentsView() {
       ) : (
         <div className="space-y-3">
           {payments.map(p => (
-            <PaymentRow key={p.id} payment={p} onAssigned={handleAssigned} />
+            <PaymentRow key={p.id} payment={p} onAssigned={handleAssigned} highlight={highlightId === p.id} />
           ))}
         </div>
       )}

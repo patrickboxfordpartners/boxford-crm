@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { useCRM, type Task } from "@/lib/crm-context"
 import { CheckSquare, Plus, Calendar, User, Check, X } from "lucide-react"
 
@@ -109,9 +110,35 @@ function AddTaskForm({ onClose }: { onClose: () => void }) {
 }
 
 export function TasksView() {
+  return (
+    <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">Loading tasks…</div>}>
+      <TasksViewInner />
+    </Suspense>
+  )
+}
+
+function TasksViewInner() {
   const { tasks, toggleTask } = useCRM()
+  const searchParams = useSearchParams()
+  const deepLinkId = searchParams.get("id")
   const [filter, setFilter] = useState<"all" | "today" | "overdue" | "completed">("all")
   const [showAddForm, setShowAddForm] = useState(false)
+  const deepLinkHandled = useRef<string | null>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+
+  // Deep-link from Today / Needs Attention: /tasks?id= — reveal the task
+  // (switching filters if needed) and mark its row for a pulse highlight.
+  // Do not latch until the task is actually present: the CRM tasks list
+  // loads asynchronously, and latching on the empty list would lose the link.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (!tasks.some(t => t.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    setFilter("all")
+    setHighlightId(deepLinkId)
+    const timer = setTimeout(() => setHighlightId(null), 4000)
+    return () => clearTimeout(timer)
+  }, [deepLinkId, tasks])
 
   const today = new Date().toISOString().split("T")[0]
   const now = new Date()
@@ -191,7 +218,10 @@ export function TasksView() {
             return (
               <div
                 key={task.id}
-                className="px-6 py-4 flex items-start gap-4 hover:bg-secondary/30 transition-all group"
+                id={`task-row-${task.id}`}
+                className={`px-6 py-4 flex items-start gap-4 hover:bg-secondary/30 transition-all group ${
+                  highlightId === task.id ? "ring-2 ring-primary/50 bg-primary/5 rounded-lg" : ""
+                }`}
               >
                 {/* Priority dot */}
                 <div className={`w-2 h-2 rounded-full mt-2 shrink-0 ${task.completed ? 'bg-muted-foreground/30' : PRIORITY_DOT[priority]}`} />
@@ -210,6 +240,15 @@ export function TasksView() {
                   <p className={`text-sm font-medium leading-relaxed ${task.completed ? "line-through text-muted-foreground" : "text-foreground"}`}>
                     {task.description}
                   </p>
+                  {highlightId === task.id && !task.completed && (
+                    <button
+                      onClick={() => toggleTask(task.id)}
+                      className="mt-2 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Check className="inline h-3 w-3 mr-0.5 -mt-0.5" />
+                      Mark complete
+                    </button>
+                  )}
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
                     {task.linkedContactName && (
                       <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-secondary/50 border border-border/50">
