@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import {
   FileText, Receipt, ScrollText, AlertCircle, Landmark, ArrowRight,
@@ -88,27 +88,48 @@ export function FinanceView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-
-    async function loadJson(url: string): Promise<{ ok: boolean; data: any }> {
-      try {
-        const r = await fetch(url)
-        if (!r.ok) return { ok: false, data: null }
-        return { ok: true, data: await r.json() }
-      } catch {
-        return { ok: false, data: null }
-      }
+  async function loadJson(url: string): Promise<{ ok: boolean; data: any }> {
+    try {
+      const r = await fetch(url)
+      if (!r.ok) return { ok: false, data: null }
+      return { ok: true, data: await r.json() }
+    } catch {
+      return { ok: false, data: null }
     }
+  }
 
-    Promise.all([
-      loadJson("/api/ops/revenue"),
+  const loadWork = useCallback(async (signal: { cancelled: boolean }) => {
+    const [attention, invoices, contracts] = await Promise.all([
       loadJson("/api/dashboard/attention"),
       loadJson("/api/invoices"),
       loadJson("/api/contracts"),
     ])
-      .then(([revenue, attention, invoices, contracts]) => {
+    if (signal.cancelled) return
+    setWork({
+      viewedProposals: attention.ok && Array.isArray(attention.data?.viewedProposals)
+        ? attention.data.viewedProposals.length
+        : null,
+      unmatchedPayments: attention.ok && Array.isArray(attention.data?.unmatchedPayments)
+        ? attention.data.unmatchedPayments.length
+        : null,
+      invoice: invoices.ok ? (invoices.data?.summary || null) : null,
+      contract: contracts.ok ? (contracts.data?.summary || null) : null,
+      attentionOk: attention.ok,
+      invoicesOk: invoices.ok,
+      contractsOk: contracts.ok,
+    })
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    const signal = { cancelled: false }
+
+    Promise.all([
+      loadJson("/api/ops/revenue"),
+      loadWork(signal),
+    ])
+      .then(([revenue]) => {
         if (cancelled) return
         const rev = revenue.data
         if (!revenue.ok || rev?.error) {
@@ -118,19 +139,6 @@ export function FinanceView() {
           setData(rev)
           setError(null)
         }
-        setWork({
-          viewedProposals: attention.ok && Array.isArray(attention.data?.viewedProposals)
-            ? attention.data.viewedProposals.length
-            : null,
-          unmatchedPayments: attention.ok && Array.isArray(attention.data?.unmatchedPayments)
-            ? attention.data.unmatchedPayments.length
-            : null,
-          invoice: invoices.ok ? (invoices.data?.summary || null) : null,
-          contract: contracts.ok ? (contracts.data?.summary || null) : null,
-          attentionOk: attention.ok,
-          invoicesOk: invoices.ok,
-          contractsOk: contracts.ok,
-        })
       })
       .catch(() => {
         if (!cancelled) setError("Failed to load")
@@ -139,8 +147,8 @@ export function FinanceView() {
         if (!cancelled) setLoading(false)
       })
 
-    return () => { cancelled = true }
-  }, [])
+    return () => { cancelled = true; signal.cancelled = true }
+  }, [loadWork])
 
   if (loading) {
     return (
@@ -247,6 +255,19 @@ export function FinanceView() {
   const actionable = workItems.filter(i => !i.unavailable && (i.count ?? 0) > 0)
   const unavailable = workItems.filter(i => i.unavailable)
   const allClear = actionable.length === 0 && unavailable.length === 0
+  // Name which sources could not load so the desk never mistakes a failure
+  // for an empty queue, and let the user retry instead of reloading the page.
+  const failedParts = work
+    ? [
+        !work.attentionOk ? "proposals and unmatched payments" : null,
+        !work.invoicesOk ? "invoices" : null,
+        !work.contractsOk ? "contracts" : null,
+      ].filter(Boolean)
+    : []
+  const anyFailed = failedParts.length > 0
+  const retryWork = () => {
+    loadWork({ cancelled: false })
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto">
@@ -277,6 +298,20 @@ export function FinanceView() {
 
       <section className="space-y-2">
         <h2 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Needs money attention</h2>
+        {anyFailed && (
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3 flex flex-wrap items-center gap-2">
+            <AlertCircle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+            <p className="text-xs text-foreground flex-1 min-w-[16rem]">
+              Could not load {failedParts.join(" or ")} — the counts below may be incomplete.
+            </p>
+            <button
+              onClick={retryWork}
+              className="text-xs font-medium text-amber-600 hover:text-amber-500 underline underline-offset-2 shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {allClear ? (
           <div className="rounded-md border border-border bg-card px-4 py-6 text-center">
             <p className="text-sm text-muted-foreground">Nothing money-related needs attention right now.</p>
