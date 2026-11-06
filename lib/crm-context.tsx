@@ -557,10 +557,21 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       previous = prev.find(p => p.id === id)
       return prev.map(p => p.id === id ? { ...p, ...fields } : p)
     })
+    // Restore only the fields this call submitted. A concurrent stage move
+    // (or other update) that landed while we were in flight must not be
+    // clobbered by replacing the whole row with the pre-call snapshot.
     const restore = () => {
       if (!previous) return
       const snap = previous
-      setPipeline(prev => prev.map(p => p.id === id ? snap : p))
+      const keys = Object.keys(fields) as Array<keyof typeof fields>
+      setPipeline(prev => prev.map(p => {
+        if (p.id !== id) return p
+        const next = { ...p }
+        for (const key of keys) {
+          ;(next as PipelineItem)[key as keyof PipelineItem] = snap[key as keyof PipelineItem] as never
+        }
+        return next
+      }))
     }
     try {
       const res = await fetch(`/api/pipeline?id=${id}`, {

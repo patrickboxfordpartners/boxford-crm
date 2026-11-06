@@ -1617,6 +1617,7 @@ function PipelineTable({
                 key={item.id}
                 onClick={() => onSelect(item)}
                 tabIndex={0}
+                aria-label={`Open deal ${item.contactName}`}
                 onKeyDown={e => {
                   if (e.target !== e.currentTarget) return
                   if (e.key === "Enter" || e.key === " ") {

@@ -374,30 +374,50 @@ export function ContactsView() {
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-card z-10 border-b border-border">
                 <tr>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 sm:px-4 py-2.5">
-                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("name")}>
+                  <th
+                    scope="col"
+                    aria-sort={sortBy === "name" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                    className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 sm:px-4 py-2.5"
+                  >
+                    <button type="button" aria-label={`Sort by name${sortBy === "name" ? `, currently ${sortDir}ending` : ""}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("name")}>
                       Name <ArrowUpDown className="h-3 w-3" aria-hidden />
                     </button>
                   </th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden md:table-cell">
-                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("company")}>
+                  <th
+                    scope="col"
+                    aria-sort={sortBy === "company" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                    className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden md:table-cell"
+                  >
+                    <button type="button" aria-label={`Sort by company${sortBy === "company" ? `, currently ${sortDir}ending` : ""}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("company")}>
                       Company <ArrowUpDown className="h-3 w-3" aria-hidden />
                     </button>
                   </th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden sm:table-cell">Ws</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5">
-                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("stage")}>
+                  <th scope="col" className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden sm:table-cell">Ws</th>
+                  <th
+                    scope="col"
+                    aria-sort={sortBy === "stage" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                    className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5"
+                  >
+                    <button type="button" aria-label={`Sort by stage${sortBy === "stage" ? `, currently ${sortDir}ending` : ""}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("stage")}>
                       Stage <ArrowUpDown className="h-3 w-3" aria-hidden />
                     </button>
                   </th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden lg:table-cell">Type</th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5">
-                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("nextAction")}>
+                  <th scope="col" className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden lg:table-cell">Type</th>
+                  <th
+                    scope="col"
+                    aria-sort={sortBy === "nextAction" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                    className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5"
+                  >
+                    <button type="button" aria-label={`Sort by next action${sortBy === "nextAction" ? `, currently ${sortDir}ending` : ""}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("nextAction")}>
                       Next <ArrowUpDown className="h-3 w-3" aria-hidden />
                     </button>
                   </th>
-                  <th className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden md:table-cell">
-                    <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("lastTouch")}>
+                  <th
+                    scope="col"
+                    aria-sort={sortBy === "lastTouch" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                    className="text-left text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 py-2.5 hidden md:table-cell"
+                  >
+                    <button type="button" aria-label={`Sort by last touch${sortBy === "lastTouch" ? `, currently ${sortDir}ending` : ""}`} className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("lastTouch")}>
                       Last <ArrowUpDown className="h-3 w-3" aria-hidden />
                     </button>
                   </th>
@@ -413,6 +433,7 @@ export function ContactsView() {
                       key={contact.id}
                       onClick={() => setSelectedContact(contact)}
                       tabIndex={0}
+                      aria-label={`Open contact ${contact.name}`}
                       onKeyDown={e => {
                         if (e.target !== e.currentTarget) return
                         if (e.key === "Enter" || e.key === " ") {
