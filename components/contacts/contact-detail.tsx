@@ -494,6 +494,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
                   <AiModeBadge mode="act" />
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">{contact.name} · {contact.company} — generates a brief and logs it as a note on this contact.</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">This also updates the contact's last-activity date.</p>
               </div>
               <div className="flex items-center gap-2">
                 {callBrief && !callBriefLoading && !(callBrief as any).error && (

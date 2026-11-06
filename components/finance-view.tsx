@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
   FileText, Receipt, ScrollText, AlertCircle, Landmark, ArrowRight,
@@ -87,28 +87,74 @@ export function FinanceView() {
   const [work, setWork] = useState<MoneyWork | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  // Increments on every loadWork launch; a batch whose generation has been
+  // superseded must not write state, or an older, slower retry could overwrite
+  // a newer success with failed sources or stale counts (PR51 finding 2).
+  const workGeneration = useRef(0)
 
-  useEffect(() => {
-    let cancelled = false
+  // Full refetch — revenue error screen and banner retry share this. Reload
+  // also re-runs the aux feeds, so a failed attention/invoices/contracts
+  // source can recover without leaving the money desk.
+  const retry = useCallback(() => {
     setLoading(true)
+    setError(null)
+    setReloadKey(k => k + 1)
+  }, [])
 
-    async function loadJson(url: string): Promise<{ ok: boolean; data: any }> {
-      try {
-        const r = await fetch(url)
-        if (!r.ok) return { ok: false, data: null }
-        return { ok: true, data: await r.json() }
-      } catch {
-        return { ok: false, data: null }
-      }
+  async function loadJson(url: string): Promise<{ ok: boolean; data: any }> {
+    try {
+      const r = await fetch(url)
+      if (!r.ok) return { ok: false, data: null }
+      return { ok: true, data: await r.json() }
+    } catch {
+      return { ok: false, data: null }
     }
+  }
 
-    Promise.all([
-      loadJson("/api/ops/revenue"),
+  const loadWork = useCallback(async (generation: number) => {
+    const [attention, invoices, contracts] = await Promise.all([
       loadJson("/api/dashboard/attention"),
       loadJson("/api/invoices"),
       loadJson("/api/contracts"),
     ])
-      .then(([revenue, attention, invoices, contracts]) => {
+    // Drop superseded batches: a newer retry's result must win even if this
+    // batch started earlier and resolved later.
+    if (workGeneration.current !== generation) return
+    setWork({
+      // Server-reported true totals, not capped sample lengths — the attention
+      // endpoint caps its viewed-proposals sample at 20 and unmatched payments
+      // at 10, so a plain length would understate the queue (#49 finding 2).
+      // A null/missing total means the count query failed server-side: falling
+      // back to the sample length would dress partial data up as the real
+      // count, so the source shows as unavailable instead (PR51 finding 1).
+      viewedProposals: attention.ok && typeof attention.data?.viewedProposalsTotal === "number"
+        ? attention.data.viewedProposalsTotal
+        : null,
+      unmatchedPayments: attention.ok && typeof attention.data?.unmatchedPaymentsTotal === "number"
+        ? attention.data.unmatchedPaymentsTotal
+        : null,
+      invoice: invoices.ok ? (invoices.data?.summary || null) : null,
+      contract: contracts.ok ? (contracts.data?.summary || null) : null,
+      attentionOk: attention.ok,
+      invoicesOk: invoices.ok,
+      contractsOk: contracts.ok,
+    })
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    // Each effect run owns a fresh generation. The increment alone invalidates
+    // every batch launched before it (banner retries included) — resetting the
+    // counter in cleanup would recycle stale numbers instead.
+    const generation = ++workGeneration.current
+
+    Promise.all([
+      loadJson("/api/ops/revenue"),
+      loadWork(generation),
+    ])
+      .then(([revenue]) => {
         if (cancelled) return
         const rev = revenue.data
         if (!revenue.ok || rev?.error) {
@@ -118,19 +164,6 @@ export function FinanceView() {
           setData(rev)
           setError(null)
         }
-        setWork({
-          viewedProposals: attention.ok && Array.isArray(attention.data?.viewedProposals)
-            ? attention.data.viewedProposals.length
-            : null,
-          unmatchedPayments: attention.ok && Array.isArray(attention.data?.unmatchedPayments)
-            ? attention.data.unmatchedPayments.length
-            : null,
-          invoice: invoices.ok ? (invoices.data?.summary || null) : null,
-          contract: contracts.ok ? (contracts.data?.summary || null) : null,
-          attentionOk: attention.ok,
-          invoicesOk: invoices.ok,
-          contractsOk: contracts.ok,
-        })
       })
       .catch(() => {
         if (!cancelled) setError("Failed to load")
@@ -140,7 +173,7 @@ export function FinanceView() {
       })
 
     return () => { cancelled = true }
-  }, [])
+  }, [loadWork, reloadKey])
 
   if (loading) {
     return (
@@ -157,6 +190,12 @@ export function FinanceView() {
         <p className="text-xs text-muted-foreground text-center max-w-sm">
           Revenue metrics failed to load. Money routes below still open; attention counts may be incomplete if those APIs also failed.
         </p>
+        <button
+          onClick={retry}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-card text-xs font-medium text-foreground hover:bg-secondary"
+        >
+          Retry
+        </button>
         <div className="flex flex-wrap gap-2 justify-center">
           {MONEY_LINKS.map(l => (
             <Link
@@ -198,11 +237,14 @@ export function FinanceView() {
       href: "/proposals",
       label: "Proposals viewed, not accepted",
       count: work?.viewedProposals ?? null,
-      meta: work?.attentionOk
-        ? "Needs Attention sample (capped) · open full list"
-        : "Needs Attention unavailable",
+      // The endpoint can answer while its count query fails (null total) —
+      // a count of unknown size is not a zero, so the row goes unavailable
+      // with its sample still reachable via Open (PR51 finding 1).
+      meta: work?.viewedProposals != null
+        ? "Needs attention · open full list"
+        : "Count unavailable",
       tone: "text-amber-500",
-      unavailable: work ? !work.attentionOk : true,
+      unavailable: work ? work.viewedProposals == null : true,
     },
     {
       href: "/invoices?status=overdue",
@@ -236,17 +278,36 @@ export function FinanceView() {
       href: "/unmatched-payments",
       label: "Unmatched payments",
       count: work?.unmatchedPayments ?? null,
-      meta: work?.attentionOk
-        ? "Needs Attention sample (capped) · open full list"
-        : "Needs Attention unavailable",
+      meta: work?.unmatchedPayments != null
+        ? "Needs attention · open full list"
+        : "Count unavailable",
       tone: "text-amber-500",
-      unavailable: work ? !work.attentionOk : true,
+      unavailable: work ? work.unmatchedPayments == null : true,
     },
   ]
 
   const actionable = workItems.filter(i => !i.unavailable && (i.count ?? 0) > 0)
   const unavailable = workItems.filter(i => i.unavailable)
   const allClear = actionable.length === 0 && unavailable.length === 0
+  // Name which sources could not load so the desk never mistakes a failure
+  // for an empty queue, and let the user retry instead of reloading the page.
+  // A null count with a live endpoint is a partial failure and belongs here too.
+  const failedParts = work
+    ? [
+        (!work.attentionOk || work.viewedProposals == null || work.unmatchedPayments == null)
+          ? "proposals and unmatched payments"
+          : null,
+        !work.invoicesOk ? "invoices" : null,
+        !work.contractsOk ? "contracts" : null,
+      ].filter(Boolean)
+    : []
+  const anyFailed = failedParts.length > 0
+  // Generation-guarded so a second click while this batch is in flight
+  // invalidates it: only the newest batch may write state.
+  const retryWork = () => {
+    const generation = ++workGeneration.current
+    loadWork(generation)
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto">
@@ -277,6 +338,20 @@ export function FinanceView() {
 
       <section className="space-y-2">
         <h2 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Needs money attention</h2>
+        {anyFailed && (
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3 flex flex-wrap items-center gap-2">
+            <AlertCircle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+            <p className="text-xs text-foreground flex-1 min-w-[16rem]">
+              Could not load {failedParts.join(" or ")} — the counts below may be incomplete.
+            </p>
+            <button
+              onClick={retryWork}
+              className="text-xs font-medium text-amber-600 hover:text-amber-500 underline underline-offset-2 shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {allClear ? (
           <div className="rounded-md border border-border bg-card px-4 py-6 text-center">
             <p className="text-sm text-muted-foreground">Nothing money-related needs attention right now.</p>
@@ -314,6 +389,12 @@ export function FinanceView() {
                   <p className="text-sm text-foreground">{item.label}</p>
                   <p className="text-[11px] text-muted-foreground">{item.meta}</p>
                 </div>
+                <button
+                  onClick={retry}
+                  className="text-[11px] text-primary hover:underline shrink-0"
+                >
+                  Retry
+                </button>
                 <Link href={item.href} className="text-[11px] text-primary hover:underline shrink-0">
                   Open
                 </Link>
