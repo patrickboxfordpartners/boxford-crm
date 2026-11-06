@@ -24,14 +24,14 @@ export async function GET(request: NextRequest) {
       // contact_email (Email button) and deposit_amount_cents (final-payment
       // button) per row, and a narrower SELECT broke both under a filter.
       const rows = await sql`
-        SELECT id, company_name, contact_name, contact_email, company_url, status, created_at, updated_at, first_viewed_at, deposit_amount_cents, selected_tier_name
+        SELECT id, contact_id, pipeline_item_id, selected_tier_price, company_name, contact_name, contact_email, company_url, status, created_at, updated_at, first_viewed_at, deposit_amount_cents, selected_tier_name
         FROM proposals WHERE contact_id = ${contactId}
         ORDER BY created_at DESC`
       return NextResponse.json({ proposals: rows })
     }
 
     const rows = await sql`
-      SELECT id, company_name, contact_name, contact_email, company_url, status, created_at, updated_at, first_viewed_at, deposit_amount_cents, selected_tier_name
+      SELECT id, contact_id, pipeline_item_id, selected_tier_price, company_name, contact_name, contact_email, company_url, status, created_at, updated_at, first_viewed_at, deposit_amount_cents, selected_tier_name
       FROM proposals ORDER BY created_at DESC LIMIT 100`
     return NextResponse.json({ proposals: rows })
   } catch (error) {

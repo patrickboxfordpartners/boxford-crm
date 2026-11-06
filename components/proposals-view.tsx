@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react"
 import Link from "next/link"
+import { loadProposalWorkspace } from "@/lib/proposal-workspace"
 import { AiModeBadge } from "@/components/ai-mode-badge"
 import { useRouter, useSearchParams } from "next/navigation"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
@@ -15,6 +16,9 @@ interface Proposal {
   contact_email: string | null
   company_url: string | null
   status: string
+  contact_id: string | null
+  pipeline_item_id: string | null
+  selected_tier_price: string | null
   created_at: string
   updated_at: string
   first_viewed_at: string | null
@@ -25,7 +29,7 @@ interface Proposal {
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Clock }> = {
   draft:    { label: "Draft",    color: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400", icon: Clock },
   sent:     { label: "Sent",     color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300", icon: Send },
-  viewed:   { label: "Viewed",   color: "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300", icon: Eye },
+  viewed:   { label: "Viewed",   color: "bg-primary/10 text-primary", icon: Eye },
   accepted: { label: "Accepted", color: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300", icon: CheckCircle2 },
   declined: { label: "Declined", color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300", icon: XCircle },
 }
@@ -36,6 +40,8 @@ export function ProposalsView() {
   const searchParams = useSearchParams()
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const requestGeneration = useRef(0)
   const [filter, setFilter] = useState<string>("all")
   const [emailing, setEmailing] = useState<string | null>(null)
   const [finalLoading, setFinalLoading] = useState<string | null>(null)
@@ -69,12 +75,14 @@ export function ProposalsView() {
 
   useEffect(() => {
     fetchProposals(filterContactId)
-  }, [filterContactId]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { requestGeneration.current += 1 }
+  }, [filterContactId, deepLinkId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Do not latch until the proposal is actually present: the list loads
   // asynchronously, and latching on the empty list would lose the link.
   useEffect(() => {
-    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (!deepLinkId) { deepLinkHandled.current = null; return }
+    if (deepLinkHandled.current === deepLinkId) return
     if (!proposals.some(p => p.id === deepLinkId)) return
     deepLinkHandled.current = deepLinkId
     // A status filter can hide the row; reset to All so it shows.
@@ -111,18 +119,12 @@ export function ProposalsView() {
     // send while viewing one contact's proposals reloads that contact's list
     // instead of silently swapping in every proposal under a contact header.
     const target = contactId ?? filterContactId
+    const generation = ++requestGeneration.current
     setLoading(true)
+    setLoadError(null)
     try {
-      const url = target
-        ? `/api/proposals?contact_id=${encodeURIComponent(target)}`
-        : "/api/proposals"
-      const res = await fetch(url)
-      // Superseded-request guard: Back/Forward while loading starts a new
-      // fetch; the older response must not overwrite the newer list or its
-      // loading state (findings 1-3).
-      if (res.ok && target === filterContactId) {
-        const data = await res.json()
-        const list = data.proposals || []
+      const list = await loadProposalWorkspace<Proposal>(fetch, target, deepLinkId)
+      if (generation === requestGeneration.current) {
         setProposals(list)
         if (target) {
           const label = list[0]?.contact_name || list[0]?.company_name || "This contact"
@@ -132,11 +134,11 @@ export function ProposalsView() {
         }
       }
     } catch {
-      // silent
+      if (generation === requestGeneration.current) setLoadError("Could not load proposals. Your existing records have not changed.")
     } finally {
       // A superseded response leaves loading alone: the newer request that
       // replaced it owns the spinner.
-      if (target === filterContactId) {
+      if (generation === requestGeneration.current) {
         setLoading(false)
       }
     }
@@ -308,8 +310,11 @@ export function ProposalsView() {
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this proposal?")) return
-    await fetch(`/api/proposals?id=${id}`, { method: "DELETE" })
-    setProposals(prev => prev.filter(p => p.id !== id))
+    try {
+      const response = await fetch(`/api/proposals?id=${id}`, { method: "DELETE" })
+      if (!response.ok) throw new Error("Delete failed")
+      setProposals(prev => prev.filter(p => p.id !== id))
+    } catch { toast.error("Could not delete proposal. Please try again.") }
   }
 
   const filtered = filter === "all" ? proposals : proposals.filter(p => p.status === filter)
@@ -336,7 +341,7 @@ export function ProposalsView() {
           <p className="text-xs text-muted-foreground mt-0.5">
             {filterContactId
               ? <>Linked to {contactFilterLabel || "contact"} · {proposals.length} shown · <button type="button" className="text-primary hover:underline" onClick={() => router.push("/proposals")}>Show all</button></>
-              : <>{proposals.length} total · <Link href="/finance" className="text-primary hover:underline">Money desk</Link></>}
+              : <>{proposals.length} loaded · <Link href="/finance" className="text-primary hover:underline">Money desk</Link></>}
           </p>
         </div>
         <button
@@ -349,17 +354,21 @@ export function ProposalsView() {
         </button>
       </div>
 
+      {loadError && <div role="alert" className="px-6 py-4 border-b border-border text-sm text-destructive">{loadError} <button type="button" className="underline ml-2" onClick={() => fetchProposals()}>Retry</button></div>}
+      <p className="px-6 py-2 text-xs text-muted-foreground border-b border-border">Draft creates editable content and may update linked CRM fields. Act sends or applies changes when you confirm.</p>
       {/* Filters */}
       <div className="px-6 py-3 border-b border-border/50 flex gap-2 overflow-x-auto">
         {[
           { key: "all", label: "All", count: proposals.length },
           { key: "draft", label: "Draft", count: counts.draft || 0 },
           { key: "sent", label: "Sent", count: counts.sent || 0 },
+          { key: "viewed", label: "Viewed", count: counts.viewed || 0 },
           { key: "accepted", label: "Accepted", count: counts.accepted || 0 },
           { key: "declined", label: "Declined", count: counts.declined || 0 },
         ].map(f => (
           <button
             key={f.key}
+            aria-pressed={filter === f.key}
             onClick={() => setFilter(f.key)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
               filter === f.key
@@ -374,11 +383,11 @@ export function ProposalsView() {
 
       {/* List */}
       <div className="flex-1 overflow-y-auto">
-        {filtered.length === 0 ? (
+        {loadError ? null : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
             <FileText className="h-8 w-8 mb-2 opacity-50" />
-            <p className="text-sm">No proposals yet</p>
-            <p className="text-xs mt-1">Generate one from a pipeline card</p>
+            <p className="text-sm">{filter !== "all" ? "No proposals in this status" : filterContactId ? "No proposals linked to this contact" : "No proposals yet"}</p>
+            <p className="text-xs mt-1">{filter !== "all" ? "Choose All to see other statuses." : "Generate a proposal here or from a pipeline deal."}</p>
           </div>
         ) : (
           <div className="divide-y divide-border/50">
@@ -396,18 +405,24 @@ export function ProposalsView() {
                     highlightId === p.id ? "ring-2 ring-primary/50 bg-primary/5 rounded-lg" : ""
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="font-medium text-sm truncate">{p.company_name}</span>
+                        <Link href={`/proposals/${p.id}`} className="font-medium text-sm truncate hover:underline text-foreground">{p.company_name}</Link>
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${cfg.color}`}>
                           <StatusIcon className="h-3 w-3" />
-                          {cfg.label}
+                          {STATUS_CONFIG[p.status]?.label || p.status || "Unknown status"}
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground truncate">
                         {p.contact_name}{p.contact_email ? ` — ${p.contact_email}` : ""}
                       </p>
+                      <div className="flex flex-wrap gap-3 mt-2 text-xs text-muted-foreground">
+                        {p.contact_id && <Link className="text-primary hover:underline" href={`/contacts?id=${encodeURIComponent(p.contact_id)}`}>Contact 360</Link>}
+                        {p.pipeline_item_id && <Link className="text-primary hover:underline" href={`/pipeline?id=${encodeURIComponent(p.pipeline_item_id)}`}>Linked deal</Link>}
+                        <span>{p.selected_tier_name || "No tier selected"}{p.selected_tier_price != null ? ` · ${p.selected_tier_price}` : ""}</span>
+                        {p.deposit_amount_cents != null && <span>Deposit · ${(Number(p.deposit_amount_cents) / 100).toLocaleString()}</span>}
+                      </div>
                       <p className="text-[10px] text-muted-foreground/70 mt-1">
                         {relative}
                         {p.first_viewed_at && (
@@ -415,22 +430,26 @@ export function ProposalsView() {
                         )}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex flex-wrap items-center gap-1">
                       <a
                         href={`/proposals/${p.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label="Open proposal"
                         title="Open proposal"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                       <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(`${window.location.origin}/proposals/${p.id}`)
-                          toast.success("Link copied!")
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(`${window.location.origin}/proposals/${p.id}`)
+                            toast.success("Link copied!")
+                          } catch { toast.error("Could not copy link") }
                         }}
                         className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label="Copy link"
                         title="Copy link"
                       >
                         <FileText className="h-3.5 w-3.5" />
@@ -439,6 +458,7 @@ export function ProposalsView() {
                         onClick={() => handleEmail(p.id, p.contact_email)}
                         disabled={emailing === p.id}
                         className="p-1.5 rounded-md hover:bg-blue-50 dark:hover:bg-blue-950/30 text-muted-foreground hover:text-blue-600 transition-colors disabled:opacity-50"
+                        aria-label={p.contact_email ? `Act: email proposal link to ${p.contact_email}` : "No email on file"}
                         title={p.contact_email ? `Act: email proposal link to ${p.contact_email}` : "No email on file"}
                       >
                         <Mail className="h-3.5 w-3.5" />
@@ -450,6 +470,7 @@ export function ProposalsView() {
                           setSmsMessage('')
                         }}
                         className="p-1.5 rounded-md hover:bg-green-50 dark:hover:bg-green-950/30 text-muted-foreground hover:text-green-600 transition-colors"
+                        aria-label="Act: send proposal via SMS"
                         title="Act: send proposal via SMS"
                       >
                         <MessageSquare className="h-3.5 w-3.5" />
@@ -459,6 +480,7 @@ export function ProposalsView() {
                           onClick={() => handleSendContract(p.id, p.contact_name)}
                           disabled={contractSending === p.id}
                           className="p-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-muted-foreground hover:text-indigo-600 transition-colors disabled:opacity-50"
+                          aria-label="Send contract for e-signature"
                           title="Send contract for e-signature"
                         >
                           <FileSignature className="h-3.5 w-3.5" />
@@ -468,6 +490,7 @@ export function ProposalsView() {
                         <button
                           onClick={() => openCounter(p.id, p.company_name)}
                           className="p-1.5 rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/30 text-muted-foreground hover:text-amber-600 transition-colors"
+                          aria-label="AI counter-proposal"
                           title="AI counter-proposal"
                         >
                           <TrendingUp className="h-3.5 w-3.5" />
@@ -477,6 +500,7 @@ export function ProposalsView() {
                         <button
                           onClick={() => { setRetainerModal({ id: p.id, companyName: p.company_name }); setRetainerAmount('') }}
                           className="p-1.5 rounded-md hover:bg-purple-50 dark:hover:bg-purple-950/30 text-muted-foreground hover:text-purple-600 transition-colors"
+                          aria-label="Set up monthly retainer"
                           title="Set up monthly retainer"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
@@ -495,6 +519,7 @@ export function ProposalsView() {
                       <button
                         onClick={() => openVersions(p.id, p.company_name)}
                         className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label="Version history"
                         title="Version history"
                       >
                         <History className="h-3.5 w-3.5" />
@@ -502,6 +527,7 @@ export function ProposalsView() {
                       <button
                         onClick={() => handleDelete(p.id)}
                         className="p-1.5 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                        aria-label="Delete"
                         title="Delete"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
