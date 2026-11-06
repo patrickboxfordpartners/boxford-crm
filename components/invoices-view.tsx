@@ -447,18 +447,16 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
 export function InvoicesView() {
   const searchParams = useSearchParams()
   const statusParam = searchParams.get("status")
+  const invoiceStatusFilters = new Set(["all", "draft", "sent", "overdue", "paid"])
+  const safeStatus = statusParam && invoiceStatusFilters.has(statusParam) ? statusParam : "all"
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState(() => {
-    const allowed = new Set(["all", "draft", "sent", "overdue", "paid"])
-    return statusParam && allowed.has(statusParam) ? statusParam : "all"
-  })
+  const [filter, setFilter] = useState(safeStatus)
   const [showNew, setShowNew] = useState(false)
 
   useEffect(() => {
-    const allowed = new Set(["all", "draft", "sent", "overdue", "paid"])
-    if (statusParam && allowed.has(statusParam)) setFilter(statusParam)
+    setFilter(statusParam && invoiceStatusFilters.has(statusParam) ? statusParam : "all")
   }, [statusParam])
 
   const fetchInvoices = useCallback(async () => {

@@ -352,18 +352,21 @@ const FILTER_TABS = [
   { label: "Rejected", value: "rejected" },
 ]
 
+const CONTRACT_STATUS_FILTERS = new Set(["", "draft", "sent", "signed", "completed", "rejected"])
+
 export function ContractsView() {
   const searchParams = useSearchParams()
   const statusParam = searchParams.get("status") || ""
+  const safeStatus = CONTRACT_STATUS_FILTERS.has(statusParam) ? statusParam : ""
   const [contracts, setContracts] = useState<Contract[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
-  const [filter, setFilter] = useState(() => statusParam)
+  const [filter, setFilter] = useState(safeStatus)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(false)
 
   useEffect(() => {
-    const allowed = new Set(["", "draft", "sent", "signed", "completed", "rejected"])
-    if (allowed.has(statusParam)) setFilter(statusParam)
+    setFilter(CONTRACT_STATUS_FILTERS.has(statusParam) ? statusParam : "")
   }, [statusParam])
 
   useEffect(() => {
@@ -372,12 +375,20 @@ export function ContractsView() {
 
   async function load() {
     setLoading(true)
-    const qs = filter ? `?status=${filter}` : ""
-    const res = await fetch(`/api/contracts${qs}`)
-    const d = await res.json()
-    setContracts(d.contracts || [])
-    if (d.summary) setSummary(d.summary)
-    setLoading(false)
+    setLoadError(null)
+    try {
+      const qs = filter ? `?status=${filter}` : ""
+      const res = await fetch(`/api/contracts${qs}`)
+      if (!res.ok) throw new Error("Failed to load contracts")
+      const d = await res.json()
+      setContracts(d.contracts || [])
+      if (d.summary) setSummary(d.summary)
+    } catch {
+      setLoadError("Could not load contracts. Retry or open Money desk.")
+      setContracts([])
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function handleStatusChange(id: string, status: string) {
@@ -431,6 +442,12 @@ export function ContractsView() {
               <p className={`text-2xl font-bold mt-1 ${s.color}`}>{s.value}</p>
             </div>
           ))}
+        </div>
+      )}
+
+      {loadError && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {loadError}
         </div>
       )}
 

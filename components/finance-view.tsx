@@ -57,8 +57,9 @@ function fmt(n: number) {
 }
 
 function fmtCents(cents: string | number) {
-  const n = typeof cents === "string" ? parseInt(cents, 10) || 0 : cents
-  return "$" + (n / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+  const n = typeof cents === "string" ? Number.parseInt(cents, 10) : Number(cents)
+  const safe = Number.isFinite(n) ? n : 0
+  return "$" + (safe / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })
 }
 
 function StatCard({ label, value, color }: { label: string; value: string; color?: string }) {
