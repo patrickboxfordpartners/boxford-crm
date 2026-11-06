@@ -108,16 +108,35 @@ function useLastTouch(contactIds: string[]): Record<string, string> {
   const [map, setMap] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    const ids = contactIds.filter(Boolean)
+    // Endpoint rejects >500 IDs; dedupe and batch like useDueDates.
+    const ids = Array.from(new Set(contactIds.filter(Boolean)))
     if (!ids.length) return
-    fetch("/api/pipeline/last-touch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contactIds: ids }),
-    })
-      .then(r => r.json())
-      .then((data: { map: Record<string, string> }) => setMap(data.map || {}))
+    const batches: string[][] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      batches.push(ids.slice(i, i + 500))
+    }
+    let cancelled = false
+    Promise.all(
+      batches.map(batch =>
+        fetch("/api/pipeline/last-touch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contactIds: batch }),
+        })
+          .then(r => (r.ok ? r.json() : { map: {} }))
+          .catch(() => ({ map: {} }))
+      )
+    )
+      .then(results => {
+        if (cancelled) return
+        const merged: Record<string, string> = {}
+        for (const data of results as Array<{ map?: Record<string, string> }>) {
+          Object.assign(merged, data.map || {})
+        }
+        setMap(merged)
+      })
       .catch(() => {})
+    return () => { cancelled = true }
   }, [contactIds.join(",")])
 
   return map
@@ -1544,13 +1563,11 @@ function PipelineBoard({ pipeline, workspace, deepLinkId }: {
 function PipelineTable({
   pipeline,
   workspace,
-  deepLinkId,
   onSelect,
   selectedId,
 }: {
   pipeline: PipelineItem[]
   workspace: Workspace
-  deepLinkId?: string | null
   onSelect: (item: PipelineItem) => void
   selectedId?: string | null
 }) {
@@ -1567,14 +1584,7 @@ function PipelineTable({
   const contactIds = rows.map(r => r.contactId).filter(Boolean)
   const lastTouchMap = useLastTouch(contactIds)
 
-  const deepHandled = useRef<string | null>(null)
-  useEffect(() => {
-    if (!deepLinkId || deepHandled.current === deepLinkId) return
-    const match = pipeline.find(p => p.id === deepLinkId && p.workspace === workspace)
-    if (!match) return
-    deepHandled.current = deepLinkId
-    onSelect(match)
-  }, [deepLinkId, pipeline, workspace, onSelect])
+  // Deep-link open/close is owned by PipelineView so row click + ?id= do not toggle-fight.
 
   if (rows.length === 0) {
     return (
@@ -1695,11 +1705,13 @@ export function PipelineView() {
   const workspaces: Workspace[] = ['Real Estate', 'Consulting', 'Product', 'GravitasIndex']
 
   useEffect(() => {
-    if (!deepLinkId || deepLinkWorkspaceHandled.current === deepLinkId) return
+    if (!deepLinkId) return
     const match = pipeline.find(p => p.id === deepLinkId)
     if (!match) return
-    setActiveWorkspace(match.workspace)
-    deepLinkWorkspaceHandled.current = deepLinkId
+    if (deepLinkWorkspaceHandled.current !== deepLinkId) {
+      setActiveWorkspace(match.workspace)
+      deepLinkWorkspaceHandled.current = deepLinkId
+    }
     if (viewMode === "table") setTableSelectedId(match.id)
   }, [deepLinkId, pipeline, viewMode])
 
@@ -1780,7 +1792,6 @@ export function PipelineView() {
             <PipelineTable
               pipeline={pipeline}
               workspace={activeWorkspace}
-              deepLinkId={deepLinkId}
               selectedId={tableSelected?.id}
               onSelect={selectTableItem}
             />

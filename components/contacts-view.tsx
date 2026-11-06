@@ -323,11 +323,13 @@ export function ContactsView() {
                 <option value="name:asc">Name A–Z</option>
                 <option value="name:desc">Name Z–A</option>
                 <option value="company:asc">Company A–Z</option>
+                <option value="company:desc">Company Z–A</option>
+                <option value="stage:asc">Stage A–Z</option>
+                <option value="stage:desc">Stage Z–A</option>
                 <option value="nextAction:asc">Next soonest</option>
                 <option value="nextAction:desc">Next latest</option>
                 <option value="lastTouch:desc">Touch recent</option>
                 <option value="lastTouch:asc">Touch oldest</option>
-                <option value="stage:asc">Stage A–Z</option>
               </select>
               {/* CSV import */}
               <button
