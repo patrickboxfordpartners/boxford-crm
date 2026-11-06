@@ -11,6 +11,7 @@ import {
   Trash2, Pencil, MessageSquare, GitBranch, PhoneCall, Copy, Zap, Check, Link, AlertCircle,
   FileText, CheckSquare, Clock,
 } from "lucide-react"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 import { ActivityIcon } from "./activity-icon"
 import { CommBadge } from "./comm-badge"
 import { DocumentsSection } from "./documents-section"
@@ -488,8 +489,11 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
           <div className="w-full max-w-xl rounded-2xl bg-card border border-border shadow-2xl max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 shrink-0">
               <div>
-                <h2 className="text-base font-semibold">Call Brief</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">{contact.name} · {contact.company}</p>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-semibold">Call Brief</h2>
+                  <AiModeBadge mode="act" />
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">{contact.name} · {contact.company} — generates a brief and logs it as a note on this contact.</p>
               </div>
               <div className="flex items-center gap-2">
                 {callBrief && !callBriefLoading && !(callBrief as any).error && (

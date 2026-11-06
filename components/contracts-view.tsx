@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
+import Link from "next/link"
 import { FileText, Plus, ExternalLink, ChevronDown, ChevronUp, Send, CheckCircle, XCircle, Clock } from "lucide-react"
 
 interface Recipient {
@@ -350,12 +352,22 @@ const FILTER_TABS = [
   { label: "Rejected", value: "rejected" },
 ]
 
+const CONTRACT_STATUS_FILTERS = new Set(["", "draft", "sent", "signed", "completed", "rejected"])
+
 export function ContractsView() {
+  const searchParams = useSearchParams()
+  const statusParam = searchParams.get("status") || ""
+  const safeStatus = CONTRACT_STATUS_FILTERS.has(statusParam) ? statusParam : ""
   const [contracts, setContracts] = useState<Contract[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
-  const [filter, setFilter] = useState("")
+  const [filter, setFilter] = useState(safeStatus)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(false)
+
+  useEffect(() => {
+    setFilter(CONTRACT_STATUS_FILTERS.has(statusParam) ? statusParam : "")
+  }, [statusParam])
 
   useEffect(() => {
     load()
@@ -363,12 +375,20 @@ export function ContractsView() {
 
   async function load() {
     setLoading(true)
-    const qs = filter ? `?status=${filter}` : ""
-    const res = await fetch(`/api/contracts${qs}`)
-    const d = await res.json()
-    setContracts(d.contracts || [])
-    if (d.summary) setSummary(d.summary)
-    setLoading(false)
+    setLoadError(null)
+    try {
+      const qs = filter ? `?status=${filter}` : ""
+      const res = await fetch(`/api/contracts${qs}`)
+      if (!res.ok) throw new Error("Failed to load contracts")
+      const d = await res.json()
+      setContracts(d.contracts || [])
+      if (d.summary) setSummary(d.summary)
+    } catch {
+      setLoadError("Could not load contracts. Retry or open Money desk.")
+      setContracts([])
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function handleStatusChange(id: string, status: string) {
@@ -393,12 +413,16 @@ export function ContractsView() {
     <div className="flex-1 overflow-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-foreground">Contracts</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Track agreements and Documenso signing status</p>
+          <h1 className="text-lg font-semibold text-foreground">Contracts</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Agreements and signing · <Link href="/finance" className="text-primary hover:underline">Money desk</Link>
+            {" · "}
+            <Link href="/proposals" className="text-primary hover:underline">Proposals</Link>
+          </p>
         </div>
         <button
           onClick={() => setShowNew(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors"
         >
           <Plus className="h-4 w-4" />
           New Contract
@@ -421,6 +445,12 @@ export function ContractsView() {
         </div>
       )}
 
+      {loadError && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {loadError}
+        </div>
+      )}
+
       <div className="flex gap-1 border-b border-border">
         {FILTER_TABS.map(tab => (
           <button
@@ -428,7 +458,7 @@ export function ContractsView() {
             onClick={() => setFilter(tab.value)}
             className={`px-3 py-2 text-sm font-medium border-b-2 transition-colors ${
               filter === tab.value
-                ? "border-blue-600 text-blue-600"
+                ? "border-primary text-primary"
                 : "border-transparent text-gray-500 hover:text-gray-700"
             }`}
           >

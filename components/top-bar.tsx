@@ -26,7 +26,7 @@ const PAGE_TITLES: Record<string, string> = {
   deliverability:      "Deliverability",
   performance:         "Performance",
   "pipeline-velocity": "Pipeline Velocity",
-  ask:                 "Ask (read)",
+  ask:                 "Ask · Suggest",
   settings:            "Settings",
   dashboard:           "Dashboard",
   "agent-performance": "Agent Performance",

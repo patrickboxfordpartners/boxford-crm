@@ -66,7 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
       { id: "analytics", label: "Analytics", icon: BarChart3,       href: "/analytics" },
       { id: "referrals", label: "Referrals", icon: GitMerge,        href: "/referrals" },
-      { id: "ask",       label: "Ask (read)", icon: Sparkles,       href: "/ask" },
+      { id: "ask",       label: "Ask · Suggest", icon: Sparkles,    href: "/ask" },
     ],
   },
   {

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 import {
   DndContext,
   DragOverlay,
@@ -922,7 +923,11 @@ function GenerateProposalModal({ item, onClose }: { item: PipelineItem; onClose:
         <div className="p-5 border-b border-border/50">
           <div className="flex items-center gap-2 mb-1">
             <FileText className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold">Generate Proposal</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold">Generate Proposal</h3>
+              <AiModeBadge mode="draft" />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">Creates an editable proposal draft and moves this deal to Proposal. Email/SMS send remains a separate Act.</p>
           </div>
           <p className="text-xs text-muted-foreground">
             For {item.contactName}{item.dealName ? ` — ${item.dealName}` : ''}

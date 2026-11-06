@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useRef, useState, useCallback } from "react"
+import Link from "next/link"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 import { useRouter, useSearchParams } from "next/navigation"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
 import { toast } from "sonner"
@@ -334,7 +336,7 @@ export function ProposalsView() {
           <p className="text-xs text-muted-foreground mt-0.5">
             {filterContactId
               ? <>Linked to {contactFilterLabel || "contact"} · {proposals.length} shown · <button type="button" className="text-primary hover:underline" onClick={() => router.push("/proposals")}>Show all</button></>
-              : <>{proposals.length} total</>}
+              : <>{proposals.length} total · <Link href="/finance" className="text-primary hover:underline">Money desk</Link></>}
           </p>
         </div>
         <button
@@ -343,6 +345,7 @@ export function ProposalsView() {
         >
           <Plus className="h-4 w-4" />
           Generate Proposal
+          <AiModeBadge mode="draft" />
         </button>
       </div>
 
@@ -436,7 +439,7 @@ export function ProposalsView() {
                         onClick={() => handleEmail(p.id, p.contact_email)}
                         disabled={emailing === p.id}
                         className="p-1.5 rounded-md hover:bg-blue-50 dark:hover:bg-blue-950/30 text-muted-foreground hover:text-blue-600 transition-colors disabled:opacity-50"
-                        title={p.contact_email ? `Email to ${p.contact_email}` : "No email on file"}
+                        title={p.contact_email ? `Act: email proposal link to ${p.contact_email}` : "No email on file"}
                       >
                         <Mail className="h-3.5 w-3.5" />
                       </button>
@@ -447,7 +450,7 @@ export function ProposalsView() {
                           setSmsMessage('')
                         }}
                         className="p-1.5 rounded-md hover:bg-green-50 dark:hover:bg-green-950/30 text-muted-foreground hover:text-green-600 transition-colors"
-                        title="Send via SMS"
+                        title="Act: send proposal via SMS"
                       >
                         <MessageSquare className="h-3.5 w-3.5" />
                       </button>
@@ -780,7 +783,11 @@ function GenerateProposalStandaloneModal({ onClose, onGenerated, contacts, prefi
       <div className="w-full max-w-2xl rounded-2xl bg-card border border-border shadow-2xl max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 shrink-0">
           <div>
-            <h2 className="text-base font-semibold">Generate Proposal</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">Generate Proposal</h2>
+              <AiModeBadge mode="draft" />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">Creates an editable proposal draft (and may advance a linked deal). Email/SMS send is a separate Act.</p>
             <p className="text-xs text-muted-foreground mt-0.5">Create a new AI-powered proposal</p>
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/50 transition-colors">

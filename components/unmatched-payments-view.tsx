@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useCRM } from "@/lib/crm-context"
+import Link from "next/link"
 import { AlertCircle, Search, X } from "lucide-react"
 import { toast } from "sonner"
 
@@ -238,15 +239,17 @@ function UnmatchedPaymentsViewInner() {
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold text-foreground">Unmatched Payments</h1>
+          <h1 className="text-lg font-semibold text-foreground">Unmatched Payments</h1>
           {payments.length > 0 && (
-            <span className="text-xs px-2 py-1 bg-amber-500/20 text-amber-500 rounded-full font-semibold">
+            <span className="text-xs px-2 py-1 bg-amber-500/20 text-amber-500 rounded-md font-semibold tabular-nums">
               {payments.length}
             </span>
           )}
         </div>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Stripe payments not yet linked to a contact
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Stripe payments not yet linked · <Link href="/finance" className="text-primary hover:underline">Money desk</Link>
+          {" · "}
+          <Link href="/invoices" className="text-primary hover:underline">Invoices</Link>
         </p>
       </div>
 

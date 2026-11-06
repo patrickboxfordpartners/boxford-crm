@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Crosshair, Plus, Send, SkipForward, Pencil, Trash2, ExternalLink, RefreshCw, Search, Eye, MousePointerClick, Mail } from "lucide-react"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 
 type Tab = "queue" | "watchlist"
 
@@ -274,7 +275,9 @@ function QueueView({ items, onSend, onSkip, onDiscard }: {
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
             >
               <Send className="h-3 w-3" />
-              {sending === item.id ? "Sending..." : "Approve & Send"}
+              {sending === item.id ? "Sending..." : (
+                <span className="inline-flex items-center gap-1.5">Approve &amp; Send <AiModeBadge mode="act" className="border-white/30 text-white bg-white/10" /></span>
+              )}
             </button>
             <button
               onClick={() => onSkip(item.id)}
