@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react"
 import { Sparkles, Send, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 
 interface AskResult {
   answer: string
@@ -111,9 +112,8 @@ export function AskCopilot({ seedMessage }: { seedMessage?: string }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-base font-semibold text-foreground">Ask Copilot</h1>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground border border-border rounded px-1.5 py-0.5">
-              Suggest · Read
-            </span>
+            <AiModeBadge mode="suggest" />
+            <span className="text-[10px] text-muted-foreground">Read-only</span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Read-only Q&amp;A over your CRM data. It does not draft outbound mail, move stages, or change records.

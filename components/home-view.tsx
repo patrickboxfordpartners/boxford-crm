@@ -7,6 +7,7 @@ import {
   AlertCircle, Clock, Eye, Inbox, CreditCard, ChevronRight, Loader2, Sparkles, MessageSquare,
 } from "lucide-react"
 import { CompanyLogo } from "@/components/company-logo"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 import { AskCopilot } from "@/components/ask-copilot"
 import { extractDomain } from "@/lib/utils"
 
@@ -325,9 +326,8 @@ export function HomeView() {
           <div className="flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
             <p className="text-xs font-medium text-foreground">Ask Copilot</p>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground border border-border rounded px-1.5 py-0.5">
-              Read
-            </span>
+            <AiModeBadge mode="suggest" />
+            <span className="text-[10px] text-muted-foreground">Read-only</span>
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
             Answers questions about pipeline, contacts, and tasks. Does not send mail or change records.
@@ -363,7 +363,7 @@ export function HomeView() {
             className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-md border border-border bg-secondary text-sm font-medium text-foreground hover:bg-secondary/80"
           >
             <Sparkles className="h-4 w-4 text-primary" />
-            Ask Copilot (read-only)
+            Ask Copilot · Suggest (read-only)
           </button>
         </div>
       </div>

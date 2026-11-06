@@ -8,6 +8,7 @@ import {
   TrendingUp, Sparkles, RefreshCw, ChevronRight,
   DollarSign, Layers, ShieldAlert, Zap, Circle,
 } from "lucide-react"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -172,6 +173,7 @@ function TerminalAsk() {
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[#1e2229]">
         <div className="w-1.5 h-1.5 rounded-full bg-violet-500" />
         <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#8a8f98]">Copilot Query</span>
+        <AiModeBadge mode="suggest" />
         <Sparkles className="h-2.5 w-2.5 text-violet-400 ml-0.5" />
       </div>
       <form onSubmit={handleAsk} className="flex items-center gap-0 px-3 py-2.5">

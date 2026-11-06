@@ -1,6 +1,9 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
+import Link from "next/link"
+import { AiModeBadge } from "@/components/ai-mode-badge"
 import { Plus, FileText, CheckCircle2, Clock, AlertTriangle, XCircle, Send, Eye, DollarSign, Trash2, ChevronDown, ChevronUp, X, Loader2 } from "lucide-react"
 import { useCRM } from "@/lib/crm-context"
 
@@ -410,7 +413,7 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
                 title="Generate PDF and send via Documenso"
               >
                 {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                {sending ? "Sending…" : "Send Invoice"}
+                {sending ? "Sending…" : (<span className="inline-flex items-center gap-1.5">Send Invoice <AiModeBadge mode="act" /></span>)}
               </button>
             )}
             {invoice.status === "draft" && !invoice.contact_email && (
@@ -442,11 +445,21 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
 
 // ── Main View ───────────────────────────────────────────────────────────────
 export function InvoicesView() {
+  const searchParams = useSearchParams()
+  const statusParam = searchParams.get("status")
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState("all")
+  const [filter, setFilter] = useState(() => {
+    const allowed = new Set(["all", "draft", "sent", "overdue", "paid"])
+    return statusParam && allowed.has(statusParam) ? statusParam : "all"
+  })
   const [showNew, setShowNew] = useState(false)
+
+  useEffect(() => {
+    const allowed = new Set(["all", "draft", "sent", "overdue", "paid"])
+    if (statusParam && allowed.has(statusParam)) setFilter(statusParam)
+  }, [statusParam])
 
   const fetchInvoices = useCallback(async () => {
     try {
@@ -478,8 +491,12 @@ export function InvoicesView() {
 
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-foreground">Invoices</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Track billables and payment status</p>
+          <h1 className="text-lg font-semibold text-foreground">Invoices</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Billables and collection · <Link href="/finance" className="text-primary hover:underline">Money desk</Link>
+            {" · "}
+            <Link href="/unmatched-payments" className="text-primary hover:underline">Unmatched</Link>
+          </p>
         </div>
         <button
           onClick={() => setShowNew(true)}
