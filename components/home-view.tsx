@@ -1,7 +1,9 @@
 // components/home-view.tsx
 "use client"
 
-import { useCallback, useEffect, useState, type ElementType } from "react"
+import { useCallback, useEffect, useState, useRef, type ElementType } from "react"
+import Link from "next/link"
+import { ATTENTION_SOURCES, attentionDate, validateAttentionPayload } from "@/lib/attention-display"
 import { useRouter } from "next/navigation"
 import {
   AlertCircle, Clock, Eye, Inbox, CreditCard, ChevronRight, Loader2, Sparkles, MessageSquare,
@@ -50,6 +52,7 @@ interface UnmatchedPayment {
 }
 
 interface AttentionData {
+  failedSources: Array<keyof typeof ATTENTION_SOURCES>
   coldDeals: ColdDeal[]
   viewedProposals: ViewedProposal[]
   overdueTasks: OverdueTask[]
@@ -68,35 +71,27 @@ function fmtCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`
 }
 
-function fmtDate(iso: string): string {
-  const d = new Date(iso)
-  const days = Math.floor((Date.now() - d.getTime()) / 86400000)
-  if (days === 0) return "today"
-  if (days === 1) return "yesterday"
-  return `${days}d ago`
-}
 
 function AttentionRow({
   logoUrl,
   primary,
   secondary,
   meta,
-  onOpen,
+  href,
   onAsk,
 }: {
   logoUrl?: string
   primary: string
   secondary: string
   meta: string
-  onOpen: () => void
+  href: string
   onAsk: () => void
 }) {
   return (
     <div className="flex items-stretch gap-1 rounded-md hover:bg-secondary/40 transition-colors group">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex-1 flex items-center gap-3 px-3 py-2.5 text-left min-w-0"
+      <Link
+        href={href}
+        className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left min-w-0 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
       >
         {logoUrl ? (
           <CompanyLogo domain={logoUrl} size={28} />
@@ -104,18 +99,18 @@ function AttentionRow({
           <div className="w-7 h-7 rounded-md bg-secondary shrink-0 border border-border" />
         )}
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-foreground truncate">{primary}</p>
-          <p className="text-xs text-muted-foreground truncate">{secondary}</p>
+          <p title={primary} className="text-sm font-medium text-foreground truncate">{primary}</p>
+          <p title={secondary} className="text-xs text-muted-foreground truncate">{secondary}</p>
         </div>
-        <span className="text-[11px] text-muted-foreground/70 shrink-0 tabular-nums">{meta}</span>
+        <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">{meta}</span>
         <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0" />
-      </button>
+      </Link>
       <button
         type="button"
         onClick={onAsk}
         className="shrink-0 px-2.5 self-stretch text-muted-foreground hover:text-foreground hover:bg-secondary/60 rounded-md"
         title="Ask about this (read-only)"
-        aria-label={`Ask about ${primary}`}
+        aria-label={`Ask about ${primary} (read-only)`}
       >
         <MessageSquare className="h-3.5 w-3.5" />
       </button>
@@ -128,24 +123,27 @@ function CategoryGroup({
   label,
   count,
   children,
+  href,
 }: {
   icon: ElementType
   label: string
   count: number
+  href: string
   children: React.ReactNode
 }) {
   if (count === 0) return null
   return (
-    <div className="space-y-0.5">
+    <section className="space-y-0.5" aria-label={label}>
       <div className="flex items-center gap-2 px-3 py-1.5">
         <Icon className="h-3.5 w-3.5 text-muted-foreground/60" />
-        <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
-        <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-destructive/80 text-destructive-foreground tabular-nums">
-          {count}
+        <h3 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{label}</h3>
+        <span className="ml-auto shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-destructive/80 text-destructive-foreground tabular-nums">
+          {count} shown
         </span>
       </div>
       {children}
-    </div>
+      <Link href={href} className="inline-block px-3 py-1 text-xs text-primary hover:underline">Open workspace (all items)</Link>
+    </section>
   )
 }
 
@@ -154,10 +152,12 @@ export function HomeView() {
   const [data, setData] = useState<AttentionData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const loadGeneration = useRef(0)
   const [seedState, setSeedState] = useState<{ message: string; key: number } | undefined>(undefined)
   const [showCopilot, setShowCopilot] = useState(false)
 
   const load = useCallback(() => {
+    const generation = ++loadGeneration.current
     setLoading(true)
     setError(false)
     fetch("/api/dashboard/attention")
@@ -165,12 +165,15 @@ export function HomeView() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         return r.json()
       })
-      .then(setData)
-      .catch(() => setError(true))
-      .finally(() => setLoading(false))
+      .then(value => {
+        validateAttentionPayload(value)
+        if (generation === loadGeneration.current) setData(value)
+      })
+      .catch(() => { if (generation === loadGeneration.current) { setError(true); setData(null) } })
+      .finally(() => { if (generation === loadGeneration.current) setLoading(false) })
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load(); return () => { loadGeneration.current += 1 } }, [load])
 
   const totalCount = data
     ? data.coldDeals.length +
@@ -190,26 +193,26 @@ export function HomeView() {
       <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
         <div>
           <h2 className="text-sm font-semibold text-foreground">Needs Attention</h2>
-          <p className="text-[11px] text-muted-foreground mt-0.5">Open the record to act. Ask is read-only.</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">Capped queue samples, not totals. Dates shown in Pacific time. Open a record to act; Ask is read-only.</p>
         </div>
-        {!loading && totalCount > 0 && (
+        {!loading && !error && totalCount > 0 && (
           <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-destructive/80 text-destructive-foreground tabular-nums">
-            {totalCount}
+            {totalCount} shown
           </span>
         )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-2 space-y-3">
         {loading && (
-          <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
+          <div role="status" className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading...
           </div>
         )}
 
         {!loading && error && (
-          <div className="px-3 py-8 text-center text-sm text-muted-foreground space-y-3">
-            <p>Couldn&apos;t load.</p>
+          <div role="alert" className="px-3 py-8 text-center text-sm text-muted-foreground space-y-3">
+            <p>Couldn&apos;t load attention queues. No all-clear is available.</p>
             <button
               type="button"
               onClick={load}
@@ -220,9 +223,9 @@ export function HomeView() {
           </div>
         )}
 
-        {!loading && !error && data && totalCount === 0 && (
+        {!loading && !error && data && data.failedSources.length === 0 && totalCount === 0 && (
           <div className="px-3 py-8 text-center text-sm text-muted-foreground space-y-2">
-            <p>Nothing needs attention.</p>
+            <p>No items returned by these attention checks.</p>
             <button
               type="button"
               onClick={() => router.push("/pipeline")}
@@ -233,35 +236,38 @@ export function HomeView() {
           </div>
         )}
 
-        {data && (
+        {!loading && !error && data && data.failedSources.length > 0 && (
+          <div role="alert" className="mx-3 p-3 border border-border rounded-md text-xs text-muted-foreground space-y-2">
+            <p>Some queues could not load: {data.failedSources.map(key => ATTENTION_SOURCES[key].label).join(", ")}. Empty queues are not an all-clear.</p>
+            <button type="button" onClick={load} className="text-primary underline">Retry attention queues</button>
+          </div>
+        )}
+        {!loading && !error && data && (
           <>
-            <CategoryGroup icon={AlertCircle} label="Cold Deals" count={data.coldDeals.length}>
+            <CategoryGroup icon={AlertCircle} label="Cold Deals" href={ATTENTION_SOURCES.coldDeals.href} count={data.coldDeals.length}>
               {data.coldDeals.map(d => (
                 <AttentionRow
                   key={d.id}
                   logoUrl={extractDomain(d.company_name) || undefined}
                   primary={d.company_name}
-                  secondary={`${d.stage.charAt(0).toUpperCase() + d.stage.slice(1)}${d.deal_value ? ` · $${d.deal_value.toLocaleString()}` : ""}`}
+                  secondary={`${d.stage.charAt(0).toUpperCase() + d.stage.slice(1)}${d.deal_value != null ? ` · $${d.deal_value.toLocaleString()}` : ""}`}
                   meta={daysAgo(d.days_since_contact)}
-                  onOpen={() => {
-                    if (d.contact_id) router.push(`/contacts?id=${encodeURIComponent(d.contact_id)}`)
-                    else router.push(`/pipeline?id=${encodeURIComponent(d.id)}`)
-                  }}
+                  href={`/pipeline?id=${encodeURIComponent(d.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Cold deal: ${d.company_name}${d.deal_value ? ` ($${d.deal_value.toLocaleString()} · ${d.stage})` : ` (${d.stage})`} — ${daysAgo(d.days_since_contact)} since last contact. `,
+                    `[CONTEXT] Cold deal: ${d.company_name}${d.deal_value != null ? ` ($${d.deal_value.toLocaleString()} · ${d.stage})` : ` (${d.stage})`} — ${daysAgo(d.days_since_contact)} since last contact. `,
                   )}
                 />
               ))}
             </CategoryGroup>
 
-            <CategoryGroup icon={Eye} label="Proposals Viewed, Not Accepted" count={data.viewedProposals.length}>
+            <CategoryGroup icon={Eye} label="Proposals Viewed, Not Accepted" href={ATTENTION_SOURCES.viewedProposals.href} count={data.viewedProposals.length}>
               {data.viewedProposals.map(p => (
                 <AttentionRow
                   key={p.id}
                   primary={p.company_name}
                   secondary={p.contact_name}
                   meta={`viewed ${daysAgo(p.days_since_viewed)}`}
-                  onOpen={() => router.push(`/proposals?id=${encodeURIComponent(p.id)}`)}
+                  href={`/proposals?id=${encodeURIComponent(p.id)}`}
                   onAsk={() => seed(
                     `[CONTEXT] Viewed proposal: ${p.company_name} (${p.contact_name}) viewed the proposal ${daysAgo(p.days_since_viewed)} and hasn't responded. `,
                   )}
@@ -269,46 +275,46 @@ export function HomeView() {
               ))}
             </CategoryGroup>
 
-            <CategoryGroup icon={Clock} label="Overdue Tasks" count={data.overdueTasks.length}>
+            <CategoryGroup icon={Clock} label="Overdue Tasks" href={ATTENTION_SOURCES.overdueTasks.href} count={data.overdueTasks.length}>
               {data.overdueTasks.map(t => (
                 <AttentionRow
                   key={t.id}
                   primary={t.title}
-                  secondary={t.company_name || "No contact linked"}
-                  meta={`due ${fmtDate(t.due_date)}`}
-                  onOpen={() => router.push(`/tasks?id=${encodeURIComponent(t.id)}`)}
+                  secondary={t.company_name || (t.contact_id ? "Linked contact" : "No contact linked")}
+                  meta={`Overdue · ${attentionDate(t.due_date)}`}
+                  href={`/tasks?id=${encodeURIComponent(t.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Overdue task: "${t.title}"${t.company_name ? ` for ${t.company_name}` : ""} — was due ${fmtDate(t.due_date)}. `,
+                    `[CONTEXT] Overdue task: "${t.title}"${t.company_name ? ` for ${t.company_name}` : ""} — was due ${attentionDate(t.due_date)}. `,
                   )}
                 />
               ))}
             </CategoryGroup>
 
-            <CategoryGroup icon={Inbox} label="Unhandled Inbox" count={data.unhandledInbox.length}>
+            <CategoryGroup icon={Inbox} label="Unhandled Inbox" href={ATTENTION_SOURCES.unhandledInbox.href} count={data.unhandledInbox.length}>
               {data.unhandledInbox.map(i => (
                 <AttentionRow
                   key={i.id}
                   primary={i.from_name || "Unknown sender"}
                   secondary={i.subject || "(no subject)"}
-                  meta={fmtDate(i.received_at)}
-                  onOpen={() => router.push(`/inbox?id=${encodeURIComponent(i.id)}`)}
+                  meta={attentionDate(i.received_at)}
+                  href={`/inbox?id=${encodeURIComponent(i.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Unhandled inbox item from ${i.from_name || "unknown"}: "${i.subject || "no subject"}" received ${fmtDate(i.received_at)}. `,
+                    `[CONTEXT] Unhandled inbox item from ${i.from_name || "unknown"}: "${i.subject || "no subject"}" received ${attentionDate(i.received_at)}. `,
                   )}
                 />
               ))}
             </CategoryGroup>
 
-            <CategoryGroup icon={CreditCard} label="Unmatched Payments" count={data.unmatchedPayments.length}>
+            <CategoryGroup icon={CreditCard} label="Unmatched Payments" href={ATTENTION_SOURCES.unmatchedPayments.href} count={data.unmatchedPayments.length}>
               {data.unmatchedPayments.map(p => (
                 <AttentionRow
                   key={p.id}
                   primary={fmtCents(p.amount_cents)}
                   secondary={p.description || "No description"}
-                  meta={fmtDate(p.payment_date)}
-                  onOpen={() => router.push(`/unmatched-payments?id=${encodeURIComponent(p.id)}`)}
+                  meta={attentionDate(p.payment_date)}
+                  href={`/unmatched-payments?id=${encodeURIComponent(p.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Unmatched Stripe payment: ${fmtCents(p.amount_cents)} received ${fmtDate(p.payment_date)}${p.description ? ` — "${p.description}"` : ""}. `,
+                    `[CONTEXT] Unmatched Stripe payment: ${fmtCents(p.amount_cents)} received ${attentionDate(p.payment_date)}${p.description ? ` — "${p.description}"` : ""}. `,
                   )}
                 />
               ))}

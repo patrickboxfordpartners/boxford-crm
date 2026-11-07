@@ -47,6 +47,7 @@ export async function GET() {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
+  const failedSources: string[] = []
   const [coldDealsRaw, viewedProposalsRaw, overdueTasksRaw, unhandledInboxRaw, unmatchedPaymentsRaw] =
     await Promise.all([
       // Cold deals: active stages with no activity in 7+ days (or never)
@@ -72,7 +73,7 @@ export async function GET() {
         HAVING MAX(a.created_at) IS NULL OR MAX(a.created_at) < NOW() - INTERVAL '7 days'
         ORDER BY p.deal_value DESC NULLS LAST
         LIMIT 20
-      `.catch(() => []),
+      `.catch(() => { failedSources.push("coldDeals"); return [] }),
       // Proposals viewed but not accepted
       sql`
         SELECT
@@ -85,7 +86,7 @@ export async function GET() {
           AND first_viewed_at IS NOT NULL
         ORDER BY first_viewed_at ASC
         LIMIT 20
-      `.catch(() => []),
+      `.catch(() => { failedSources.push("viewedProposals"); return [] }),
       // Overdue tasks
       sql`
         SELECT
@@ -100,7 +101,7 @@ export async function GET() {
           AND t.due_date < NOW()
         ORDER BY t.due_date ASC
         LIMIT 20
-      `.catch(() => []),
+      `.catch(() => { failedSources.push("overdueTasks"); return [] }),
       // Unhandled inbox
       sql`
         SELECT id, subject, from_name, created_at AS received_at
@@ -108,7 +109,7 @@ export async function GET() {
         WHERE handled = false
         ORDER BY created_at DESC
         LIMIT 20
-      `.catch(() => []),
+      `.catch(() => { failedSources.push("unhandledInbox"); return [] }),
       // Unmatched Stripe payments (cap at 10)
       sql`
         SELECT id, amount_cents, description, stripe_created_at AS payment_date
@@ -116,7 +117,7 @@ export async function GET() {
         WHERE contact_id IS NULL
         ORDER BY stripe_created_at DESC
         LIMIT 10
-      `.catch(() => []),
+      `.catch(() => { failedSources.push("unmatchedPayments"); return [] }),
     ])
 
   // True totals for the money desk (#49 finding 2): the lists above are capped
@@ -134,6 +135,7 @@ export async function GET() {
   ])
 
   return NextResponse.json({
+    failedSources,
     coldDeals: coldDealsRaw as ColdDeal[],
     viewedProposals: (viewedProposalsRaw as Array<ViewedProposal & { days_since_viewed: string }>).map(r => ({
       ...r,

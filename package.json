@@ -18,7 +18,8 @@
     "test:contacts-import": "node --experimental-strip-types --import ./tests/contacts-import/register.mjs --test tests/contacts-import/import.test.mjs tests/unit/attention-route.test.mjs",
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
     "eval": "npm run eval:tasks",
-    "test:ask-sql": "node --experimental-strip-types --test tests/unit/ask-sql.test.ts"
+    "test:ask-sql": "node --experimental-strip-types --test tests/unit/ask-sql.test.ts",
+    "test:attention-display": "node --experimental-strip-types --test tests/attention-display.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.95.2",

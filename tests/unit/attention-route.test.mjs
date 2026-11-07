@@ -60,3 +60,27 @@ test('still reports numeric totals when the count queries succeed', async () => 
   assert.equal(body.viewedProposalsTotal, 3)
   assert.equal(body.unmatchedPaymentsTotal, 3)
 })
+
+
+test('failed sample queries report named source failures, preserving healthy queues', async () => {
+  __setUserId('user_attention_test')
+  __setSql(strings => {
+    const text = strings.join('')
+    if (isCountQuery(strings)) return Promise.resolve([{ total: 3 }])
+    if (text.includes('FROM tasks')) return Promise.reject(new Error('tasks unavailable'))
+    return Promise.resolve(makeRows(strings))
+  })
+  const { status, body } = await getJson()
+  assert.equal(status, 200)
+  assert.deepEqual(body.failedSources, ['overdueTasks'])
+  assert.deepEqual(body.overdueTasks, [])
+  assert.equal(body.viewedProposals.length, 1)
+})
+
+test('successful empty samples are distinct from unavailable sources', async () => {
+  __setUserId('user_attention_test')
+  __setSql(() => Promise.resolve([]))
+  const { body } = await getJson()
+  assert.deepEqual(body.failedSources, [])
+  assert.deepEqual(body.coldDeals, [])
+})
