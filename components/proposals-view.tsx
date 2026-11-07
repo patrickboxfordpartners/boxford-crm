@@ -318,6 +318,14 @@ export function ProposalsView() {
       const response = await fetch(`/api/proposals?id=${id}`, { method: "DELETE" })
       if (!response.ok) throw new Error("Delete failed")
       setProposals(prev => prev.filter(p => p.id !== id))
+      // Clear a stale deep link so later refreshes (email/SMS/etc.) do not
+      // re-request the deleted record and brick the workspace.
+      if (deepLinkId === id) {
+        const params = new URLSearchParams(searchParams.toString())
+        params.delete("id")
+        const qs = params.toString()
+        router.replace(qs ? `/proposals?${qs}` : "/proposals")
+      }
     } catch { toast.error("Could not delete proposal. Please try again.") }
   }
 

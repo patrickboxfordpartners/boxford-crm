@@ -12,13 +12,19 @@ export async function loadProposalWorkspace<T extends { id: string; contact_id: 
   if (!Array.isArray(data.proposals)) throw new Error("Invalid proposal list")
   const list: T[] = data.proposals
   if (exactId && !list.some(p => p.id === exactId)) {
-    const exactResponse = await request(`/api/proposals?id=${encodeURIComponent(exactId)}`)
-    if (!exactResponse.ok) throw new Error("Linked proposal unavailable")
-    const { proposal } = await exactResponse.json()
-    if (!proposal || proposal.id !== exactId || (contactId && proposal.contact_id !== contactId)) {
-      throw new Error("Linked proposal does not belong to this contact")
+    // Soft-fail enrichment: a stale/deleted/cross-contact deep link must not
+    // discard the list that already loaded. Only the primary list request throws.
+    try {
+      const exactResponse = await request(`/api/proposals?id=${encodeURIComponent(exactId)}`)
+      if (!exactResponse.ok) return list
+      const { proposal } = await exactResponse.json()
+      if (!proposal || proposal.id !== exactId || (contactId && proposal.contact_id !== contactId)) {
+        return list
+      }
+      list.push(proposal)
+    } catch {
+      return list
     }
-    list.push(proposal)
   }
   return list
 }

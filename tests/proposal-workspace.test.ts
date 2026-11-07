@@ -22,17 +22,19 @@ test("does not duplicate an exact record already loaded", async () => {
   assert.equal((await loadProposalWorkspace(m.request,"c","p")).length,1)
   assert.equal(m.urls.length,1)
 })
-test("rejects cross-contact exact record", async () => {
-  const m = mock([{body:{proposals:[]}},{body:{proposal:{id:"p",contact_id:"other"}}}])
-  await assert.rejects(loadProposalWorkspace(m.request,"c","p"))
+test("keeps base list when exact record is cross-contact", async () => {
+  const m = mock([{body:{proposals:[{id:"kept",contact_id:"c"}]}},{body:{proposal:{id:"p",contact_id:"other"}}}])
+  const rows = await loadProposalWorkspace(m.request,"c","p")
+  assert.deepEqual(rows.map(r => r.id), ["kept"])
 })
 test("rejects load failure rather than claiming empty", async () => {
   const m = mock([{status:500,body:{error:"failed"}}])
   await assert.rejects(loadProposalWorkspace(m.request,null,null))
 })
-test("rejects missing exact record", async () => {
-  const m = mock([{body:{proposals:[]}},{status:404,body:{error:"missing"}}])
-  await assert.rejects(loadProposalWorkspace(m.request,null,"missing"))
+test("keeps base list when exact record is missing", async () => {
+  const m = mock([{body:{proposals:[{id:"kept",contact_id:null}]}},{status:404,body:{error:"missing"}}])
+  const rows = await loadProposalWorkspace(m.request,null,"missing")
+  assert.deepEqual(rows.map(r => r.id), ["kept"])
 })
 
 test("rejects malformed list rather than claiming empty", async () => {
