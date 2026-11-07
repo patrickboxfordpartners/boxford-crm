@@ -319,9 +319,11 @@ export function ProposalsView() {
       if (!response.ok) throw new Error("Delete failed")
       setProposals(prev => prev.filter(p => p.id !== id))
       // Clear a stale deep link so later refreshes (email/SMS/etc.) do not
-      // re-request the deleted record and brick the workspace.
-      if (deepLinkId === id) {
-        const params = new URLSearchParams(searchParams.toString())
+      // re-request the deleted record and brick the workspace. Read the live
+      // URL after await so a mid-delete navigation (Show all, another filter)
+      // is not overwritten with the pre-request contact/id params.
+      const params = new URLSearchParams(window.location.search)
+      if (params.get("id") === id) {
         params.delete("id")
         const qs = params.toString()
         router.replace(qs ? `/proposals?${qs}` : "/proposals")
