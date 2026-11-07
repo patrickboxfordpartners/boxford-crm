@@ -8,8 +8,19 @@ export const ATTENTION_SOURCES = {
 } as const
 
 export function attentionDate(iso: string): string {
-  // Keep date-only due dates as calendar dates (no UTC-midnight day shift).
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso)
+  // Date-only due dates are calendar dates, not moments: they must render as
+  // the same day in every browser timezone, so they format in the browser's
+  // own zone (parsing "YYYY-MM-DDT12:00:00" local and formatting in Pacific
+  // would read Nov 6 noon Singapore as Nov 5 in LA). Real timestamps keep
+  // Pacific, matching the desk's other times.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [y, m, d] = iso.split("-").map(Number)
+    const date = new Date(y, m - 1, d)
+    return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString("en-US", {
+      month: "short", day: "numeric", year: "numeric",
+    })
+  }
+  const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles",
   })
