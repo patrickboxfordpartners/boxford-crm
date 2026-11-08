@@ -47,6 +47,9 @@ export interface Contact {
   nextAction: string
   nextActionDate: string
   lastActivityAt: string
+  // Raw row timestamp bumped by every contacts PATCH (field edits included);
+  // freshness arbitration compares it, lastActivityAt cannot see field edits.
+  updatedAt: string
   createdAt: string
 
   activities: Activity[]
@@ -185,6 +188,7 @@ interface DBContact {
   next_action: string | null
   next_action_date: string | null
   last_activity_at: string | null
+  updated_at: string | null
   created_at: string | null
   activities: DBActivity[] | null
   // Frappe CRM fields
@@ -285,6 +289,8 @@ export function mapContact(c: DBContact): Contact {
     nextAction: c.next_action || '',
     nextActionDate: c.next_action_date ? String(c.next_action_date).split('T')[0] : '',
     lastActivityAt: c.last_activity_at ? String(c.last_activity_at).split('T')[0] : '',
+    // Raw (not date-truncated): freshness arbitration needs the timestamp.
+    updatedAt: c.updated_at ? String(c.updated_at) : '',
     createdAt: c.created_at ? String(c.created_at).split('T')[0] : '',
     activities: (c.activities || []).map((a: DBActivity) => ({
       id: a.id,
@@ -498,7 +504,11 @@ export function CRMProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify(fields),
       })
       if (!res.ok) return false
-      setContacts(prev => prev.map(c => c.id === id ? { ...c, ...fields } : c))
+      // The PATCH route bumps updated_at server-side; mirror it so the shared
+      // record's freshness signal advances with the optimistic merge.
+      setContacts(prev => prev.map(c => c.id === id
+        ? { ...c, ...fields, updatedAt: fields.updatedAt ?? new Date().toISOString() }
+        : c))
       return true
     } catch (err) {
       console.error('Failed to update contact:', err)

@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
 import { contactResultsQuery } from "@/lib/contact-results"
+import { chooseContact } from "@/lib/contact-freshness"
 import { useContactResults } from "@/lib/hooks/use-contact-results"
 import { toast } from "sonner"
 import { useCRM, mapContact, type Contact, type PipelineItem } from "@/lib/crm-context"
@@ -54,9 +55,10 @@ export function ContactsView() {
   const loadMore = results.loadMore
   const previousShared = useRef(sharedContacts)
   // Contacts edited in this session. Their shared records are newer than any
-  // API snapshot, so openContact must keep the shared record; every other
-  // contact follows the fresher server row (another user may have updated
-  // the cached copy since the CRM cache loaded).
+  // API snapshot (the snapshot was read before the edit was saved), so
+  // openContact must keep the shared record; every other contact follows the
+  // fresher server row by updatedAt (chooseContact), so a search can surface
+  // another user's field edit that the CRM cache loaded before.
   const [editedIds, setEditedIds] = useState<Set<string>>(() => new Set())
   const markEdited = useCallback((id: string) => {
     setEditedIds(prev => { if (prev.has(id)) return prev; const next = new Set(prev); next.add(id); return next })
@@ -210,10 +212,10 @@ export function ContactsView() {
   function openContact(contact: Contact) {
     // Two-way freshness: a locally edited contact keeps its shared record
     // (the row is an API snapshot that predates the edit), while anyone
-    // else follows the fresher row — a search can surface an update another
-    // user made that the CRM cache loaded before. Contacts the shared cache
-    // has never seen always get upserted, so edits and add-to-pipeline work
-    // on a shared record.
+    // else follows the fresher row by updatedAt — a search can surface an
+    // update another user made that the CRM cache loaded before. Contacts
+    // the shared cache has never seen always get upserted, so edits and
+    // add-to-pipeline work on a shared record.
     const existing = sharedContacts.find(c => c.id === contact.id)
     const chosen = chooseContact(contact, existing, editedIds.has(contact.id))
     if (!existing || chosen === contact) upsertLocalContact(contact)
@@ -555,13 +557,4 @@ export function ContactsView() {
       </div>
     </>
   )
-}
-
-function chooseContact(server: Contact, existing: Contact | undefined, locallyEdited: boolean): Contact {
-  if (!existing) return server
-  if (locallyEdited) return existing
-  if (server.lastActivityAt && (!existing.lastActivityAt || server.lastActivityAt > existing.lastActivityAt)) {
-    return server
-  }
-  return existing
 }
