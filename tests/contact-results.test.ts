@@ -171,16 +171,40 @@ test('refresh shrinks the loaded span when rows are deleted server-side', async 
   assert.equal(pager.state.hasMore, false)
 })
 
-test('refresh is a no-op while loading or with nothing loaded', async () => {
+test('refresh fetches the first page when the list is empty', async () => {
   let calls = 0
-  const pager = new ContactResultsPager(async () => { calls++; return response([{ id: 'x' }]) }, () => {})
-  await pager.refresh() // nothing loaded yet
-  assert.equal(calls, 0)
+  const pager = new ContactResultsPager(async () => {
+    calls++
+    return calls === 1 ? response([]) : response([{ id: 'new' }])
+  }, () => {})
   await pager.reset(query)
-  assert.equal(calls, 1)
-  const inFlight = pager.more() // hasMore=false so this no-ops without a call
-  await inFlight
-  assert.equal(calls, 1)
+  assert.deepEqual(pager.state.rows, [])
+  await pager.refresh()
+  assert.deepEqual(pager.state.rows, [{ id: 'new' }])
+  assert.equal(pager.state.loading, false)
+  assert.equal(pager.state.error, null)
+})
+
+test('a second refresh supersedes an in-flight refresh', async () => {
+  const first = deferred()
+  const second = deferred()
+  let calls = 0
+  const pager = new ContactResultsPager(() => {
+    calls++
+    if (calls === 1) return Promise.resolve(response([{ id: 'old' }]))
+    if (calls === 2) return first.promise
+    return second.promise
+  }, () => {})
+  await pager.reset(query)
+  const pending = pager.refresh()
+  const next = pager.refresh()
+  first.resolve(response([{ id: 'stale' }]))
+  second.resolve(response([{ id: 'fresh' }]))
+  await pending
+  await next
+  assert.deepEqual(pager.state.rows, [{ id: 'fresh' }])
+  assert.equal(pager.state.loading, false)
+  assert.equal(pager.state.error, null)
 })
 
 test('a failed refresh keeps the loaded rows and surfaces the error', async () => {
@@ -194,4 +218,45 @@ test('a failed refresh keeps the loaded rows and surfaces the error', async () =
   assert.deepEqual(pager.state.rows, [{ id: 'kept' }])
   assert.ok(pager.state.error)
   assert.equal(pager.state.loading, false)
+})
+
+test('retry after a failed refresh refetches loaded pages instead of the next page', async () => {
+  const urls: string[] = []
+  let calls = 0
+  const pager = new ContactResultsPager(async input => {
+    urls.push(String(input))
+    calls++
+    if (calls === 1) return response([{ id: 'a' }])
+    if (calls === 2) return new Response('', { status: 500 })
+    return response([{ id: 'a-fresh' }])
+  }, () => {}, 1)
+  await pager.reset(query)
+  assert.equal(pager.state.hasMore, true)
+  await pager.refresh()
+  assert.ok(pager.state.error)
+  assert.deepEqual(pager.state.rows, [{ id: 'a' }])
+  await pager.retry()
+  assert.match(urls.at(-1)!, /offset=0/)
+  assert.deepEqual(pager.state.rows, [{ id: 'a-fresh' }])
+  assert.equal(pager.state.error, null)
+})
+
+test('retry after a failed load-more repeats the next page', async () => {
+  const urls: string[] = []
+  let calls = 0
+  const pager = new ContactResultsPager(async input => {
+    urls.push(String(input))
+    calls++
+    if (calls === 1) return response([{ id: 'a' }])
+    if (calls === 2) return new Response('', { status: 500 })
+    return response([{ id: 'b' }])
+  }, () => {}, 1)
+  await pager.reset(query)
+  await pager.more()
+  assert.ok(pager.state.error)
+  assert.deepEqual(pager.state.rows, [{ id: 'a' }])
+  await pager.retry()
+  assert.match(urls.at(-1)!, /offset=1/)
+  assert.deepEqual(pager.state.rows, [{ id: 'a' }, { id: 'b' }])
+  assert.equal(pager.state.error, null)
 })

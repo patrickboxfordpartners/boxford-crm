@@ -78,8 +78,9 @@ export function ContactsView() {
       // would leave edits and add-to-pipeline working on no shared record,
       // the same gap the exact-ID path closes below.
       const existing = sharedContacts.find(c => c.id === match.id)
-      if (!existing) upsertLocalContact(match)
-      setSelectedContact(existing ?? match)
+      const chosen = preferFreshContact(match, existing)
+      if (!existing || chosen === match) upsertLocalContact(match)
+      setSelectedContact(chosen)
       deepLinkHandled.current = deepLinkId
       return
     }
@@ -198,15 +199,14 @@ export function ContactsView() {
 
   const displayedContact = selectedContact
   function openContact(contact: Contact) {
-    // Upsert only newly discovered records. The pager's rows are an API
-    // snapshot that can lag the shared cache: if the contact was edited after
-    // the page loaded, overwriting the shared record with this row would show
-    // the saved edit as undone. An existing shared record stays authoritative
-    // (the sync effect above keeps the pane on it); a record the shared cache
-    // has never seen gets added, so edits and add-to-pipeline work on it.
+    // Prefer a shared record that is at least as recently touched, so a saved
+    // edit is not overwritten by an older list snapshot. Prefer the search
+    // result when its last activity is newer, so a stale cache does not hide
+    // an update the table already shows.
     const existing = sharedContacts.find(c => c.id === contact.id)
-    if (!existing) upsertLocalContact(contact)
-    setSelectedContact(existing ?? contact)
+    const chosen = preferFreshContact(contact, existing)
+    if (!existing || chosen === contact) upsertLocalContact(contact)
+    setSelectedContact(chosen)
   }
 
 
@@ -364,7 +364,7 @@ export function ContactsView() {
           </div>
 
           {loading && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{updatingSearch ? "Updating search…" : "Loading matching contacts…"}</p>}
-          {results.error && !updatingSearch && <div role="alert" className="px-4 py-3 text-sm text-destructive">{results.error} <button type="button" onClick={contacts.length && hasMore ? loadMore : results.reload} className="underline">Retry</button></div>}
+          {results.error && !updatingSearch && <div role="alert" className="px-4 py-3 text-sm text-destructive">{results.error} <button type="button" onClick={results.retry} className="underline">Retry</button></div>}
           {/* Table */}
           <div className="flex-1 overflow-y-auto">
             <table className="w-full text-sm">
@@ -543,4 +543,12 @@ export function ContactsView() {
       </div>
     </>
   )
+}
+
+function preferFreshContact(server: Contact, existing: Contact | undefined): Contact {
+  if (!existing) return server
+  if (server.lastActivityAt && (!existing.lastActivityAt || server.lastActivityAt > existing.lastActivityAt)) {
+    return server
+  }
+  return existing
 }

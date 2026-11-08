@@ -16,6 +16,7 @@ export interface ContactResultsState<T> {
 export class ContactResultsPager<T extends { id: string }> {
   state: ContactResultsState<T> = { query: '', rows: [], offset: 0, hasMore: false, loading: true, error: null }
   private generation = 0
+  private lastFailed: 'reset' | 'refresh' | 'more' | null = null
   // Bound once: calling the stored function as this.request(...) would throw
   // 'Illegal invocation' in browsers (window.fetch requires its own receiver).
   private request: typeof fetch
@@ -30,17 +31,20 @@ export class ContactResultsPager<T extends { id: string }> {
   async reset(query: string) {
     const generation = ++this.generation
     this.update({ query, rows: [], offset: 0, hasMore: false, loading: true, error: null })
-    await this.page(generation, 0)
+    await this.page(generation, 0, 'reset')
   }
   // Refetch the currently loaded span in place, so focus/modal triggers pick
   // up new or changed records while the loaded page count and scroll position
   // survive the round trip. The fresh span replaces the old one wholesale:
   // rows the refetch no longer returns (deleted, or now filtered out) drop.
   // A failed batch keeps the previously loaded rows untouched.
+  // An empty list still fetches the first page (so creating the first matching
+  // contact can appear). A call while another request is in flight supersedes
+  // it, so a post-delete refresh is not dropped by the onClose refresh that
+  // started before the delete finished.
   async refresh() {
-    if (this.state.loading || this.state.rows.length === 0) return
     const generation = ++this.generation
-    const target = this.state.offset
+    const target = Math.max(this.state.offset, this.pageSize)
     this.update({ loading: true, error: null })
     const collected: T[] = []
     const seen = new Set<string>()
@@ -64,12 +68,14 @@ export class ContactResultsPager<T extends { id: string }> {
         if (batch.length < this.pageSize) break
       } catch {
         if (generation === this.generation) {
+          this.lastFailed = 'refresh'
           this.update({ loading: false, error: 'Could not load matching contacts. Please retry.' })
         }
         return
       }
     }
     if (generation !== this.generation) return
+    this.lastFailed = null
     this.update({
       rows: collected,
       offset: collected.length,
@@ -80,9 +86,14 @@ export class ContactResultsPager<T extends { id: string }> {
   async more() {
     if (this.state.loading || !this.state.hasMore) return
     this.update({ loading: true, error: null })
-    await this.page(this.generation, this.state.offset)
+    await this.page(this.generation, this.state.offset, 'more')
   }
-  private async page(generation: number, offset: number) {
+  async retry() {
+    if (this.lastFailed === 'refresh') return this.refresh()
+    if (this.lastFailed === 'more') return this.more()
+    return this.reset(this.state.query)
+  }
+  private async page(generation: number, offset: number, kind: 'reset' | 'more') {
     const query = this.state.query
     try {
       const response = await this.request(`/api/contacts?${query}&limit=${this.pageSize}&offset=${offset}`)
@@ -92,6 +103,7 @@ export class ContactResultsPager<T extends { id: string }> {
         throw new Error('Invalid contacts response')
       }
       if (generation !== this.generation) return
+      this.lastFailed = null
       const rows: T[] = body.contacts
       const seen = new Set(this.state.rows.map(row => row.id))
       this.update({
@@ -99,7 +111,10 @@ export class ContactResultsPager<T extends { id: string }> {
         offset: offset + rows.length, hasMore: rows.length === this.pageSize, loading: false, error: null,
       })
     } catch {
-      if (generation === this.generation) this.update({ loading: false, error: 'Could not load matching contacts. Please retry.' })
+      if (generation === this.generation) {
+        this.lastFailed = kind
+        this.update({ loading: false, error: 'Could not load matching contacts. Please retry.' })
+      }
     }
   }
 }

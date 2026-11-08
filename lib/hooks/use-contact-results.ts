@@ -7,6 +7,7 @@ export function useContactResults<T extends { id: string }>(query: string) {
   const [pager] = useState(() => new ContactResultsPager<T>(fetch, setState))
   const reload = useCallback(() => { void pager.reset(query) }, [pager, query])
   const refresh = useCallback(() => { void pager.refresh() }, [pager])
+  const retry = useCallback(() => { void pager.retry() }, [pager])
   useEffect(() => {
     reload()
     // Focus re-checks for new or changed rows in place: resetting would drop
@@ -19,6 +20,6 @@ export function useContactResults<T extends { id: string }>(query: string) {
   return {
     ...state, rows: current ? state.rows : [], loading: !current || state.loading,
     error: current ? state.error : null, hasMore: current && state.hasMore,
-    reload, refresh, loadMore: () => { if (current) void pager.more() },
+    reload, refresh, retry, loadMore: () => { if (current) void pager.more() },
   }
 }
