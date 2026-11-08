@@ -17,10 +17,26 @@ export function nextActionDatePatch(body: object | null | undefined): {
 }
 
 
-/** Only the database clock can be compared with server search snapshots. */
+/** Only database time may establish freshness. Missing/malformed metadata
+ * means unknown freshness, NOT a failed save and never the browser's clock.
+ * Clear any caller-supplied updatedAt rather than preserving a fabricated time.
+ */
 export function savedContactPatch<T extends object>(fields: T, updatedAt: unknown): T & { updatedAt: string } {
-  if (typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt))) {
-    throw new Error('Missing saved contact timestamp')
+  const stamp = typeof updatedAt === 'string' && Number.isFinite(Date.parse(updatedAt)) ? updatedAt : ''
+  return { ...fields, updatedAt: stamp }
+}
+
+/** Called only after a successful HTTP status. Older responses may omit the
+ * metadata or have an empty/non-JSON body after the UPDATE has committed.
+ * Parsing that optional metadata must not turn success into a false failure.
+ */
+export async function savedContactResponsePatch<T extends object>(fields: T, response: Pick<Response, 'json'>) {
+  let updatedAt: unknown
+  try {
+    const body = await response.json()
+    updatedAt = body?.updatedAt
+  } catch {
+    // Keep the acknowledged field changes; freshness is unknown until refetch.
   }
-  return { ...fields, updatedAt }
+  return savedContactPatch(fields, updatedAt)
 }

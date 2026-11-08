@@ -1,6 +1,6 @@
 "use client"
 
-import { savedContactPatch } from '@/lib/contact-fields'
+import { savedContactResponsePatch } from '@/lib/contact-fields'
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react"
 import { useUser } from "@clerk/nextjs"
 import { activityLogBody } from "@/lib/activity-request"
@@ -409,12 +409,12 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     loadMoreInFlight.current = false
     fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0&sort=${sort.field}:${sort.dir}`)
       .then(r => r.json())
-      .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+      .then(({ contacts: rows, hasMore: pageHasMore }: { contacts: DBContact[]; hasMore: boolean }) => {
         if (gen !== contactsFetchGen.current) return
         if (rows) {
           setContacts(rows.map(mapContact))
           setContactOffset(rows.length)
-          setHasMore(rows.length === PAGE_SIZE)
+          setHasMore(pageHasMore)
         }
       })
       .catch(err => {
@@ -448,7 +448,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     const gen = ++contactsFetchGen.current
     loadMoreInFlight.current = false
     Promise.all([
-      fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0&sort=${contactSort.field}:${contactSort.dir}`).then(r => r.json()) as Promise<{ contacts: DBContact[] }>,
+      fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=0&sort=${contactSort.field}:${contactSort.dir}`).then(r => r.json()) as Promise<{ contacts: DBContact[]; hasMore: boolean }>,
       fetch('/api/pipeline').then(r => r.json()) as Promise<{ items: DBPipelineItem[] }>,
       fetch('/api/inbox').then(r => r.json()) as Promise<{ items: DBInboxItem[] }>,
       fetch('/api/tasks').then(r => r.json()) as Promise<{ tasks: DBTask[] }>,
@@ -456,7 +456,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       if (gen === contactsFetchGen.current && c.contacts) {
         setContacts(c.contacts.map(mapContact))
         setContactOffset(c.contacts.length)
-        setHasMore(c.contacts.length === PAGE_SIZE)
+        setHasMore(c.hasMore)
       }
       if (p.items) setPipeline(p.items.map(mapPipelineItem))
       if (i.items) setInbox(i.items.map(mapInboxItem))
@@ -505,8 +505,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify(fields),
       })
       if (!res.ok) return false
-      const { updatedAt } = await res.json()
-      const saved = savedContactPatch(fields, updatedAt)
+      const saved = await savedContactResponsePatch(fields, res)
       setContacts(prev => prev.map(c => c.id === id
         ? { ...c, ...saved }
         : c))
@@ -618,7 +617,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     loadMoreInFlight.current = true
     fetch(`/api/contacts?limit=${PAGE_SIZE}&offset=${offset}&sort=${contactSort.field}:${contactSort.dir}`)
       .then(r => r.json())
-      .then(({ contacts: rows }: { contacts: DBContact[] }) => {
+      .then(({ contacts: rows, hasMore: pageHasMore }: { contacts: DBContact[]; hasMore: boolean }) => {
         if (gen !== contactsFetchGen.current) return
         if (rows && rows.length > 0) {
           const mapped = rows.map(mapContact)
@@ -628,7 +627,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
             return fresh.length ? [...prev, ...fresh] : prev
           })
           setContactOffset(offset + rows.length)
-          setHasMore(rows.length === PAGE_SIZE)
+          setHasMore(pageHasMore)
         } else {
           setHasMore(false)
         }
