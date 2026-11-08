@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState, useRef, type ElementType } from "react"
 import Link from "next/link"
-import { ATTENTION_SOURCES, attentionDate, validateAttentionPayload } from "@/lib/attention-display"
+import { ATTENTION_SOURCES, attentionDate, attentionSeedField, validateAttentionPayload } from "@/lib/attention-display"
 import { useRouter } from "next/navigation"
 import {
   AlertCircle, Clock, Eye, Inbox, CreditCard, ChevronRight, Loader2, Sparkles, MessageSquare,
@@ -254,7 +254,7 @@ export function HomeView() {
                   meta={daysAgo(d.days_since_contact)}
                   href={`/pipeline?id=${encodeURIComponent(d.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Cold deal: ${d.company_name}${d.deal_value != null ? ` ($${d.deal_value.toLocaleString()} · ${d.stage})` : ` (${d.stage})`} — ${daysAgo(d.days_since_contact)} since last contact. `,
+                    `[CONTEXT] Cold deal: ${attentionSeedField(d.company_name)}${d.deal_value != null ? ` ($${d.deal_value.toLocaleString()} · ${attentionSeedField(d.stage)})` : ` (${attentionSeedField(d.stage)})`} — ${daysAgo(d.days_since_contact)} since last contact. `,
                   )}
                 />
               ))}
@@ -269,7 +269,7 @@ export function HomeView() {
                   meta={`viewed ${daysAgo(p.days_since_viewed)}`}
                   href={`/proposals?id=${encodeURIComponent(p.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Viewed proposal: ${p.company_name} (${p.contact_name}) viewed the proposal ${daysAgo(p.days_since_viewed)} and hasn't responded. `,
+                    `[CONTEXT] Viewed proposal: ${attentionSeedField(p.company_name)} (${attentionSeedField(p.contact_name)}) viewed the proposal ${daysAgo(p.days_since_viewed)} and hasn't responded. `,
                   )}
                 />
               ))}
@@ -284,7 +284,7 @@ export function HomeView() {
                   meta={`Overdue · ${attentionDate(t.due_date)}`}
                   href={`/tasks?id=${encodeURIComponent(t.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Overdue task: "${t.title}"${t.company_name ? ` for ${t.company_name}` : ""} — was due ${attentionDate(t.due_date)}. `,
+                    `[CONTEXT] Overdue task: "${attentionSeedField(t.title)}"${t.company_name ? ` for ${attentionSeedField(t.company_name)}` : ""} — was due ${attentionDate(t.due_date)}. `,
                   )}
                 />
               ))}
@@ -299,7 +299,7 @@ export function HomeView() {
                   meta={attentionDate(i.received_at)}
                   href={`/inbox?id=${encodeURIComponent(i.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Unhandled inbox item from ${i.from_name || "unknown"}: "${i.subject || "no subject"}" received ${attentionDate(i.received_at)}. `,
+                    `[CONTEXT] Unhandled inbox item from ${attentionSeedField(i.from_name || "unknown")}: "${attentionSeedField(i.subject || "no subject")}" received ${attentionDate(i.received_at)}. `,
                   )}
                 />
               ))}
@@ -314,7 +314,7 @@ export function HomeView() {
                   meta={attentionDate(p.payment_date)}
                   href={`/unmatched-payments?id=${encodeURIComponent(p.id)}`}
                   onAsk={() => seed(
-                    `[CONTEXT] Unmatched Stripe payment: ${fmtCents(p.amount_cents)} received ${attentionDate(p.payment_date)}${p.description ? ` — "${p.description}"` : ""}. `,
+                    `[CONTEXT] Unmatched Stripe payment: ${fmtCents(p.amount_cents)} received ${attentionDate(p.payment_date)}${p.description ? ` — "${attentionSeedField(p.description)}"` : ""}. `,
                   )}
                 />
               ))}
