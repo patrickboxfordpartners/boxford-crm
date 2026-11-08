@@ -12,8 +12,7 @@ export const dynamic = 'force-dynamic'
 // expression yields NULL for a missing value — empty company strings count as
 // missing (NULLIF), and a contact with no pipeline deal has no stage (the
 // simple CASE falls through to ELSE NULL) — so the orderClause's NULLS LAST
-// keeps missing values last in both directions. The client re-sort in
-// components/contacts-view.tsx mirrors these rules.
+// keeps missing values last in both directions. The list preserves API order.
 const SORT_COLUMNS: Record<string, string> = {
   name: 'c.name',
   company: "NULLIF(c.company, '')",
@@ -35,8 +34,8 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get('type')
   const workspace = searchParams.get('workspace')
   const status = searchParams.get('status')
-  const limit = Math.min(parseInt(searchParams.get('limit') || '100', 10), 500)
-  const offset = parseInt(searchParams.get('offset') || '0', 10)
+  const limit = Math.max(1, Math.min(Number.parseInt(searchParams.get('limit') || '100', 10) || 100, 500))
+  const offset = Math.max(0, Number.parseInt(searchParams.get('offset') || '0', 10) || 0)
 
   try {
     if (id) {
@@ -62,11 +61,11 @@ export async function GET(request: NextRequest) {
     // contact's pipeline stage, joined via LATERAL (one row per contact).
     const sortParam = searchParams.get('sort') || ''
     const [sortFieldRaw, sortDirectionRaw] = sortParam.split(':')
-    const sortColumn = SORT_COLUMNS[sortFieldRaw]
+    const sortColumn = Object.hasOwn(SORT_COLUMNS, sortFieldRaw) ? SORT_COLUMNS[sortFieldRaw] : undefined
     const sortDirection = sortDirectionRaw === 'desc' ? 'DESC' : 'ASC'
     const orderClause = sortColumn
-      ? `${sortColumn} ${sortDirection} NULLS LAST, c.created_at DESC`
-      : 'c.created_at DESC'
+      ? `${sortColumn} ${sortDirection} NULLS LAST, c.created_at DESC, c.id ASC`
+      : 'c.created_at DESC, c.id ASC'
 
     const contacts = await queryContacts(sql, { q, type, workspace, status, limit, offset }, orderClause)
     return NextResponse.json({ contacts, limit, offset })
