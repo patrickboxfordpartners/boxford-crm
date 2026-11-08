@@ -42,5 +42,8 @@ export function validateAttentionPayload(value: unknown): void {
  * Ask's server-side read-only SQL restrictions remain the security boundary.
  */
 export function attentionSeedField(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\[/g, "(").replace(/\]/g, ")")
+  return value
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]/g, " ")
+    .replace(/[\[\uFF3B\u3010\u27E6\u2045]/g, "(")
+    .replace(/[\]\uFF3D\u3011\u27E7\u2046]/g, ")")
 }
