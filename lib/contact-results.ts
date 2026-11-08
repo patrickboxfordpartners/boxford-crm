@@ -49,23 +49,23 @@ export class ContactResultsPager<T extends { id: string }> {
     const collected: T[] = []
     const seen = new Set<string>()
     let offset = 0
-    let lastBatch = 0
+    let hasMore = false
     while (offset < target) {
       try {
         const response = await this.request(`/api/contacts?${this.state.query}&limit=${this.pageSize}&offset=${offset}`)
         if (!response.ok) throw new Error('Contacts unavailable')
         const body = await response.json()
-        if (!Array.isArray(body.contacts) || body.contacts.some((row: T) => !row || typeof row.id !== 'string')) {
+        if (typeof body.hasMore !== 'boolean' || !Array.isArray(body.contacts) || body.contacts.some((row: T) => !row || typeof row.id !== 'string')) {
           throw new Error('Invalid contacts response')
         }
         if (generation !== this.generation) return
         const batch: T[] = body.contacts
-        lastBatch = batch.length
+        hasMore = body.hasMore
         for (const row of batch) {
           if (!seen.has(row.id)) { seen.add(row.id); collected.push(row) }
         }
         offset += batch.length
-        if (batch.length < this.pageSize) break
+        if (!hasMore || batch.length === 0) break
       } catch {
         if (generation === this.generation) {
           this.lastFailed = 'refresh'
@@ -78,8 +78,8 @@ export class ContactResultsPager<T extends { id: string }> {
     this.lastFailed = null
     this.update({
       rows: collected,
-      offset: collected.length,
-      hasMore: lastBatch === this.pageSize,
+      offset,
+      hasMore,
       loading: false, error: null,
     })
   }
@@ -102,7 +102,7 @@ export class ContactResultsPager<T extends { id: string }> {
       const response = await this.request(`/api/contacts?${query}&limit=${this.pageSize}&offset=${offset}`)
       if (!response.ok) throw new Error('Contacts unavailable')
       const body = await response.json()
-      if (!Array.isArray(body.contacts) || body.contacts.some((row: T) => !row || typeof row.id !== 'string')) {
+      if (typeof body.hasMore !== 'boolean' || !Array.isArray(body.contacts) || body.contacts.some((row: T) => !row || typeof row.id !== 'string')) {
         throw new Error('Invalid contacts response')
       }
       if (generation !== this.generation) return
@@ -111,7 +111,7 @@ export class ContactResultsPager<T extends { id: string }> {
       const seen = new Set(this.state.rows.map(row => row.id))
       this.update({
         rows: offset === 0 ? rows : [...this.state.rows, ...rows.filter(row => !seen.has(row.id))],
-        offset: offset + rows.length, hasMore: rows.length === this.pageSize, loading: false, error: null,
+        offset: offset + rows.length, hasMore: body.hasMore, loading: false, error: null,
       })
     } catch {
       if (generation === this.generation) {
@@ -119,5 +119,27 @@ export class ContactResultsPager<T extends { id: string }> {
         this.update({ loading: false, error: 'Could not load matching contacts. Please retry.' })
       }
     }
+  }
+}
+
+
+export type ContactListFilters = { q: string; type: string; status: string; workspace: string }
+/** Clear narrowing filters without switching workspace or mutating a saved view. */
+export function clearContactFilters(filters: ContactListFilters): ContactListFilters {
+  return { ...filters, q: '', type: 'all', status: 'all' }
+}
+export function contactEmptyState(filters: ContactListFilters) {
+  const canClear = Boolean(filters.q.trim()) || filters.type !== 'all' || filters.status !== 'all'
+  if (canClear) return {
+    title: 'No contacts match your search and filters',
+    description: filters.workspace === 'all'
+      ? 'Clear search, status and type filters to see all contacts.'
+      : `Clear search, status and type filters to see all contacts in ${filters.workspace}.`,
+    canClear,
+  }
+  return {
+    title: filters.workspace === 'all' ? 'No contacts yet' : `No contacts in ${filters.workspace} yet`,
+    description: filters.workspace === 'all' ? 'Add your first contact to get started.' : 'Choose another workspace or add a contact.',
+    canClear,
   }
 }

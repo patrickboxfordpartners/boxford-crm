@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
-import { contactResultsQuery } from "@/lib/contact-results"
+import { contactResultsQuery, contactEmptyState, clearContactFilters } from "@/lib/contact-results"
 import { chooseContact } from "@/lib/contact-freshness"
 import { useContactResults } from "@/lib/hooks/use-contact-results"
 import { toast } from "sonner"
@@ -53,6 +53,15 @@ export function ContactsView() {
   const loading = results.loading || updatingSearch
   const hasMore = results.hasMore
   const loadMore = results.loadMore
+  const emptyState = contactEmptyState({ q: search, type: typeFilter, status: statusFilter, workspace: workspaceFilter })
+  function clearFilters() {
+    const cleared = clearContactFilters({ q: search, type: typeFilter, status: statusFilter, workspace: workspaceFilter })
+    setSearch(cleared.q)
+    setTypeFilter(cleared.type)
+    setStatusFilter(cleared.status)
+    // The saved view remains saved; the now-modified selection is unsaved.
+    setActiveViewId(null)
+  }
   const previousShared = useRef(sharedContacts)
   // Contacts edited in this session. Their shared records are newer than any
   // API snapshot (the snapshot was read before the edit was saved), so
@@ -522,14 +531,18 @@ export function ContactsView() {
                 })}
                 {!loading && !results.error && sorted.length === 0 && (
                   <tr><td colSpan={8} className="px-6 py-12 text-center text-sm text-muted-foreground">
-                    No contacts match this search and filters. Clear filters or add a contact.
+                    <p className="font-medium text-foreground">{emptyState.title}</p>
+                    <p className="mt-1">{emptyState.description}</p>
+                    {emptyState.canClear && <button type="button" onClick={clearFilters} className="mt-3 underline text-primary">
+                      {workspaceFilter === "all" ? "Clear search and filters" : "Clear search and filters in this workspace"}
+                    </button>}
                   </td></tr>
                 )}
               </tbody>
             </table>
             <div className="px-4 sm:px-6 py-2 border-t border-border/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <p className="text-[11px] text-muted-foreground">
-                Search, filters and sort apply to all contacts. {loading ? "Loading…" : results.error ? (contacts.length ? `${contacts.length} matching contacts loaded · additional results unavailable.` : "Results unavailable.") : `${contacts.length} matching contacts loaded${hasMore ? " · more pages may be available" : ""}.`} Export includes loaded matches only.
+                Search, filters and sort apply to all contacts. {loading ? "Loading…" : results.error ? (contacts.length ? `${contacts.length} matching contacts loaded · additional results unavailable.` : "Results unavailable.") : `${contacts.length} matching contacts loaded${hasMore ? " · more matches available" : ""}.`} Export includes loaded matches only.
               </p>
               {hasMore && (
                 <button

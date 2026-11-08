@@ -82,3 +82,15 @@ test('a server row newer by both signals wins; never the reverse', () => {
   const older: Fresh = { ...existing, updatedAt: '2026-11-07T00:00:00.000Z', lastActivityAt: '2026-11-08' } as Fresh
   assert.equal(chooseContact(newer, older, false), newer)
 })
+
+
+test('saved field patches use database time, ignoring an ahead-of-server client clock', async () => {
+  const { savedContactPatch } = await import('../lib/contact-fields')
+  const saved = savedContactPatch({ name: 'Saved', updatedAt: '2099-01-01T00:00:00Z' }, '2026-11-08T19:00:00Z')
+  assert.equal(saved.updatedAt, '2026-11-08T19:00:00Z')
+  const cached = { ...existing, ...saved } as Fresh
+  const newer = { ...server, updatedAt: '2026-11-08T20:00:00Z' } as Fresh
+  assert.equal(chooseContact(newer, cached, false), newer)
+  assert.throws(() => savedContactPatch({}, undefined), /timestamp/)
+  assert.throws(() => savedContactPatch({}, 'bad timestamp'), /timestamp/)
+})
