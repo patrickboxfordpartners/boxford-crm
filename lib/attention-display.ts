@@ -36,3 +36,11 @@ export function validateAttentionPayload(value: unknown): void {
     throw new Error("Invalid attention source status")
   }
 }
+
+/** Presentation hardening only, not a prompt-injection security boundary.
+ * Keep imported record text on one line and prevent forged [CONTEXT] markers.
+ * Ask's server-side read-only SQL restrictions remain the security boundary.
+ */
+export function attentionSeedField(value: string): string {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\[/g, "(").replace(/\]/g, ")")
+}
