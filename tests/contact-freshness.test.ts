@@ -91,6 +91,23 @@ test('saved field patches use database time, ignoring an ahead-of-server client 
   const cached = { ...existing, ...saved } as Fresh
   const newer = { ...server, updatedAt: '2026-11-08T20:00:00Z' } as Fresh
   assert.equal(chooseContact(newer, cached, false), newer)
-  assert.throws(() => savedContactPatch({}, undefined), /timestamp/)
-  assert.throws(() => savedContactPatch({}, 'bad timestamp'), /timestamp/)
+  assert.deepEqual(savedContactPatch({}, undefined), { updatedAt: '' })
+  assert.deepEqual(savedContactPatch({}, 'bad timestamp'), { updatedAt: '' })
+})
+
+
+test('successful save response keeps acknowledged fields even when optional metadata is invalid or unavailable', async () => {
+  const { savedContactResponsePatch } = await import('../lib/contact-fields')
+  for (const body of ['', 'not-json', 'null', '{}', '{"success":true}', '{"updatedAt":"invalid"}', '{"updatedAt":123}']) {
+    const response = new Response(body, { status: 200 })
+    const saved = await savedContactResponsePatch({ name: 'Saved name', notes: 'Saved notes', updatedAt: '2099-01-01T00:00:00Z' }, response)
+    assert.equal(saved.name, 'Saved name', body)
+    assert.equal(saved.notes, 'Saved notes', body)
+    assert.equal(saved.updatedAt, '', body) // unknown, never fabricated client time
+  }
+  const valid = await savedContactResponsePatch({ name: 'Saved' }, new Response('{"updatedAt":"2026-11-08T21:00:00Z"}'))
+  assert.equal(valid.updatedAt, '2026-11-08T21:00:00Z')
+  const interrupted = await savedContactResponsePatch({ name: 'Committed' }, { json: async () => { throw new Error('Response stream interrupted') } })
+  assert.equal(interrupted.name, 'Committed')
+  assert.equal(interrupted.updatedAt, '')
 })
