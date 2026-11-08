@@ -17,11 +17,20 @@ type ContactRow = {
   title: string | null
   tags: string[] | null
   created_at: string
+  workspace: string
+  contact_type: string
+  status: string
 }
 
 const contacts: ContactRow[] = [
+  ...Array.from({ length: 150 }, (_, i) => ({
+    id: `older-${String(i).padStart(3, '0')}`, name: `Older ${String(i).padStart(3, '0')}`, email: `old${i}@example.com`,
+    company: 'Company', title: i >= 145 ? 'Unloaded match' : 'Other', tags: [],
+    workspace: i % 2 === 0 ? 'Consulting' : 'Real Estate', contact_type: 'lead', status: 'active',
+    created_at: '2025-01-01T00:00:00.000Z',
+  })),
   {
-    id: 'tag-only',
+    id: 'tag-only', workspace: 'Consulting', contact_type: 'lead', status: 'active',
     name: 'Ada Lovelace',
     email: 'ada@example.com',
     company: 'Analytical Engines',
@@ -30,7 +39,7 @@ const contacts: ContactRow[] = [
     created_at: '2026-02-02T00:00:00.000Z',
   },
   {
-    id: 'name-only',
+    id: 'name-only', workspace: 'Real Estate', contact_type: 'client', status: 'inactive',
     name: 'Grace Hopper',
     email: 'grace@navy.mil',
     company: 'Navy',
@@ -69,7 +78,16 @@ function searchContacts(strings: TemplateStringsArray, ...rawValues: unknown[]) 
     )
   }
 
-  rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+  assert.match(queryText, /AND \(::text IS NULL OR c.workspace = \)/)
+  assert.ok(queryText.indexOf('WHERE') < queryText.indexOf('LIMIT'))
+  for (const [index, field] of [[6, 'contact_type'], [8, 'workspace'], [10, 'status']] as const) {
+    const value = values[index]
+    if (typeof value === 'string') rows = rows.filter(row => row[field] === value)
+  }
+  const order = rawValues.find(v => typeof v === 'object' && v !== null && 'sql' in v) as { sql: string } | undefined
+  rows.sort(order?.sql.includes('c.name ASC')
+    ? (a, b) => a.name.localeCompare(b.name)
+    : (a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
 
   const limit = values[values.length - 2]
   const offset = values[values.length - 1]
@@ -111,4 +129,19 @@ test('still returns a contact matched by name', async () => {
   })
 
   assert.deepEqual(rows.map(row => row.id), ['name-only'])
+})
+
+
+test('search finds an otherwise unloaded match; workspace/type/status constrain every sorted page before limit', async () => {
+  const initial = await queryContacts(searchContactsSql, { ...filters, q: null })
+  assert.ok(!initial.some(row => row.id === 'older-146'))
+  const scoped = { ...filters, q: 'Unloaded match', workspace: 'Consulting', type: 'lead', status: 'active', limit: 1 }
+  const first = await queryContacts(searchContactsSql, scoped, 'c.name ASC NULLS LAST, c.created_at DESC, c.id ASC')
+  const second = await queryContacts(searchContactsSql, { ...scoped, offset: 1 }, 'c.name ASC NULLS LAST, c.created_at DESC, c.id ASC')
+  assert.deepEqual(first.map(row => row.id), ['older-146'])
+  assert.deepEqual(second.map(row => row.id), ['older-148'])
+  const wrongStatus = await queryContacts(searchContactsSql, { ...scoped, status: 'inactive' })
+  const wrongType = await queryContacts(searchContactsSql, { ...scoped, type: 'client' })
+  assert.equal(wrongStatus.length, 0)
+  assert.equal(wrongType.length, 0)
 })

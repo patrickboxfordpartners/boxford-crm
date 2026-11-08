@@ -1,13 +1,16 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useMemo, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
+import { contactResultsQuery } from "@/lib/contact-results"
+import { chooseContact } from "@/lib/contact-freshness"
+import { useContactResults } from "@/lib/hooks/use-contact-results"
 import { toast } from "sonner"
 import { useCRM, mapContact, type Contact, type PipelineItem } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
-  Search, Plus, User, ChevronRight, Upload, Download, AlertCircle, ArrowUpDown
+  Search, Plus, ChevronRight, Upload, Download, AlertCircle, ArrowUpDown
 } from "lucide-react"
 
 // Import extracted components
@@ -20,7 +23,7 @@ import { exportCSV } from "./contacts/export-csv"
 
 export function ContactsView() {
   const {
-    contacts, deleteContact, hasMore, loadMore, upsertLocalContact, pipeline,
+    contacts: sharedContacts, deleteContact, upsertLocalContact, pipeline,
     contactSort, setContactSort,
   } = useCRM()
   const searchParams = useSearchParams()
@@ -35,7 +38,39 @@ export function ContactsView() {
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
   const [logActivityContact, setLogActivityContact] = useState<Contact | null>(null)
-  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [debouncedSearch, setDebouncedSearch] = useState(search)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250)
+    return () => clearTimeout(timer)
+  }, [search])
+  const query = useMemo(() => contactResultsQuery({
+    q: debouncedSearch, type: typeFilter, status: statusFilter,
+    workspace: workspaceFilter, sort: `${sortBy}:${sortDir}`,
+  }), [debouncedSearch, typeFilter, statusFilter, workspaceFilter, sortBy, sortDir])
+  const results = useContactResults<Parameters<typeof mapContact>[0]>(query)
+  const contacts = useMemo(() => results.rows.map(mapContact), [results.rows])
+  const updatingSearch = search !== debouncedSearch
+  const loading = results.loading || updatingSearch
+  const hasMore = results.hasMore
+  const loadMore = results.loadMore
+  const previousShared = useRef(sharedContacts)
+  // Contacts edited in this session. Their shared records are newer than any
+  // API snapshot (the snapshot was read before the edit was saved), so
+  // openContact must keep the shared record; every other contact follows the
+  // fresher server row by updatedAt (chooseContact), so a search can surface
+  // another user's field edit that the CRM cache loaded before.
+  const [editedIds, setEditedIds] = useState<Set<string>>(() => new Set())
+  const markEdited = useCallback((id: string) => {
+    setEditedIds(prev => { if (prev.has(id)) return prev; const next = new Set(prev); next.add(id); return next })
+  }, [])
+  useEffect(() => {
+    // Only actual shared-record updates override a selected snapshot. Merely
+    // opening a result must not replace fresh API data with an older cache.
+    const current = sharedContacts.find(c => c.id === selectedContact?.id)
+    const previous = previousShared.current.find(c => c.id === selectedContact?.id)
+    if (current && current !== previous) setSelectedContact(current)
+    previousShared.current = sharedContacts
+  }, [sharedContacts, selectedContact?.id])
   const deepLinkHandled = useRef<string | null>(null)
   const today = new Date().toISOString().split("T")[0]
 
@@ -48,7 +83,15 @@ export function ContactsView() {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
     const match = contacts.find(c => c.id === deepLinkId)
     if (match) {
-      setSelectedContact(match)
+      // The pager row may be a contact the shared cache has never seen (it
+      // lives past the shared first page). Selecting it without upserting
+      // would leave edits and add-to-pipeline working on no shared record,
+      // the same gap the exact-ID path closes below. A locally edited
+      // contact keeps its shared record, as in openContact.
+      const existing = sharedContacts.find(c => c.id === match.id)
+      const chosen = chooseContact(match, existing, editedIds.has(match.id))
+      if (!existing || chosen === match) upsertLocalContact(match)
+      setSelectedContact(chosen)
       deepLinkHandled.current = deepLinkId
       return
     }
@@ -76,7 +119,7 @@ export function ContactsView() {
         if (!cancelled) deepLinkHandled.current = deepLinkId
       })
     return () => { cancelled = true }
-  }, [deepLinkId, contacts, upsertLocalContact])
+  }, [deepLinkId, contacts, sharedContacts, upsertLocalContact, editedIds])
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')
@@ -97,9 +140,9 @@ export function ContactsView() {
       return
     }
     setActiveViewId(v.id)
-    if (v.filters.type) setTypeFilter(v.filters.type)
-    if (v.filters.status) setStatusFilter(v.filters.status)
-    if (v.filters.workspace) setWorkspaceFilter(v.filters.workspace)
+    setTypeFilter(v.filters.type || 'all')
+    setStatusFilter(v.filters.status || 'all')
+    setWorkspaceFilter(v.filters.workspace || 'all')
   }
 
   const handleSaveView = async (name: string) => {
@@ -139,15 +182,7 @@ export function ContactsView() {
     }
   }
 
-  // Mirror of the server's stage sort: the earliest deal per contact (LATERAL
-  // "ORDER BY pi.created_at ASC LIMIT 1"), ranked by pipeline position. Missing
-  // values — no deal, unknown stage, empty company — are NULL on the server
-  // (CASE ... ELSE NULL, NULLIF) and sort last via NULLS LAST in both
-  // directions. Must match app/api/contacts/route.ts SORT_COLUMNS or unloaded
-  // pages diverge from the loaded slice.
-  const STAGE_RANK: Record<string, number> = {
-    lead: 0, qualified: 1, proposal: 2, negotiation: 3, closed: 4, lost: 5,
-  }
+  // Stage labels use the same earliest-deal convention as the API sort.
   const earliestDealByContact: Record<string, PipelineItem> = {}
   for (const p of pipeline) {
     if (!p.contactId) continue
@@ -161,59 +196,10 @@ export function ContactsView() {
     stageByContact[contactId] = deal.stage
   }
 
-  const filtered = contacts.filter(c => {
-    const q = search.toLowerCase()
-    const matchesSearch = !q ||
-      c.name.toLowerCase().includes(q) ||
-      c.email.toLowerCase().includes(q) ||
-      (c.company || "").toLowerCase().includes(q) ||
-      (c.title || "").toLowerCase().includes(q) ||
-      c.tags.some(t => t.toLowerCase().includes(q))
-    const matchesStatus = statusFilter === "all" || c.status === statusFilter
-    const matchesType = typeFilter === "all" || c.contactType === typeFilter
-    const matchesWorkspace = workspaceFilter === "all" || c.workspace === workspaceFilter
-    return matchesSearch && matchesStatus && matchesType && matchesWorkspace
-  })
-
-  // Server ordered the pages; re-sort the loaded slice only so a local upsert
-  // that landed out of position still matches the selected order in-view. The
-  // keys must mirror app/api/contacts/route.ts SORT_COLUMNS: same field,
-  // missing values always last (NULLS LAST, in both directions), and the
-  // created_at DESC tiebreak — otherwise pages can disagree with the loaded
-  // slice.
-  const sorted = [...filtered].sort((a, b) => {
-    const asc = sortDir === "asc"
-    const stageA = stageByContact[a.id]
-    const stageB = stageByContact[b.id]
-    // Returns <0/0/>0 with dir applied; nulls sink to the bottom either way.
-    // Empty strings count as missing, matching the server's NULLIF.
-    const ordered = (av: string | null, bv: string | null, cmp: (x: string, y: string) => number) => {
-      const aKey = av || null
-      const bKey = bv || null
-      if (aKey == null && bKey == null) return 0
-      if (aKey == null) return 1
-      if (bKey == null) return -1
-      const c = cmp(aKey, bKey)
-      return asc ? c : -c
-    }
-    let cmp = 0
-    if (sortBy === "name") cmp = ordered(a.name, b.name, (x, y) => x.localeCompare(y))
-    else if (sortBy === "company") cmp = ordered(a.company || null, b.company || null, (x, y) => x.localeCompare(y))
-    else if (sortBy === "nextAction") cmp = ordered(a.nextActionDate || null, b.nextActionDate || null, (x, y) => x.localeCompare(y))
-    else if (sortBy === "lastTouch") cmp = ordered(a.lastActivityAt || null, b.lastActivityAt || null, (x, y) => x.localeCompare(y))
-    else if (sortBy === "stage") {
-      // Unknown stage strings are missing, matching the server's ELSE NULL.
-      const ra = stageA == null ? null : (STAGE_RANK[stageA] ?? null)
-      const rb = stageB == null ? null : (STAGE_RANK[stageB] ?? null)
-      if (ra == null && rb == null) cmp = 0
-      else if (ra == null) cmp = 1
-      else if (rb == null) cmp = -1
-      else cmp = asc ? ra - rb : rb - ra
-    }
-    if (cmp !== 0) return cmp
-    // Server tiebreak: c.created_at DESC.
-    return (b.createdAt || "").localeCompare(a.createdAt || "")
-  })
+  // The server applies every filter before LIMIT/OFFSET. Do not re-filter
+  // or re-sort only the current page: the API order is authoritative.
+  const filtered = contacts
+  const sorted = updatingSearch ? [] : contacts
 
   function toggleSort(key: typeof sortBy) {
     if (sortBy === key) setContactSort(key, sortDir === "asc" ? "desc" : "asc")
@@ -222,48 +208,27 @@ export function ContactsView() {
 
   const overdueCount = contacts.filter(c => c.nextActionDate && c.nextActionDate < today).length
 
-  // Keep selectedContact in sync when contacts update
   const displayedContact = selectedContact
-    ? contacts.find(c => c.id === selectedContact.id) ?? selectedContact
-    : null
-
-  if (contacts.length === 0 && !showAddModal) {
-    return (
-      <>
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
-          <div className="relative">
-            <div className="w-20 h-20 rounded-2xl bg-secondary/50 border border-border/50 flex items-center justify-center backdrop-blur-sm">
-              <User className="h-10 w-10 text-muted-foreground" />
-            </div>
-            <div className="absolute -top-1 -right-1 w-7 h-7 rounded-lg bg-primary/10 border border-primary/30 flex items-center justify-center">
-              <Plus className="h-4 w-4 text-primary" />
-            </div>
-          </div>
-          <div className="text-center space-y-2 max-w-sm">
-            <h3 className="text-lg font-semibold text-foreground">No contacts yet</h3>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              Start building your network by adding your first contact.
-            </p>
-          </div>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="mt-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
-          >
-            <Plus className="h-4 w-4" />
-            Add First Contact
-          </button>
-        </div>
-        {showAddModal && <AddContactModal onClose={() => setShowAddModal(false)} onCreate={c => setSelectedContact(c)} />}
-      </>
-    )
+  function openContact(contact: Contact) {
+    // Two-way freshness: a locally edited contact keeps its shared record
+    // (the row is an API snapshot that predates the edit), while anyone
+    // else follows the fresher row by updatedAt — a search can surface an
+    // update another user made that the CRM cache loaded before. Contacts
+    // the shared cache has never seen always get upserted, so edits and
+    // add-to-pipeline work on a shared record.
+    const existing = sharedContacts.find(c => c.id === contact.id)
+    const chosen = chooseContact(contact, existing, editedIds.has(contact.id))
+    if (!existing || chosen === contact) upsertLocalContact(contact)
+    setSelectedContact(chosen)
   }
+
 
   return (
     <>
       {showAddModal && (
         <AddContactModal
           onClose={() => setShowAddModal(false)}
-          onCreate={c => setSelectedContact(c)}
+          onCreate={c => { setSelectedContact(c); results.refresh() }}
         />
       )}
       {showImportModal && (
@@ -275,22 +240,20 @@ export function ContactsView() {
       {logActivityContact && (
         <LogActivityModal
           contact={logActivityContact}
-          onClose={() => setLogActivityContact(null)}
+          onClose={() => { setLogActivityContact(null); results.refresh() }}
         />
       )}
 
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0">
           {/* Workspace Tabs */}
-          <div className="px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2">
+          <div className="px-6 py-3 border-b border-border/50 bg-card/30 flex items-center gap-2 overflow-x-auto">
             {["all", "Real Estate", "Consulting", "Product", "GravitasIndex"].map(workspace => {
-              const count = workspace === "all"
-                ? contacts.length
-                : contacts.filter(c => c.workspace === workspace).length
               return (
                 <button
                   key={workspace}
                   onClick={() => setWorkspaceFilter(workspace)}
+                  aria-pressed={workspaceFilter === workspace}
                   className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-wider rounded-lg transition-all ${
                     workspaceFilter === workspace
                       ? "bg-primary/10 text-primary ring-1 ring-primary/30"
@@ -298,7 +261,6 @@ export function ContactsView() {
                   }`}
                 >
                   {workspace === "all" ? "All Workspaces" : workspace}
-                  <span className="ml-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-current/5 ring-1 ring-current/20">{count}</span>
                 </button>
               )
             })}
@@ -318,12 +280,13 @@ export function ContactsView() {
 
           {/* Toolbar */}
           <div className="px-4 sm:px-6 py-3 border-b border-border bg-card space-y-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Search */}
-              <div className="flex-1 relative min-w-0">
+              <div className="flex-1 relative min-w-[12rem]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <input
                   type="text"
+                  aria-label="Search contacts"
                   placeholder="Search name, email, company, title, tags..."
                   value={search}
                   onChange={e => setSearch(e.target.value)}
@@ -332,6 +295,7 @@ export function ContactsView() {
               </div>
               {/* Status filter */}
               <select
+                aria-label="Filter contact status"
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value)}
                 className="shrink-0 px-3 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
@@ -343,6 +307,7 @@ export function ContactsView() {
               </select>
               {/* Type filter */}
               <select
+                aria-label="Filter contact type"
                 value={typeFilter}
                 onChange={e => setTypeFilter(e.target.value)}
                 className="shrink-0 px-3 py-2 text-sm rounded-lg bg-secondary/80 border border-border/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
@@ -361,7 +326,7 @@ export function ContactsView() {
                   setContactSort(k, d)
                 }}
                 aria-label="Sort all contacts (server order)"
-                title="Orders the full contact list on the server. Filters below still apply only to rows already loaded."
+                title="Search, filters and sort apply to all matching contacts before pagination."
                 className="shrink-0 max-w-[10.5rem] px-2.5 py-2 text-xs sm:text-sm rounded-md bg-secondary/80 border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
               >
                 <option value="name:asc">Name A–Z</option>
@@ -380,6 +345,7 @@ export function ContactsView() {
                 onClick={() => setShowImportModal(true)}
                 className="shrink-0 p-2 rounded-md bg-secondary/80 border border-border text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
                 title="Import CSV"
+                aria-label="Import CSV"
               >
                 <Upload className="h-4 w-4" />
               </button>
@@ -387,7 +353,9 @@ export function ContactsView() {
               <button
                 onClick={() => exportCSV(filtered)}
                 className="shrink-0 p-2 rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
-                title="Export CSV"
+                title="Export loaded matching contacts"
+                aria-label="Export loaded matching contacts"
+                disabled={loading || contacts.length === 0}
               >
                 <Download className="h-4 w-4" />
               </button>
@@ -400,17 +368,16 @@ export function ContactsView() {
                 Add
               </button>
             </div>
-            {overdueCount > 0 && (
-              <div
-                className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 cursor-pointer hover:bg-red-500/15 transition-colors"
-                onClick={() => { setStatusFilter("all"); setSearch("") }}
-              >
+            {!loading && !results.error && overdueCount > 0 && (
+              <div className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span><span className="font-semibold">{overdueCount}</span> contact{overdueCount !== 1 ? "s" : ""} with overdue next actions</span>
+                <span><span className="font-semibold">{overdueCount}</span> loaded matching contact{overdueCount !== 1 ? "s" : ""} with overdue next actions</span>
               </div>
             )}
           </div>
 
+          {loading && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{updatingSearch ? "Updating search…" : "Loading matching contacts…"}</p>}
+          {results.error && !updatingSearch && <div role="alert" className="px-4 py-3 text-sm text-destructive">{results.error} <button type="button" onClick={results.retry} className="underline">Retry</button></div>}
           {/* Table */}
           <div className="flex-1 overflow-y-auto">
             <table className="w-full text-sm">
@@ -473,14 +440,14 @@ export function ContactsView() {
                   return (
                     <tr
                       key={contact.id}
-                      onClick={() => setSelectedContact(contact)}
+                      onClick={() => openContact(contact)}
                       tabIndex={0}
                       aria-label={`Open contact ${contact.name}`}
                       onKeyDown={e => {
                         if (e.target !== e.currentTarget) return
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault()
-                          setSelectedContact(contact)
+                          openContact(contact)
                         }
                       }}
                       className={`border-b border-border cursor-pointer hover:bg-secondary/40 ${
@@ -553,22 +520,21 @@ export function ContactsView() {
                     </tr>
                   )
                 })}
-                {sorted.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-sm text-muted-foreground">
-                      No contacts match your filters
-                    </td>
-                  </tr>
+                {!loading && !results.error && sorted.length === 0 && (
+                  <tr><td colSpan={8} className="px-6 py-12 text-center text-sm text-muted-foreground">
+                    No contacts match this search and filters. Clear filters or add a contact.
+                  </td></tr>
                 )}
               </tbody>
             </table>
             <div className="px-4 sm:px-6 py-2 border-t border-border/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <p className="text-[11px] text-muted-foreground">
-                Sort is server-wide. Search and filters apply to loaded rows{hasMore ? " — load more to include the rest" : ""}.
+                Search, filters and sort apply to all contacts. {loading ? "Loading…" : results.error ? (contacts.length ? `${contacts.length} matching contacts loaded · additional results unavailable.` : "Results unavailable.") : `${contacts.length} matching contacts loaded${hasMore ? " · more pages may be available" : ""}.`} Export includes loaded matches only.
               </p>
               {hasMore && (
                 <button
                   onClick={loadMore}
+                  disabled={loading}
                   className="shrink-0 px-4 py-2 text-xs font-medium rounded-lg bg-secondary/80 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
                 >
                   Load more contacts
@@ -582,9 +548,10 @@ export function ContactsView() {
           <ContactDetail
             key={displayedContact.id}
             contact={displayedContact}
-            onClose={() => setSelectedContact(null)}
-            onDelete={deleteContact}
+            onClose={() => { setSelectedContact(null); results.refresh() }}
+            onDelete={async id => { await deleteContact(id); results.refresh() }}
             onLogActivity={c => setLogActivityContact(c)}
+            onEdited={markEdited}
           />
         )}
       </div>
