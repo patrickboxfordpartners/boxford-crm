@@ -73,7 +73,13 @@ export function ContactsView() {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
     const match = contacts.find(c => c.id === deepLinkId)
     if (match) {
-      setSelectedContact(match)
+      // The pager row may be a contact the shared cache has never seen (it
+      // lives past the shared first page). Selecting it without upserting
+      // would leave edits and add-to-pipeline working on no shared record,
+      // the same gap the exact-ID path closes below.
+      const existing = sharedContacts.find(c => c.id === match.id)
+      if (!existing) upsertLocalContact(match)
+      setSelectedContact(existing ?? match)
       deepLinkHandled.current = deepLinkId
       return
     }
@@ -101,7 +107,7 @@ export function ContactsView() {
         if (!cancelled) deepLinkHandled.current = deepLinkId
       })
     return () => { cancelled = true }
-  }, [deepLinkId, contacts, upsertLocalContact])
+  }, [deepLinkId, contacts, sharedContacts, upsertLocalContact])
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')
@@ -192,10 +198,15 @@ export function ContactsView() {
 
   const displayedContact = selectedContact
   function openContact(contact: Contact) {
-    // Shared-context actions (edits, activity workspace, add-to-pipeline) need
-    // the newly discovered record, but never the filtered page as the cache.
-    upsertLocalContact(contact)
-    setSelectedContact(contact)
+    // Upsert only newly discovered records. The pager's rows are an API
+    // snapshot that can lag the shared cache: if the contact was edited after
+    // the page loaded, overwriting the shared record with this row would show
+    // the saved edit as undone. An existing shared record stays authoritative
+    // (the sync effect above keeps the pane on it); a record the shared cache
+    // has never seen gets added, so edits and add-to-pipeline work on it.
+    const existing = sharedContacts.find(c => c.id === contact.id)
+    if (!existing) upsertLocalContact(contact)
+    setSelectedContact(existing ?? contact)
   }
 
 
@@ -204,7 +215,7 @@ export function ContactsView() {
       {showAddModal && (
         <AddContactModal
           onClose={() => setShowAddModal(false)}
-          onCreate={c => { setSelectedContact(c); results.reload() }}
+          onCreate={c => { setSelectedContact(c); results.refresh() }}
         />
       )}
       {showImportModal && (
@@ -216,7 +227,7 @@ export function ContactsView() {
       {logActivityContact && (
         <LogActivityModal
           contact={logActivityContact}
-          onClose={() => { setLogActivityContact(null); results.reload() }}
+          onClose={() => { setLogActivityContact(null); results.refresh() }}
         />
       )}
 
@@ -524,8 +535,8 @@ export function ContactsView() {
           <ContactDetail
             key={displayedContact.id}
             contact={displayedContact}
-            onClose={() => { setSelectedContact(null); results.reload() }}
-            onDelete={async id => { await deleteContact(id); results.reload() }}
+            onClose={() => { setSelectedContact(null); results.refresh() }}
+            onDelete={async id => { await deleteContact(id); results.refresh() }}
             onLogActivity={c => setLogActivityContact(c)}
           />
         )}

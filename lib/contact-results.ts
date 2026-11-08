@@ -16,7 +16,12 @@ export interface ContactResultsState<T> {
 export class ContactResultsPager<T extends { id: string }> {
   state: ContactResultsState<T> = { query: '', rows: [], offset: 0, hasMore: false, loading: true, error: null }
   private generation = 0
-  constructor(private request: typeof fetch, private publish: (state: ContactResultsState<T>) => void, private pageSize = 100) {}
+  // Bound once: calling the stored function as this.request(...) would throw
+  // 'Illegal invocation' in browsers (window.fetch requires its own receiver).
+  private request: typeof fetch
+  constructor(request: typeof fetch, private publish: (state: ContactResultsState<T>) => void, private pageSize = 100) {
+    this.request = request.bind(globalThis)
+  }
   private update(fields: Partial<ContactResultsState<T>>) {
     this.state = { ...this.state, ...fields }
     this.publish(this.state)
@@ -26,6 +31,51 @@ export class ContactResultsPager<T extends { id: string }> {
     const generation = ++this.generation
     this.update({ query, rows: [], offset: 0, hasMore: false, loading: true, error: null })
     await this.page(generation, 0)
+  }
+  // Refetch the currently loaded span in place, so focus/modal triggers pick
+  // up new or changed records while the loaded page count and scroll position
+  // survive the round trip. The fresh span replaces the old one wholesale:
+  // rows the refetch no longer returns (deleted, or now filtered out) drop.
+  // A failed batch keeps the previously loaded rows untouched.
+  async refresh() {
+    if (this.state.loading || this.state.rows.length === 0) return
+    const generation = ++this.generation
+    const target = this.state.offset
+    this.update({ loading: true, error: null })
+    const collected: T[] = []
+    const seen = new Set<string>()
+    let offset = 0
+    let lastBatch = 0
+    while (offset < target) {
+      try {
+        const response = await this.request(`/api/contacts?${this.state.query}&limit=${this.pageSize}&offset=${offset}`)
+        if (!response.ok) throw new Error('Contacts unavailable')
+        const body = await response.json()
+        if (!Array.isArray(body.contacts) || body.contacts.some((row: T) => !row || typeof row.id !== 'string')) {
+          throw new Error('Invalid contacts response')
+        }
+        if (generation !== this.generation) return
+        const batch: T[] = body.contacts
+        lastBatch = batch.length
+        for (const row of batch) {
+          if (!seen.has(row.id)) { seen.add(row.id); collected.push(row) }
+        }
+        offset += batch.length
+        if (batch.length < this.pageSize) break
+      } catch {
+        if (generation === this.generation) {
+          this.update({ loading: false, error: 'Could not load matching contacts. Please retry.' })
+        }
+        return
+      }
+    }
+    if (generation !== this.generation) return
+    this.update({
+      rows: collected,
+      offset: collected.length,
+      hasMore: lastBatch === this.pageSize,
+      loading: false, error: null,
+    })
   }
   async more() {
     if (this.state.loading || !this.state.hasMore) return

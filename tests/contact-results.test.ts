@@ -107,3 +107,91 @@ test('unmount cancellation prevents a late request from publishing', async () =>
   await first
   assert.equal(publishes, 1) // initial loading only
 })
+
+test('the stored request stays bound, so a browser receiver works', async () => {
+  // window.fetch throws 'Illegal invocation' when called with a receiver that
+  // is not the window: the old bug was calling the stored function as
+  // this.request(...), putting the pager in as the receiver. A bound function
+  // called with the pager's receiver must work; a bare this-prefixed call must not.
+  function strict(this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation')
+    return Promise.resolve(response([{ id: 'ok' }]))
+  }
+  const bound = new ContactResultsPager<{ id: string }>(strict as unknown as typeof fetch, () => {})
+  await bound.reset(query)
+  assert.deepEqual(bound.state.rows, [{ id: 'ok' }])
+  assert.equal(bound.state.error, null)
+  const unbound = Object.create(ContactResultsPager.prototype)
+  assert.throws(() => (strict as () => Promise<Response>).call(unbound), /Illegal invocation/)
+})
+
+test('refresh refetches loaded pages in place without clearing rows', async () => {
+  const versions: { id: string }[][] = [
+    [{ id: 'v1' }, { id: 'v2' }],
+    [{ id: 'v1' }, { id: 'CHANGED' }], // second contact renamed server-side
+  ]
+  let call = 0
+  const urls: string[] = []
+  const pager = new ContactResultsPager(async input => {
+    urls.push(String(input))
+    return response(versions[Math.min(call++, versions.length - 1)])
+  }, () => {}, 2)
+  await pager.reset(query)
+  assert.deepEqual(pager.state.rows.map(r => r.id), ['v1', 'v2'])
+  assert.equal(pager.state.offset, 2)
+  await pager.refresh()
+  // The refetch starts at offset 0...
+  assert.match(urls[1]!, /offset=0/)
+  // ...replaces the loaded span with fresh data...
+  assert.deepEqual(pager.state.rows.map(r => r.id), ['v1', 'CHANGED'])
+  // ...and keeps the loaded set size so scroll position survives.
+  assert.equal(pager.state.offset, 2)
+  assert.equal(pager.state.loading, false)
+  assert.equal(pager.state.error, null)
+})
+
+test('refresh shrinks the loaded span when rows are deleted server-side', async () => {
+  let call = 0
+  const pager = new ContactResultsPager(async () => {
+    call++
+    // Two pages load (pageSize 1 per call). 'b' is then deleted server-side,
+    // so refresh's first fetch returns [a] and the next returns nothing: the
+    // loaded span must shrink to [a] without resurrecting 'b'.
+    return call === 1 ? response([{ id: 'a' }])
+      : call === 2 ? response([{ id: 'b' }])
+      : call === 3 ? response([{ id: 'a' }])
+      : response([])
+  }, () => {}, 1)
+  await pager.reset(query)
+  await pager.more()
+  assert.deepEqual(pager.state.rows.map(r => r.id), ['a', 'b'])
+  await pager.refresh()
+  assert.deepEqual(pager.state.rows.map(r => r.id), ['a'])
+  assert.equal(pager.state.offset, 1)
+  assert.equal(pager.state.hasMore, false)
+})
+
+test('refresh is a no-op while loading or with nothing loaded', async () => {
+  let calls = 0
+  const pager = new ContactResultsPager(async () => { calls++; return response([{ id: 'x' }]) }, () => {})
+  await pager.refresh() // nothing loaded yet
+  assert.equal(calls, 0)
+  await pager.reset(query)
+  assert.equal(calls, 1)
+  const inFlight = pager.more() // hasMore=false so this no-ops without a call
+  await inFlight
+  assert.equal(calls, 1)
+})
+
+test('a failed refresh keeps the loaded rows and surfaces the error', async () => {
+  let calls = 0
+  const pager = new ContactResultsPager(async () => {
+    calls++
+    return calls === 1 ? response([{ id: 'kept' }]) : new Response('', { status: 500 })
+  }, () => {})
+  await pager.reset(query)
+  await pager.refresh()
+  assert.deepEqual(pager.state.rows, [{ id: 'kept' }])
+  assert.ok(pager.state.error)
+  assert.equal(pager.state.loading, false)
+})
