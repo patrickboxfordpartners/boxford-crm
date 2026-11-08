@@ -25,11 +25,12 @@ const GRAVITAS_BADGE: Record<GravitasScore, string> = {
   noise:       "bg-secondary text-muted-foreground ring-1 ring-border",
 }
 
-export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
+export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdited }: {
   contact: Contact
   onClose: () => void
   onDelete: (id: string) => void
   onLogActivity: (contact: Contact) => void
+  onEdited?: (id: string) => void
 }) {
   const router = useRouter()
   const { updateContact, addToPipeline, pipeline, tasks } = useCRM()
@@ -156,6 +157,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
       setScratchpadSaving(false)
       return
     }
+    onEdited?.(contact.id)
     const res = await fetch('/api/activities', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -225,6 +227,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity }: {
         setEditing(null)
         return
       }
+      onEdited?.(contact.id)
     }
     setSaveError(null)
     setEditing(null)

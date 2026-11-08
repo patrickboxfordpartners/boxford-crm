@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect, useMemo } from "react"
+import { useState, useRef, useEffect, useMemo, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
 import { contactResultsQuery } from "@/lib/contact-results"
 import { useContactResults } from "@/lib/hooks/use-contact-results"
@@ -53,6 +53,14 @@ export function ContactsView() {
   const hasMore = results.hasMore
   const loadMore = results.loadMore
   const previousShared = useRef(sharedContacts)
+  // Contacts edited in this session. Their shared records are newer than any
+  // API snapshot, so openContact must keep the shared record; every other
+  // contact follows the fresher server row (another user may have updated
+  // the cached copy since the CRM cache loaded).
+  const [editedIds, setEditedIds] = useState<Set<string>>(() => new Set())
+  const markEdited = useCallback((id: string) => {
+    setEditedIds(prev => { if (prev.has(id)) return prev; const next = new Set(prev); next.add(id); return next })
+  }, [])
   useEffect(() => {
     // Only actual shared-record updates override a selected snapshot. Merely
     // opening a result must not replace fresh API data with an older cache.
@@ -76,9 +84,10 @@ export function ContactsView() {
       // The pager row may be a contact the shared cache has never seen (it
       // lives past the shared first page). Selecting it without upserting
       // would leave edits and add-to-pipeline working on no shared record,
-      // the same gap the exact-ID path closes below.
+      // the same gap the exact-ID path closes below. A locally edited
+      // contact keeps its shared record, as in openContact.
       const existing = sharedContacts.find(c => c.id === match.id)
-      const chosen = preferFreshContact(match, existing)
+      const chosen = chooseContact(match, existing, editedIds.has(match.id))
       if (!existing || chosen === match) upsertLocalContact(match)
       setSelectedContact(chosen)
       deepLinkHandled.current = deepLinkId
@@ -108,7 +117,7 @@ export function ContactsView() {
         if (!cancelled) deepLinkHandled.current = deepLinkId
       })
     return () => { cancelled = true }
-  }, [deepLinkId, contacts, sharedContacts, upsertLocalContact])
+  }, [deepLinkId, contacts, sharedContacts, upsertLocalContact, editedIds])
 
   useEffect(() => {
     fetch('/api/saved-views?entity_type=contacts')
@@ -199,12 +208,14 @@ export function ContactsView() {
 
   const displayedContact = selectedContact
   function openContact(contact: Contact) {
-    // Prefer a shared record that is at least as recently touched, so a saved
-    // edit is not overwritten by an older list snapshot. Prefer the search
-    // result when its last activity is newer, so a stale cache does not hide
-    // an update the table already shows.
+    // Two-way freshness: a locally edited contact keeps its shared record
+    // (the row is an API snapshot that predates the edit), while anyone
+    // else follows the fresher row — a search can surface an update another
+    // user made that the CRM cache loaded before. Contacts the shared cache
+    // has never seen always get upserted, so edits and add-to-pipeline work
+    // on a shared record.
     const existing = sharedContacts.find(c => c.id === contact.id)
-    const chosen = preferFreshContact(contact, existing)
+    const chosen = chooseContact(contact, existing, editedIds.has(contact.id))
     if (!existing || chosen === contact) upsertLocalContact(contact)
     setSelectedContact(chosen)
   }
@@ -538,6 +549,7 @@ export function ContactsView() {
             onClose={() => { setSelectedContact(null); results.refresh() }}
             onDelete={async id => { await deleteContact(id); results.refresh() }}
             onLogActivity={c => setLogActivityContact(c)}
+            onEdited={markEdited}
           />
         )}
       </div>
@@ -545,8 +557,9 @@ export function ContactsView() {
   )
 }
 
-function preferFreshContact(server: Contact, existing: Contact | undefined): Contact {
+function chooseContact(server: Contact, existing: Contact | undefined, locallyEdited: boolean): Contact {
   if (!existing) return server
+  if (locallyEdited) return existing
   if (server.lastActivityAt && (!existing.lastActivityAt || server.lastActivityAt > existing.lastActivityAt)) {
     return server
   }

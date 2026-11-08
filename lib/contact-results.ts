@@ -88,6 +88,9 @@ export class ContactResultsPager<T extends { id: string }> {
     this.update({ loading: true, error: null })
     await this.page(this.generation, this.state.offset, 'more')
   }
+  // Repeats whichever request failed: the in-place refresh, the page load,
+  // or a full reload when the initial load itself failed. The error-path
+  // Retry button must not page forward past stale rows.
   async retry() {
     if (this.lastFailed === 'refresh') return this.refresh()
     if (this.lastFailed === 'more') return this.more()
