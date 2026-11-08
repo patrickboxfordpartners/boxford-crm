@@ -15,3 +15,12 @@ export function nextActionDatePatch(body: object | null | undefined): {
   const text = raw.trim()
   return { provided: true, value: text === '' ? null : text }
 }
+
+
+/** Only the database clock can be compared with server search snapshots. */
+export function savedContactPatch<T extends object>(fields: T, updatedAt: unknown): T & { updatedAt: string } {
+  if (typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt))) {
+    throw new Error('Missing saved contact timestamp')
+  }
+  return { ...fields, updatedAt }
+}

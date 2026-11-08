@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { NeonQueryFunction } from '@neondatabase/serverless'
-import { queryContacts } from '../lib/contacts-query'
+import { queryContacts, queryContactsPage, contactPagination, literalContactPattern } from '../lib/contacts-query'
 
 type Sql = NeonQueryFunction<false, false>
 
@@ -23,6 +23,8 @@ type ContactRow = {
 }
 
 const contacts: ContactRow[] = [
+  { id: 'literal', name: '100% Wins', email: 'under_score@example.com', company: String.raw`C:\Clients`,
+    title: '50! off', tags: [('tag_%' + String.fromCharCode(92))], workspace: 'Consulting', contact_type: 'lead', status: 'active', created_at: '2025-01-01T00:00:00.000Z' },
   ...Array.from({ length: 150 }, (_, i) => ({
     id: `older-${String(i).padStart(3, '0')}`, name: `Older ${String(i).padStart(3, '0')}`, email: `old${i}@example.com`,
     company: 'Company', title: i >= 145 ? 'Unloaded match' : 'Other', tags: [],
@@ -49,8 +51,19 @@ const contacts: ContactRow[] = [
   },
 ]
 
-function includesQuery(value: string | null | undefined, q: string) {
-  return (value ?? '').toLowerCase().includes(q.toLowerCase())
+// Model PostgreSQL LIKE with the explicit ! escape. Unlike a plain substring
+// mock, this fails if a bound pattern leaves % or _ accidentally unescaped.
+function matchesPattern(value: string | null | undefined, pattern: string) {
+  const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let regex = '^'
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i]
+    if (char === '!') regex += literal(pattern[++i])
+    else if (char === '%') regex += '.*'
+    else if (char === '_') regex += '.'
+    else regex += literal(char)
+  }
+  return new RegExp(regex + '$', 'isu').test(value || '')
 }
 
 // Applies the list query's search rules. Tag matching is enabled only when the
@@ -65,16 +78,19 @@ function searchContacts(strings: TemplateStringsArray, ...rawValues: unknown[]) 
   }
 
   const q = values[0]
+  const pattern = values[1] as string
+  assert.equal((queryText.match(/ESCAPE '!'/g) || []).length, 5)
+  if (typeof q === 'string' && q.includes("'")) assert.ok(!queryText.includes(q))
   const searchesTags = /c\.tags[\s\S]{0,200}ILIKE/i.test(queryText)
   let rows = contacts.slice()
 
   if (typeof q === 'string' && q.length > 0) {
     rows = rows.filter(contact =>
-      includesQuery(contact.name, q) ||
-      includesQuery(contact.email, q) ||
-      includesQuery(contact.company, q) ||
-      includesQuery(contact.title, q) ||
-      (searchesTags && (contact.tags ?? []).some(tag => includesQuery(tag, q)))
+      matchesPattern(contact.name, pattern) ||
+      matchesPattern(contact.email, pattern) ||
+      matchesPattern(contact.company, pattern) ||
+      matchesPattern(contact.title, pattern) ||
+      (searchesTags && (contact.tags ?? []).some(tag => matchesPattern(tag, pattern)))
     )
   }
 
@@ -144,4 +160,41 @@ test('search finds an otherwise unloaded match; workspace/type/status constrain 
   const wrongType = await queryContacts(searchContactsSql, { ...scoped, type: 'client' })
   assert.equal(wrongStatus.length, 0)
   assert.equal(wrongType.length, 0)
+})
+
+
+test('percent, underscore, backslash and escape marker are literal in bound ILIKE searches', async () => {
+  for (const q of ['%', '_', String.fromCharCode(92), '!', ('tag_%' + String.fromCharCode(92))]) {
+    const rows = await queryContacts(searchContactsSql, { ...filters, q })
+    assert.deepEqual(rows.map(row => row.id), ['literal'], q)
+  }
+  assert.equal(literalContactPattern('%_!'), '%!%!_!!%')
+  assert.equal(literalContactPattern(String.raw`a\b`), String.raw`%a\b%`)
+  const injected = await queryContacts(searchContactsSql, { ...filters, q: "x' OR TRUE --" })
+  assert.equal(injected.length, 0)
+})
+
+test('pagination defaults only missing values; rejects zero/invalid and caps positive limits', () => {
+  assert.deepEqual(contactPagination(new URLSearchParams()), { limit: 100, offset: 0 })
+  assert.deepEqual(contactPagination(new URLSearchParams('limit=1&offset=0')), { limit: 1, offset: 0 })
+  assert.deepEqual(contactPagination(new URLSearchParams('limit=501&offset=200')), { limit: 500, offset: 200 })
+  for (const value of ['0', '-1', '', 'wat', '10garbage', '1.5', 'Infinity', '9007199254740992']) {
+    assert.ok('error' in contactPagination(new URLSearchParams({ limit: value })), value)
+  }
+  for (const value of ['-1', '', 'wat', '1.5', '9007199254740992']) {
+    assert.ok('error' in contactPagination(new URLSearchParams({ offset: value })), value)
+  }
+})
+
+test('bounded lookahead returns exact hasMore without emitting or skipping the extra row', async () => {
+  const scoped = { ...filters, q: 'Unloaded match', workspace: 'Consulting', limit: 1 }
+  const first = await queryContactsPage(searchContactsSql, scoped, 'c.name ASC, c.id ASC')
+  const final = await queryContactsPage(searchContactsSql, { ...scoped, offset: 1 }, 'c.name ASC, c.id ASC')
+  assert.deepEqual(first.contacts.map(row => row.id), ['older-146'])
+  assert.equal(first.hasMore, true)
+  assert.deepEqual(final.contacts.map(row => row.id), ['older-148'])
+  assert.equal(final.hasMore, false) // full final page, no redundant click
+  const empty = await queryContactsPage(searchContactsSql, { ...scoped, offset: 2 }, 'c.name ASC, c.id ASC')
+  assert.equal(empty.contacts.length, 0)
+  assert.equal(empty.hasMore, false)
 })

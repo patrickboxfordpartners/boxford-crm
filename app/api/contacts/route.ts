@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { sql } from '@/lib/db'
-import { queryContacts } from '@/lib/contacts-query'
+import { contactPagination, queryContactsPage } from '@/lib/contacts-query'
 import { scoreContactIcp } from '@/lib/auto-actions'
 import { nextActionDatePatch } from '@/lib/contact-fields'
 
@@ -34,8 +34,6 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get('type')
   const workspace = searchParams.get('workspace')
   const status = searchParams.get('status')
-  const limit = Math.max(1, Math.min(Number.parseInt(searchParams.get('limit') || '100', 10) || 100, 500))
-  const offset = Math.max(0, Number.parseInt(searchParams.get('offset') || '0', 10) || 0)
 
   try {
     if (id) {
@@ -56,6 +54,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ contact: rows[0] })
     }
 
+    const pagination = contactPagination(searchParams)
+    if ('error' in pagination) return NextResponse.json({ error: pagination.error }, { status: 400 })
+    const { limit, offset } = pagination
+
     // Sort is applied server-side so pagination cuts the same list the user
     // asked for; the tiebreak keeps pages stable. Stage sorting needs the
     // contact's pipeline stage, joined via LATERAL (one row per contact).
@@ -67,8 +69,8 @@ export async function GET(request: NextRequest) {
       ? `${sortColumn} ${sortDirection} NULLS LAST, c.created_at DESC, c.id ASC`
       : 'c.created_at DESC, c.id ASC'
 
-    const contacts = await queryContacts(sql, { q, type, workspace, status, limit, offset }, orderClause)
-    return NextResponse.json({ contacts, limit, offset })
+    const page = await queryContactsPage(sql, { q, type, workspace, status, limit, offset }, orderClause)
+    return NextResponse.json({ ...page, limit, offset })
   } catch (error) {
     console.error('GET /api/contacts error:', error)
     return NextResponse.json({ error: 'Failed to fetch contacts' }, { status: 500 })
@@ -129,7 +131,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const f = await request.json()
     const nextActionDate = nextActionDatePatch(f)
-    await sql`
+    const rows = await sql`
       UPDATE contacts SET
         name                 = COALESCE(${f.name ?? null}, name),
         email                = COALESCE(${f.email ?? null}, email),
@@ -159,8 +161,10 @@ export async function PATCH(request: NextRequest) {
         lost_notes           = COALESCE(${f.lostNotes ?? null}, lost_notes),
         sla_status           = COALESCE(${f.slaStatus ?? null}, sla_status),
         updated_at           = NOW()
-      WHERE id = ${id}`
-    return NextResponse.json({ success: true })
+      WHERE id = ${id}
+      RETURNING updated_at`
+    if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json({ success: true, updatedAt: rows[0].updated_at })
   } catch (error) {
     console.error('PATCH /api/contacts error:', error)
     return NextResponse.json({ error: 'Failed to update contact' }, { status: 500 })

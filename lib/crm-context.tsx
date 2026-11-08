@@ -1,5 +1,6 @@
 "use client"
 
+import { savedContactPatch } from '@/lib/contact-fields'
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react"
 import { useUser } from "@clerk/nextjs"
 import { activityLogBody } from "@/lib/activity-request"
@@ -504,10 +505,10 @@ export function CRMProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify(fields),
       })
       if (!res.ok) return false
-      // The PATCH route bumps updated_at server-side; mirror it so the shared
-      // record's freshness signal advances with the optimistic merge.
+      const { updatedAt } = await res.json()
+      const saved = savedContactPatch(fields, updatedAt)
       setContacts(prev => prev.map(c => c.id === id
-        ? { ...c, ...fields, updatedAt: fields.updatedAt ?? new Date().toISOString() }
+        ? { ...c, ...saved }
         : c))
       return true
     } catch (err) {

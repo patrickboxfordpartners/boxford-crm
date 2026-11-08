@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { contactResultsQuery, ContactResultsPager } from '../lib/contact-results'
+import { contactResultsQuery, ContactResultsPager, contactEmptyState, clearContactFilters } from '../lib/contact-results'
 
-const response = (contacts: { id: string }[]) => new Response(JSON.stringify({ contacts }))
+const response = (contacts: { id: string }[], hasMore = false) => new Response(JSON.stringify({ contacts, hasMore }))
 function deferred() {
   let resolve!: (response: Response) => void
   const promise = new Promise<Response>(r => { resolve = r })
@@ -24,7 +24,7 @@ test('pages preserve query/sort/workspace and reset to offset zero on a new quer
   const urls: URL[] = []
   const pager = new ContactResultsPager(async input => {
     const url = new URL(String(input), 'https://crm.example'); urls.push(url)
-    return response(url.searchParams.get('offset') === '0' ? [{ id: 'b' }, { id: 'a' }] : [{ id: 'z' }])
+    return response(url.searchParams.get('offset') === '0' ? [{ id: 'b' }, { id: 'a' }] : [{ id: 'z' }], url.searchParams.get('offset') === '0')
   }, () => {}, 2)
   await pager.reset(query)
   await pager.more()
@@ -62,7 +62,7 @@ test('duplicate loadMore calls are ignored; late pages cannot enter a new worksp
   const late = deferred(); let calls = 0
   const pager = new ContactResultsPager(() => {
     calls++
-    return calls === 2 ? late.promise : Promise.resolve(response([{ id: String(calls) }]))
+    return calls === 2 ? late.promise : Promise.resolve(response([{ id: String(calls) }], true))
   }, () => {}, 1)
   await pager.reset('workspace=Product')
   const more = pager.more()
@@ -80,7 +80,7 @@ test('failed pagination keeps loaded matches and offset for retry; malformed/401
   let calls = 0
   const pager = new ContactResultsPager(async () => {
     calls++
-    return calls === 1 ? response([{ id: 'kept' }]) : calls === 2 ? new Response('', { status: 500 }) : response([{ id: 'retry' }])
+    return calls === 1 ? response([{ id: 'kept' }], true) : calls === 2 ? new Response('', { status: 500 }) : response([{ id: 'retry' }])
   }, () => {}, 1)
   await pager.reset(query)
   await pager.more()
@@ -157,7 +157,7 @@ test('refresh shrinks the loaded span when rows are deleted server-side', async 
     // Two pages load (pageSize 1 per call). 'b' is then deleted server-side,
     // so refresh's first fetch returns [a] and the next returns nothing: the
     // loaded span must shrink to [a] without resurrecting 'b'.
-    return call === 1 ? response([{ id: 'a' }])
+    return call === 1 ? response([{ id: 'a' }], true)
       : call === 2 ? response([{ id: 'b' }])
       : call === 3 ? response([{ id: 'a' }])
       : response([])
@@ -226,7 +226,7 @@ test('retry after a failed refresh refetches loaded pages instead of the next pa
   const pager = new ContactResultsPager(async input => {
     urls.push(String(input))
     calls++
-    if (calls === 1) return response([{ id: 'a' }])
+    if (calls === 1) return response([{ id: 'a' }], true)
     if (calls === 2) return new Response('', { status: 500 })
     return response([{ id: 'a-fresh' }])
   }, () => {}, 1)
@@ -247,7 +247,7 @@ test('retry after a failed load-more repeats the next page', async () => {
   const pager = new ContactResultsPager(async input => {
     urls.push(String(input))
     calls++
-    if (calls === 1) return response([{ id: 'a' }])
+    if (calls === 1) return response([{ id: 'a' }], true)
     if (calls === 2) return new Response('', { status: 500 })
     return response([{ id: 'b' }])
   }, () => {}, 1)
@@ -259,4 +259,63 @@ test('retry after a failed load-more repeats the next page', async () => {
   assert.match(urls.at(-1)!, /offset=1/)
   assert.deepEqual(pager.state.rows, [{ id: 'a' }, { id: 'b' }])
   assert.equal(pager.state.error, null)
+})
+
+
+test('exactly-full final page has no Load more; a full page with lookahead does', async () => {
+  let calls = 0
+  const pager = new ContactResultsPager(async () => {
+    calls++
+    return response([{ id: 'a' }, { id: 'b' }], false)
+  }, () => {}, 2)
+  await pager.reset(query)
+  assert.equal(pager.state.hasMore, false)
+  await pager.more()
+  assert.equal(calls, 1)
+  const continuing = new ContactResultsPager(async input => {
+    return String(input).includes('offset=0')
+      ? response([{ id: 'a' }, { id: 'b' }], true)
+      : response([{ id: 'c' }, { id: 'd' }], false)
+  }, () => {}, 2)
+  await continuing.reset(query)
+  assert.equal(continuing.state.hasMore, true)
+  await continuing.more()
+  assert.equal(continuing.state.hasMore, false)
+  assert.equal(continuing.state.offset, 4)
+  await continuing.refresh()
+  assert.equal(continuing.state.hasMore, false)
+  assert.equal(continuing.state.offset, 4)
+})
+
+test('refresh uses authoritative hasMore even when the refreshed last page is full', async () => {
+  let calls = 0
+  const pager = new ContactResultsPager(async () => response([{ id: 'a' }], ++calls === 1), () => {}, 1)
+  await pager.reset(query)
+  assert.equal(pager.state.hasMore, true)
+  await pager.refresh()
+  assert.equal(pager.state.hasMore, false)
+  assert.equal(calls, 2)
+})
+
+test('missing hasMore is malformed, not a guessed continuation', async () => {
+  const pager = new ContactResultsPager(async () => new Response(JSON.stringify({ contacts: [{ id: 'a' }] })), () => {}, 1)
+  await pager.reset(query)
+  assert.ok(pager.state.error)
+  assert.equal(pager.state.hasMore, false)
+})
+
+test('empty states distinguish no records, empty workspace and narrowed matches; clearing retains workspace', () => {
+  const all = { q: '', type: 'all', status: 'all', workspace: 'all' }
+  assert.equal(contactEmptyState(all).title, 'No contacts yet')
+  assert.equal(contactEmptyState(all).canClear, false)
+  assert.equal(contactEmptyState({ ...all, workspace: 'Consulting' }).title, 'No contacts in Consulting yet')
+  for (const narrowing of [{ q: '%' }, { type: 'lead' }, { status: 'inactive' }]) {
+    const filters = { ...all, workspace: 'Consulting', ...narrowing }
+    const empty = contactEmptyState(filters)
+    assert.equal(empty.title, 'No contacts match your search and filters')
+    assert.equal(empty.canClear, true)
+    assert.match(empty.description, /Consulting/)
+    assert.deepEqual(clearContactFilters(filters), { ...all, workspace: 'Consulting' })
+    assert.deepEqual(filters, { ...all, workspace: 'Consulting', ...narrowing }) // saved selection input not mutated
+  }
 })
