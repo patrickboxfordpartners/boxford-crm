@@ -6,18 +6,9 @@ import { useCRM } from "@/lib/crm-context"
 import Link from "next/link"
 import { AlertCircle, Search, X } from "lucide-react"
 import { toast } from "sonner"
+import { loadUnmatchedPaymentsWorkspace, type UnmatchedPaymentRecord } from "@/lib/unmatched-payments-workspace"
 
-interface UnmatchedPayment {
-  id: string
-  stripe_id: string
-  stripe_customer_id: string | null
-  type: string
-  status: string
-  amount_cents: number
-  currency: string
-  description: string | null
-  stripe_created_at: string
-}
+type UnmatchedPayment = UnmatchedPaymentRecord
 
 interface Contact {
   id: string
@@ -108,11 +99,11 @@ function PaymentRow({ payment, onAssigned, highlight }: { payment: UnmatchedPaym
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail as { id?: string } | null
-      if (detail?.id === payment.id) setShowSearch(true)
+      if (detail?.id === payment.id && !payment.contact_id) setShowSearch(true)
     }
     window.addEventListener("payments:open-assign", handler)
     return () => window.removeEventListener("payments:open-assign", handler)
-  }, [payment.id])
+  }, [payment.id, payment.contact_id])
 
   async function handleAssign(contactId: string) {
     setAssigning(true)
@@ -169,13 +160,19 @@ function PaymentRow({ payment, onAssigned, highlight }: { payment: UnmatchedPaym
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <span className="text-base font-bold text-foreground">{fmt(payment.amount_cents)}</span>
-            <button
-              onClick={() => setShowSearch(true)}
-              disabled={assigning}
-              className="text-xs px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 font-medium"
-            >
-              {assigning ? "..." : "Assign"}
-            </button>
+            {payment.contact_id ? (
+              <span className="text-xs px-3 py-1.5 rounded-lg bg-secondary text-muted-foreground font-medium">
+                Already assigned
+              </span>
+            ) : (
+              <button
+                onClick={() => setShowSearch(true)}
+                disabled={assigning}
+                className="text-xs px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 font-medium"
+              >
+                {assigning ? "..." : "Assign"}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -198,35 +195,46 @@ function UnmatchedPaymentsViewInner() {
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [payments, setPayments] = useState<UnmatchedPayment[]>([])
   const [loading, setLoading] = useState(true)
+  const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
+  const loadGeneration = useRef(0)
 
   async function fetchPayments() {
+    const generation = ++loadGeneration.current
     try {
-      const res = await fetch("/api/stripe/unmatched")
-      const data = await res.json()
-      setPayments(data.payments || [])
+      const result = await loadUnmatchedPaymentsWorkspace(fetch, deepLinkId)
+      if (generation !== loadGeneration.current) return
+      setPayments(result.list)
+      if (deepLinkId && result.exactMissing) {
+        setDeepLinkMiss("That payment is no longer available. It may already be assigned or removed.")
+      } else if (deepLinkId && result.exact?.contact_id) {
+        setDeepLinkMiss("This payment is already assigned to a contact. It is shown for the deep link only.")
+      } else {
+        setDeepLinkMiss(null)
+      }
     } catch {
+      if (generation !== loadGeneration.current) return
       toast.error("Failed to load unmatched payments")
     } finally {
-      setLoading(false)
+      if (generation === loadGeneration.current) setLoading(false)
     }
   }
 
-  useEffect(() => { fetchPayments() }, [])
+  useEffect(() => { fetchPayments() }, [deepLinkId])
 
   // Deep-link from Today / Needs Attention: /unmatched-payments?id= —
-  // highlight the payment and open its Assign modal so the user acts
-  // immediately instead of re-finding the row. Do not latch until the
-  // payment is actually present: the list loads asynchronously.
+  // highlight the payment and open Assign only when it is still unmatched.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
-    if (!payments.some(p => p.id === deepLinkId)) return
+    const match = payments.find(p => p.id === deepLinkId)
+    if (!match) return
     deepLinkHandled.current = deepLinkId
     setHighlightId(deepLinkId)
     requestAnimationFrame(() => {
       document.getElementById(`payment-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
     })
-    // PaymentRow owns its modal state; ask the matching row directly.
-    window.dispatchEvent(new CustomEvent("payments:open-assign", { detail: { id: deepLinkId } }))
+    if (!match.contact_id) {
+      window.dispatchEvent(new CustomEvent("payments:open-assign", { detail: { id: deepLinkId } }))
+    }
     const timer = setTimeout(() => setHighlightId(null), 6000)
     return () => clearTimeout(timer)
   }, [deepLinkId, payments])
@@ -235,14 +243,17 @@ function UnmatchedPaymentsViewInner() {
     fetchPayments()
   }
 
+  const unmatchedCount = payments.filter(p => !p.contact_id).length
+  const visiblePayments = payments
+
   return (
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
       <div>
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-semibold text-foreground">Unmatched Payments</h1>
-          {payments.length > 0 && (
+          {unmatchedCount > 0 && (
             <span className="text-xs px-2 py-1 bg-amber-500/20 text-amber-500 rounded-md font-semibold tabular-nums">
-              {payments.length}
+              {unmatchedCount}
             </span>
           )}
         </div>
@@ -253,17 +264,33 @@ function UnmatchedPaymentsViewInner() {
         </p>
       </div>
 
+      {deepLinkMiss && (
+        <div role="status" className="text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
+          {deepLinkMiss}
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-16 text-muted-foreground text-sm">Loading payments...</div>
-      ) : payments.length === 0 ? (
+      ) : unmatchedCount === 0 && visiblePayments.length === 0 ? (
         <div className="text-center py-16">
           <AlertCircle className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
           <p className="text-muted-foreground text-sm">No unmatched payments</p>
           <p className="text-xs text-muted-foreground/70 mt-1">All payments are assigned to contacts</p>
         </div>
+      ) : unmatchedCount === 0 && visiblePayments.every(p => p.contact_id) ? (
+        <div className="space-y-3">
+          {visiblePayments.map(p => (
+            <PaymentRow key={p.id} payment={p} onAssigned={handleAssigned} highlight={highlightId === p.id} />
+          ))}
+          <div className="text-center py-8">
+            <p className="text-muted-foreground text-sm">No unmatched payments</p>
+            <p className="text-xs text-muted-foreground/70 mt-1">All open payments are assigned to contacts</p>
+          </div>
+        </div>
       ) : (
         <div className="space-y-3">
-          {payments.map(p => (
+          {visiblePayments.map(p => (
             <PaymentRow key={p.id} payment={p} onAssigned={handleAssigned} highlight={highlightId === p.id} />
           ))}
         </div>

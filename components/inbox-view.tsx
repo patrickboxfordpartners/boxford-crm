@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { useCRM, type InboxItem } from "@/lib/crm-context"
+import { useCRM, mapInboxItem, type InboxItem } from "@/lib/crm-context"
 import { Inbox, Check, UserPlus, AlertTriangle, Sparkles, Shield, Volume2, ExternalLink, ChevronDown, ChevronUp } from "lucide-react"
 
 const CLASSIFICATION_CONFIG: Record<string, { label: string; color: string; bgColor: string; icon: typeof AlertTriangle }> = {
@@ -106,24 +106,64 @@ export function InboxView() {
 }
 
 function InboxViewInner() {
-  const { inbox, handleInboxItem } = useCRM()
+  const { inbox, handleInboxItem, upsertLocalInbox, loading: crmLoading } = useCRM()
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const deepLinkHandled = useRef<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
+  const exactFetchGen = useRef(0)
 
-  // Deep-link from Today / Needs Attention: /inbox?id= — expand the
-  // clicked item so its signal detail is already open. Do not latch until
-  // the item is actually present: the CRM inbox loads asynchronously.
+  // Deep-link from Today / Needs Attention: /inbox?id= — expand the clicked
+  // item. If it is outside the currently loaded inbox (or still loading),
+  // fetch the exact record once and upsert it without wiping the list.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
-    if (!inbox.some(item => item.id === deepLinkId)) return
-    deepLinkHandled.current = deepLinkId
-    setExpandedId(deepLinkId)
-    requestAnimationFrame(() => {
-      document.getElementById(`inbox-item-${deepLinkId}`)?.scrollIntoView({ block: "center" })
-    })
-  }, [deepLinkId, inbox])
+    const match = inbox.find(item => item.id === deepLinkId)
+    if (match) {
+      deepLinkHandled.current = deepLinkId
+      setDeepLinkMiss(null)
+      setExpandedId(deepLinkId)
+      requestAnimationFrame(() => {
+        document.getElementById(`inbox-item-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+      })
+      return
+    }
+    if (crmLoading) return
+    const generation = ++exactFetchGen.current
+    let cancelled = false
+    fetch(`/api/inbox?id=${encodeURIComponent(deepLinkId)}`)
+      .then(async response => {
+        if (cancelled || generation !== exactFetchGen.current) return
+        if (response.status === 404) {
+          deepLinkHandled.current = deepLinkId
+          setDeepLinkMiss("That inbox item is no longer available.")
+          return
+        }
+        if (!response.ok) {
+          deepLinkHandled.current = deepLinkId
+          setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
+          return
+        }
+        const data = await response.json()
+        if (cancelled || generation !== exactFetchGen.current) return
+        if (!data?.item || data.item.id !== deepLinkId) {
+          deepLinkHandled.current = deepLinkId
+          setDeepLinkMiss("That inbox item is no longer available.")
+          return
+        }
+        upsertLocalInbox(mapInboxItem(data.item))
+        deepLinkHandled.current = deepLinkId
+        setDeepLinkMiss(null)
+        setExpandedId(deepLinkId)
+      })
+      .catch(() => {
+        if (cancelled || generation !== exactFetchGen.current) return
+        deepLinkHandled.current = deepLinkId
+        setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
+      })
+    return () => { cancelled = true }
+  }, [deepLinkId, inbox, crmLoading, upsertLocalInbox])
 
   const unhandled = inbox.filter((item) => !item.handled)
   const handled = inbox.filter((item) => item.handled)
@@ -131,6 +171,11 @@ function InboxViewInner() {
   if (inbox.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
+        {deepLinkMiss && (
+          <div role="status" className="max-w-md text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
+            {deepLinkMiss}
+          </div>
+        )}
         <div className="relative">
           <div className="w-20 h-20 rounded-2xl bg-secondary/50 border border-border/50 flex items-center justify-center backdrop-blur-sm">
             <Inbox className="h-10 w-10 text-muted-foreground" />
@@ -163,6 +208,11 @@ function InboxViewInner() {
 
   return (
     <div className="flex-1 overflow-y-auto">
+      {deepLinkMiss && (
+        <div role="status" className="mx-6 mt-4 text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
+          {deepLinkMiss}
+        </div>
+      )}
       {unhandled.length > 0 && (
         <div>
           <div className="px-6 py-3 border-b border-border/50 bg-card/30 backdrop-blur-sm sticky top-0 z-10">

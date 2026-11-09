@@ -8,8 +8,15 @@ export async function GET(request: NextRequest) {
   const { userId } = await auth()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const handled = new URL(request.url).searchParams.get('handled')
+  const { searchParams } = new URL(request.url)
+  const id = searchParams.get('id')
+  const handled = searchParams.get('handled')
   try {
+    if (id) {
+      const rows = await sql`SELECT * FROM inbox_items WHERE id = ${id} LIMIT 1`
+      if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      return NextResponse.json({ item: rows[0] })
+    }
     const items = handled === 'true'
       ? await sql`SELECT * FROM inbox_items WHERE handled = true ORDER BY date DESC`
       : handled === 'false'

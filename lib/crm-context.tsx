@@ -329,7 +329,7 @@ function mapPipelineItem(p: DBPipelineItem): PipelineItem {
   }
 }
 
-function mapInboxItem(i: DBInboxItem): InboxItem {
+export function mapInboxItem(i: DBInboxItem): InboxItem {
   return {
     id: i.id,
     fromName: i.from_name || '',
@@ -376,6 +376,7 @@ interface CRMContextType {
   hasMore: boolean
   loadMore: () => void
   upsertLocalContact: (contact: Contact) => void
+  upsertLocalInbox: (item: InboxItem) => void
 
   contactSort: { field: ContactSortField; dir: 'asc' | 'desc' }
   setContactSort: (field: ContactSortField, dir: 'asc' | 'desc') => void
@@ -706,6 +707,16 @@ export function CRMProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const upsertLocalInbox = useCallback((item: InboxItem) => {
+    setInbox(prev => {
+      const idx = prev.findIndex(row => row.id === item.id)
+      if (idx === -1) return [item, ...prev]
+      const next = prev.slice()
+      next[idx] = { ...next[idx], ...item }
+      return next
+    })
+  }, [])
+
   // Changing the sort bumps contactsFetchGen (via loadContacts) and refetches
   // page 1 so "Load more" cannot append a stale page from the prior order.
   const setContactSort = useCallback((field: ContactSortField, dir: 'asc' | 'desc') => {
@@ -720,7 +731,7 @@ export function CRMProvider({ children }: { children: ReactNode }) {
       pipeline, addToPipeline, movePipelineItem, updatePipelineItem, removePipelineItem,
       tasks, toggleTask, addTask, deleteTask,
       inbox, handleInboxItem,
-      hasMore, loadMore, upsertLocalContact,
+      hasMore, loadMore, upsertLocalContact, upsertLocalInbox,
       contactSort, setContactSort,
       loading,
     }}>
