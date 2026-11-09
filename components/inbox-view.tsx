@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { useCRM, type InboxItem } from "@/lib/crm-context"
+import { useCRM, mapInboxItem, type InboxItem } from "@/lib/crm-context"
 import { Inbox, Check, UserPlus, AlertTriangle, Sparkles, Shield, Volume2, ExternalLink, ChevronDown, ChevronUp } from "lucide-react"
 
 const CLASSIFICATION_CONFIG: Record<string, { label: string; color: string; bgColor: string; icon: typeof AlertTriangle }> = {
@@ -106,24 +106,74 @@ export function InboxView() {
 }
 
 function InboxViewInner() {
-  const { inbox, handleInboxItem } = useCRM()
+  const { inbox, handleInboxItem, upsertLocalInbox, loading: crmLoading } = useCRM()
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const deepLinkHandled = useRef<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
+  const exactFetchGen = useRef(0)
 
-  // Deep-link from Today / Needs Attention: /inbox?id= — expand the
-  // clicked item so its signal detail is already open. Do not latch until
-  // the item is actually present: the CRM inbox loads asynchronously.
+  // Deep-link from Today / Needs Attention: /inbox?id= — reveal the clicked
+  // item. This effect only observes `inbox`: as soon as the linked item is
+  // present (initial load, tab-focus reload, or the exact fetch below), it
+  // marks the link handled, expands, and scrolls the row into view.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
     if (!inbox.some(item => item.id === deepLinkId)) return
     deepLinkHandled.current = deepLinkId
+    setDeepLinkMiss(null)
     setExpandedId(deepLinkId)
     requestAnimationFrame(() => {
       document.getElementById(`inbox-item-${deepLinkId}`)?.scrollIntoView({ block: "center" })
     })
   }, [deepLinkId, inbox])
+
+  // The exact fetch runs once per id per mount and deliberately does NOT
+  // depend on `inbox`: cancelling it whenever `inbox` changed (marking
+  // another item handled, a tab-focus reload) discarded successful responses
+  // and left the linked item unopened. Because `inbox` is not a dependency,
+  // a pending lookup survives unrelated inbox changes, and one fetch per id
+  // cannot loop. The handled ref is set by the reveal effect above before
+  // this runs on the same commit, so an item already in the loaded inbox
+  // never triggers a redundant fetch.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (crmLoading) return
+    setDeepLinkMiss(null)
+    const generation = ++exactFetchGen.current
+    let cancelled = false
+    fetch(`/api/inbox?id=${encodeURIComponent(deepLinkId)}`)
+      .then(async response => {
+        if (cancelled || generation !== exactFetchGen.current) return
+        if (response.status === 404) {
+          setDeepLinkMiss("That inbox item is no longer available.")
+          return
+        }
+        if (!response.ok) {
+          setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
+          return
+        }
+        const data = await response.json()
+        if (cancelled || generation !== exactFetchGen.current) return
+        if (!data?.item || data.item.id !== deepLinkId) {
+          setDeepLinkMiss("That inbox item is no longer available.")
+          return
+        }
+        // Upsert only, and leave deepLinkHandled unset: the upsert gives `inbox`
+        // a new identity, so the reveal effect re-runs, sees the row, and marks
+        // handled, expands, and scrolls it into view. Scrolling here would race
+        // the render, and setting the ref here would skip the reveal effect
+        // entirely — the fetched row (often a handled one below a long
+        // unhandled list) would stay off-screen.
+        upsertLocalInbox(mapInboxItem(data.item))
+      })
+      .catch(() => {
+        if (cancelled || generation !== exactFetchGen.current) return
+        setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
+      })
+    return () => { cancelled = true }
+  }, [deepLinkId, crmLoading, upsertLocalInbox])
 
   const unhandled = inbox.filter((item) => !item.handled)
   const handled = inbox.filter((item) => item.handled)
@@ -131,6 +181,11 @@ function InboxViewInner() {
   if (inbox.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 animate-fade-in">
+        {deepLinkMiss && (
+          <div role="status" className="max-w-md text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
+            {deepLinkMiss}
+          </div>
+        )}
         <div className="relative">
           <div className="w-20 h-20 rounded-2xl bg-secondary/50 border border-border/50 flex items-center justify-center backdrop-blur-sm">
             <Inbox className="h-10 w-10 text-muted-foreground" />
@@ -163,6 +218,11 @@ function InboxViewInner() {
 
   return (
     <div className="flex-1 overflow-y-auto">
+      {deepLinkMiss && (
+        <div role="status" className="mx-6 mt-4 text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
+          {deepLinkMiss}
+        </div>
+      )}
       {unhandled.length > 0 && (
         <div>
           <div className="px-6 py-3 border-b border-border/50 bg-card/30 backdrop-blur-sm sticky top-0 z-10">
