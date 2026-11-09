@@ -110,33 +110,36 @@ function InboxViewInner() {
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const deepLinkHandled = useRef<string | null>(null)
-  const deepLinkAttempted = useRef<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
   const exactFetchGen = useRef(0)
 
-  // Deep-link from Today / Needs Attention: /inbox?id= — expand the clicked
-  // item. If it is outside the currently loaded inbox (or still loading),
-  // fetch the exact record once per id and upsert it without wiping the list.
-  // Failures show the miss banner but do not latch: the attempt ref holds it
-  // to one fetch per id (so a changing `inbox` cannot loop refetches), and if
-  // the item later arrives in `inbox` (initial load, tab-focus reload), the
-  // match branch still expands and scrolls to it.
+  // Deep-link from Today / Needs Attention: /inbox?id= — reveal the clicked
+  // item. This effect only observes `inbox`: as soon as the linked item is
+  // present (initial load, tab-focus reload, or the exact fetch below), it
+  // marks the link handled, expands, and scrolls the row into view.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
-    const match = inbox.find(item => item.id === deepLinkId)
-    if (match) {
-      deepLinkHandled.current = deepLinkId
-      setDeepLinkMiss(null)
-      setExpandedId(deepLinkId)
-      requestAnimationFrame(() => {
-        document.getElementById(`inbox-item-${deepLinkId}`)?.scrollIntoView({ block: "center" })
-      })
-      return
-    }
+    if (!inbox.some(item => item.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    setDeepLinkMiss(null)
+    setExpandedId(deepLinkId)
+    requestAnimationFrame(() => {
+      document.getElementById(`inbox-item-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+    })
+  }, [deepLinkId, inbox])
+
+  // The exact fetch runs once per id per mount and deliberately does NOT
+  // depend on `inbox`: cancelling it whenever `inbox` changed (marking
+  // another item handled, a tab-focus reload) discarded successful responses
+  // and left the linked item unopened. Because `inbox` is not a dependency,
+  // a pending lookup survives unrelated inbox changes, and one fetch per id
+  // cannot loop. The handled ref is set by the reveal effect above before
+  // this runs on the same commit, so an item already in the loaded inbox
+  // never triggers a redundant fetch.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
     if (crmLoading) return
-    if (deepLinkAttempted.current === deepLinkId) return
-    deepLinkAttempted.current = deepLinkId
     setDeepLinkMiss(null)
     const generation = ++exactFetchGen.current
     let cancelled = false
@@ -158,11 +161,11 @@ function InboxViewInner() {
           return
         }
         // Upsert only, and leave deepLinkHandled unset: the upsert gives `inbox`
-        // a new identity, so this effect re-runs, takes the `match` branch above,
-        // and that branch marks handled, expands, and scrolls the row into view.
-        // Scrolling here would race the render, and setting the ref here would
-        // skip the match branch entirely — the fetched row (often a handled one
-        // below a long unhandled list) would stay off-screen.
+        // a new identity, so the reveal effect re-runs, sees the row, and marks
+        // handled, expands, and scrolls it into view. Scrolling here would race
+        // the render, and setting the ref here would skip the reveal effect
+        // entirely — the fetched row (often a handled one below a long
+        // unhandled list) would stay off-screen.
         upsertLocalInbox(mapInboxItem(data.item))
       })
       .catch(() => {
@@ -170,7 +173,7 @@ function InboxViewInner() {
         setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
       })
     return () => { cancelled = true }
-  }, [deepLinkId, inbox, crmLoading, upsertLocalInbox])
+  }, [deepLinkId, crmLoading, upsertLocalInbox])
 
   const unhandled = inbox.filter((item) => !item.handled)
   const handled = inbox.filter((item) => item.handled)
