@@ -10,8 +10,25 @@ export async function GET(request: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
+  const id = searchParams.get('id')
   const status = searchParams.get('status')
   const contact_id = searchParams.get('contact_id')
+
+  if (id) {
+    const rows = await sql`
+      SELECT
+        i.*,
+        c.name  AS contact_name,
+        c.email AS contact_email,
+        c.company AS contact_company
+      FROM invoices i
+      LEFT JOIN contacts c ON c.id = i.contact_id
+      WHERE i.id = ${id}
+      LIMIT 1
+    `
+    if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json({ invoice: rows[0] })
+  }
 
   const invoices = await sql`
     SELECT

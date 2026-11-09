@@ -116,3 +116,41 @@ test('clears exactFailed when a retry finds the record', async () => {
   assert.equal(retried.exactMissing, false)
   assert.equal(retried.exactFailed, false)
 })
+
+import { loadInvoicesWorkspace } from '../lib/invoices-workspace.ts'
+import { loadContractsWorkspace } from '../lib/contracts-workspace.ts'
+
+test('invoice exact deep link enriches outside a status-filtered cap', async () => {
+  const m = mock([
+    { body: { invoices: [{ id: 'recent' }], summary: { total: '1' } } },
+    { body: { invoice: { id: 'old-paid', status: 'paid' } } },
+  ])
+  const result = await loadInvoicesWorkspace(m.request, { status: 'overdue', exactId: 'old-paid' })
+  assert.deepEqual(result.list.map(row => row.id), ['recent', 'old-paid'])
+  assert.equal(result.exact?.id, 'old-paid')
+  assert.deepEqual(m.urls, ['/api/invoices?status=overdue', '/api/invoices?id=old-paid'])
+})
+
+test('contract exact deep link marks missing without discarding the list', async () => {
+  const m = mock([
+    { body: { contracts: [{ id: 'kept' }], summary: { total: '1' } } },
+    { status: 404, body: { error: 'Not found' } },
+  ])
+  const result = await loadContractsWorkspace(m.request, { status: 'sent', exactId: 'gone' })
+  assert.deepEqual(result.list.map(row => row.id), ['kept'])
+  assert.equal(result.exactMissing, true)
+  assert.equal(result.exactFailed, false)
+  assert.equal(m.urls[0], '/api/contracts?status=sent')
+  assert.equal(m.urls[1], '/api/contracts?id=gone')
+})
+
+test('invoice exact lookup failure is inconclusive and keeps the filtered list', async () => {
+  const m = mock([
+    { body: { invoices: [{ id: 'kept' }] } },
+    { status: 500, body: { error: 'boom' } },
+  ])
+  const result = await loadInvoicesWorkspace(m.request, { exactId: 'x' })
+  assert.deepEqual(result.list.map(row => row.id), ['kept'])
+  assert.equal(result.exactFailed, true)
+  assert.equal(result.exactMissing, false)
+})

@@ -1,11 +1,12 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { AiModeBadge } from "@/components/ai-mode-badge"
 import { Plus, FileText, CheckCircle2, Clock, AlertTriangle, XCircle, Send, Eye, DollarSign, Trash2, ChevronDown, ChevronUp, X, Loader2 } from "lucide-react"
 import { useCRM } from "@/lib/crm-context"
+import { loadInvoicesWorkspace } from "@/lib/invoices-workspace"
 
 interface LineItem {
   description: string
@@ -250,8 +251,9 @@ function NewInvoiceModal({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 // ── Invoice Row ─────────────────────────────────────────────────────────────
-function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => void }) {
-  const [expanded, setExpanded] = useState(false)
+function InvoiceRow({ invoice, onUpdate, forceOpen = false }: { invoice: Invoice; onUpdate: () => void; forceOpen?: boolean }) {
+  const [expanded, setExpanded] = useState(forceOpen)
+  useEffect(() => { if (forceOpen) setExpanded(true) }, [forceOpen])
   const [updating, setUpdating] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
@@ -304,7 +306,12 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
   }
 
   return (
-    <div className={`bg-card border rounded-xl overflow-hidden transition-colors ${overdue ? "border-red-500/30" : "border-border"}`}>
+    <div
+      id={`invoice-row-${invoice.id}`}
+      className={`bg-card border rounded-xl overflow-hidden transition-colors ${
+        overdue ? "border-red-500/30" : "border-border"
+      } ${forceOpen ? "ring-2 ring-primary/40 border-primary/60" : ""}`}
+    >
       <div
         className="flex items-center gap-4 px-5 py-4 cursor-pointer hover:bg-secondary/20"
         onClick={() => setExpanded(e => !e)}
@@ -447,6 +454,7 @@ function InvoiceRow({ invoice, onUpdate }: { invoice: Invoice; onUpdate: () => v
 export function InvoicesView() {
   const searchParams = useSearchParams()
   const statusParam = searchParams.get("status")
+  const deepLinkId = searchParams.get("id")
   const invoiceStatusFilters = new Set(["all", "draft", "sent", "overdue", "paid"])
   const safeStatus = statusParam && invoiceStatusFilters.has(statusParam) ? statusParam : "all"
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -454,26 +462,63 @@ export function InvoicesView() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState(safeStatus)
   const [showNew, setShowNew] = useState(false)
+  const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
+  const [deepLinkFailed, setDeepLinkFailed] = useState(false)
+  const deepLinkHandled = useRef<string | null>(null)
+  const loadGeneration = useRef(0)
 
   useEffect(() => {
     setFilter(statusParam && invoiceStatusFilters.has(statusParam) ? statusParam : "all")
   }, [statusParam])
 
   const fetchInvoices = useCallback(async () => {
+    const generation = ++loadGeneration.current
     try {
-      const params = filter !== "all" ? `?status=${filter}` : ""
-      const res = await fetch(`/api/invoices${params}`)
-      const data = await res.json()
-      setInvoices(data.invoices || [])
-      if (data.summary) setSummary(data.summary)
+      let summaryPayload: Summary | null = null
+      const request: typeof fetch = async (input, init) => {
+        const response = await fetch(input, init)
+        const url = String(input)
+        if (response.ok && url.includes('/api/invoices') && !url.includes('id=')) {
+          const clone = response.clone()
+          try {
+            const body = await clone.json()
+            if (body?.summary) summaryPayload = body.summary
+          } catch { /* ignore non-JSON */ }
+        }
+        return response
+      }
+      const result = await loadInvoicesWorkspace(request, { status: filter, exactId: deepLinkId })
+      if (generation !== loadGeneration.current) return
+      setInvoices(result.list as Invoice[])
+      if (summaryPayload) setSummary(summaryPayload)
+      if (deepLinkId && result.exactFailed) {
+        setDeepLinkFailed(true)
+        setDeepLinkMiss("Could not confirm that invoice. Retry, or clear the link and browse the list.")
+      } else if (deepLinkId && result.exactMissing) {
+        setDeepLinkFailed(false)
+        setDeepLinkMiss("That invoice is no longer available.")
+      } else {
+        setDeepLinkFailed(false)
+        setDeepLinkMiss(null)
+      }
     } catch {
-      // silent
+      if (generation !== loadGeneration.current) return
+      setDeepLinkMiss("Could not load invoices.")
     } finally {
-      setLoading(false)
+      if (generation === loadGeneration.current) setLoading(false)
     }
-  }, [filter])
+  }, [filter, deepLinkId])
 
   useEffect(() => { fetchInvoices() }, [fetchInvoices])
+
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (!invoices.some(inv => inv.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    requestAnimationFrame(() => {
+      document.getElementById(`invoice-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+    })
+  }, [deepLinkId, invoices])
 
   const FILTERS = [
     { id: "all", label: "All" },
@@ -531,6 +576,15 @@ export function InvoicesView() {
         </div>
       )}
 
+      {deepLinkMiss && (
+        <div role="status" className="text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground flex items-center justify-between gap-3">
+          <span>{deepLinkMiss}</span>
+          {deepLinkFailed && (
+            <button type="button" onClick={fetchInvoices} className="underline text-primary shrink-0">Retry</button>
+          )}
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex gap-2 flex-wrap">
         {FILTERS.map(f => (
@@ -562,7 +616,7 @@ export function InvoicesView() {
       ) : (
         <div className="space-y-3">
           {invoices.map(inv => (
-            <InvoiceRow key={inv.id} invoice={inv} onUpdate={fetchInvoices} />
+            <InvoiceRow key={inv.id} invoice={inv} onUpdate={fetchInvoices} forceOpen={deepLinkId === inv.id} />
           ))}
         </div>
       )}
