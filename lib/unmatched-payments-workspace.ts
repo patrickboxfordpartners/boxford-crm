@@ -1,4 +1,5 @@
-import { loadExactListRecord } from '@/lib/exact-list-record'
+// Relative with .ts (not @/) so the plain-node unit suite can import this module.
+import { loadExactListRecord } from './exact-list-record.ts'
 
 export type UnmatchedPaymentRecord = {
   id: string

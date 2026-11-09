@@ -19,7 +19,8 @@
     "eval:tasks": "npx promptfoo@latest eval -c evals/task-extractor.yaml",
     "eval": "npm run eval:tasks",
     "test:ask-sql": "node --experimental-strip-types --test tests/unit/ask-sql.test.ts",
-    "test:attention-display": "node --experimental-strip-types --test tests/attention-display.test.ts"
+    "test:attention-display": "node --experimental-strip-types --test tests/attention-display.test.ts",
+    "test:exact-list-record": "node --experimental-strip-types --test tests/exact-list-record.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.95.2",

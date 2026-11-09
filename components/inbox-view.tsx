@@ -152,10 +152,13 @@ function InboxViewInner() {
           setDeepLinkMiss("That inbox item is no longer available.")
           return
         }
+        // Upsert only, and leave deepLinkHandled unset: the upsert gives `inbox`
+        // a new identity, so this effect re-runs, takes the `match` branch above,
+        // and that branch marks handled, expands, and scrolls the row into view.
+        // Scrolling here would race the render, and setting the ref here would
+        // skip the match branch entirely — the fetched row (often a handled one
+        // below a long unhandled list) would stay off-screen.
         upsertLocalInbox(mapInboxItem(data.item))
-        deepLinkHandled.current = deepLinkId
-        setDeepLinkMiss(null)
-        setExpandedId(deepLinkId)
       })
       .catch(() => {
         if (cancelled || generation !== exactFetchGen.current) return

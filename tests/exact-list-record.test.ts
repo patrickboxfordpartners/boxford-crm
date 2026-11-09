@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadExactListRecord } from '../lib/exact-list-record'
-import { loadUnmatchedPaymentsWorkspace } from '../lib/unmatched-payments-workspace'
+import { loadExactListRecord } from '../lib/exact-list-record.ts'
+import { loadUnmatchedPaymentsWorkspace } from '../lib/unmatched-payments-workspace.ts'
 
 function mock(responses: Array<{ status?: number; body: unknown }>) {
   const urls: string[] = []
@@ -72,4 +72,47 @@ test('encodes exact identifiers', async () => {
   ])
   await loadUnmatchedPaymentsWorkspace(m.request, 'id&other=1')
   assert.equal(m.urls[1], '/api/stripe/unmatched?id=id%26other%3D1')
+})
+
+test('flags a server-error exact lookup as failed, not missing, keeping the list', async () => {
+  const m = mock([
+    { body: { payments: [{ id: 'kept', contact_id: null }] } },
+    { status: 500, body: { error: 'boom' } },
+  ])
+  const result = await loadUnmatchedPaymentsWorkspace(m.request, 'gone')
+  assert.deepEqual(result.list.map(row => row.id), ['kept'])
+  assert.equal(result.exact, null)
+  assert.equal(result.exactMissing, false)
+  assert.equal(result.exactFailed, true)
+})
+
+test('flags a lost connection on the exact lookup as failed, keeping the list', async () => {
+  const calls: string[] = []
+  const request = (async (input: RequestInfo | URL) => {
+    calls.push(String(input))
+    if (calls.length === 1) {
+      return new Response(JSON.stringify({ payments: [{ id: 'kept', contact_id: null }] }), { status: 200 })
+    }
+    throw new Error('connection lost')
+  }) as typeof fetch
+  const result = await loadUnmatchedPaymentsWorkspace(request, 'gone')
+  assert.deepEqual(result.list.map(row => row.id), ['kept'])
+  assert.equal(result.exact, null)
+  assert.equal(result.exactMissing, false)
+  assert.equal(result.exactFailed, true)
+})
+
+test('clears exactFailed when a retry finds the record', async () => {
+  const m = mock([
+    { body: { payments: [] } },
+    { status: 500, body: { error: 'boom' } },
+    { body: { payments: [] } },
+    { body: { payment: { id: 'late', contact_id: null } } },
+  ])
+  const failed = await loadUnmatchedPaymentsWorkspace(m.request, 'late')
+  assert.equal(failed.exactFailed, true)
+  const retried = await loadUnmatchedPaymentsWorkspace(m.request, 'late')
+  assert.equal(retried.exact?.id, 'late')
+  assert.equal(retried.exactMissing, false)
+  assert.equal(retried.exactFailed, false)
 })

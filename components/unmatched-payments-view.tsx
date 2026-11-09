@@ -196,6 +196,7 @@ function UnmatchedPaymentsViewInner() {
   const [payments, setPayments] = useState<UnmatchedPayment[]>([])
   const [loading, setLoading] = useState(true)
   const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
+  const [deepLinkFailed, setDeepLinkFailed] = useState(false)
   const loadGeneration = useRef(0)
 
   async function fetchPayments() {
@@ -204,11 +205,20 @@ function UnmatchedPaymentsViewInner() {
       const result = await loadUnmatchedPaymentsWorkspace(fetch, deepLinkId)
       if (generation !== loadGeneration.current) return
       setPayments(result.list)
-      if (deepLinkId && result.exactMissing) {
+      if (deepLinkId && result.exactFailed) {
+        // The list loaded; only the exact lookup failed. Keep the list and
+        // explain what happened instead of silently showing a capped list
+        // without the linked payment.
+        setDeepLinkFailed(true)
+        setDeepLinkMiss("Could not confirm that payment. It may still be below the list cap — retry, or scroll the list below.")
+      } else if (deepLinkId && result.exactMissing) {
+        setDeepLinkFailed(false)
         setDeepLinkMiss("That payment is no longer available. It may already be assigned or removed.")
       } else if (deepLinkId && result.exact?.contact_id) {
+        setDeepLinkFailed(false)
         setDeepLinkMiss("This payment is already assigned to a contact. It is shown for the deep link only.")
       } else {
+        setDeepLinkFailed(false)
         setDeepLinkMiss(null)
       }
     } catch {
@@ -265,8 +275,16 @@ function UnmatchedPaymentsViewInner() {
       </div>
 
       {deepLinkMiss && (
-        <div role="status" className="text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
-          {deepLinkMiss}
+        <div role="status" className="text-sm rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground flex items-center gap-2 flex-wrap">
+          <span className="flex-1 min-w-[14rem]">{deepLinkMiss}</span>
+          {deepLinkFailed && (
+            <button
+              onClick={() => { setLoading(true); fetchPayments() }}
+              className="text-xs font-medium text-amber-600 hover:text-amber-500 underline underline-offset-2 shrink-0"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
 
