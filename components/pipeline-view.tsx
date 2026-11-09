@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, type KeyboardEvent } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AiModeBadge } from "@/components/ai-mode-badge"
 import {
@@ -20,7 +20,8 @@ import { CSS } from "@dnd-kit/utilities"
 import { useCRM, type PipelineItem, type Workspace } from "@/lib/crm-context"
 import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
-import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus, User, Clock, ExternalLink, LayoutGrid, List } from "lucide-react"
+import { Kanban, Calendar, DollarSign, Plus, X, ChevronDown, Star, FileText, ChevronRight, Users, Search, Loader2, CalendarPlus, User, Clock, ExternalLink, LayoutGrid, List, ArrowUpDown } from "lucide-react"
+import { nextPipelineTableSort, sortPipelineTableRows, type PipelineTableSortField, type PipelineTableSortDir } from "@/lib/pipeline-table-sort"
 
 const STAGE_LABELS: Record<string, string> = {
   lead:         "Lead",
@@ -1570,21 +1571,69 @@ function PipelineTable({
   selectedId?: string | null
 }) {
   const { movePipelineItem } = useCRM()
-  const rows = pipeline
-    .filter(p => p.workspace === workspace)
-    .slice()
-    .sort((a, b) => {
-      const stageOrder = Object.keys(STAGE_LABELS)
-      const si = stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage)
-      if (si !== 0) return si
-      return (b.dealValue || 0) - (a.dealValue || 0)
-    })
-  const contactIds = rows.map(r => r.contactId).filter(Boolean)
+  const stages = Object.keys(STAGE_LABELS)
+  const [sortBy, setSortBy] = useState<PipelineTableSortField>("stage")
+  const [sortDir, setSortDir] = useState<PipelineTableSortDir>("asc")
+  const [stageFilter, setStageFilter] = useState<string>("all")
+  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
+  const stageFilterAllRef = useRef<HTMLButtonElement | null>(null)
+
+  const workspaceRows = pipeline.filter(p => p.workspace === workspace)
+  const filtered = stageFilter === "all"
+    ? workspaceRows
+    : workspaceRows.filter(p => p.stage === stageFilter)
+  const contactIds = filtered.map(r => r.contactId).filter(Boolean)
   const lastTouchMap = useLastTouch(contactIds)
+  const lastTouchByDeal: Record<string, string | undefined> = {}
+  for (const item of filtered) {
+    lastTouchByDeal[item.id] = lastTouchMap[item.contactId] || item.lastTouch || undefined
+  }
+  const rows = sortPipelineTableRows(filtered, sortBy, sortDir, stages, lastTouchByDeal)
+
+  function toggleSort(field: PipelineTableSortField) {
+    const next = nextPipelineTableSort(sortBy, sortDir, field)
+    setSortBy(next.field)
+    setSortDir(next.dir)
+  }
+
+  function focusRow(id: string) {
+    rowRefs.current[id]?.focus()
+  }
+
+  function onRowKeyDown(e: KeyboardEvent<HTMLTableRowElement>, index: number, item: PipelineItem) {
+    if (e.target !== e.currentTarget) return
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault()
+      onSelect(item)
+      return
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault()
+      const next = rows[index + 1]
+      if (next) focusRow(next.id)
+      return
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault()
+      const prev = rows[index - 1]
+      if (prev) focusRow(prev.id)
+      return
+    }
+    if (e.key === "Home") {
+      e.preventDefault()
+      if (rows[0]) focusRow(rows[0].id)
+      return
+    }
+    if (e.key === "End") {
+      e.preventDefault()
+      const last = rows[rows.length - 1]
+      if (last) focusRow(last.id)
+    }
+  }
 
   // Deep-link open/close is owned by PipelineView so row click + ?id= do not toggle-fight.
 
-  if (rows.length === 0) {
+  if (workspaceRows.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
         <Kanban className="h-8 w-8 text-muted-foreground" />
@@ -1593,43 +1642,91 @@ function PipelineTable({
     )
   }
 
-  const stages = Object.keys(STAGE_LABELS)
+  const sortLabel = (field: PipelineTableSortField, label: string) => (
+    <button
+      type="button"
+      aria-label={`Sort by ${label}${sortBy === field ? `, currently ${sortDir}ending` : ""}`}
+      className="inline-flex items-center gap-1 hover:text-foreground"
+      onClick={() => toggleSort(field)}
+    >
+      {label} <ArrowUpDown className="h-3 w-3" aria-hidden />
+    </button>
+  )
 
   return (
-    <div className="flex-1 overflow-auto">
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-card z-10 border-b border-border">
-          <tr>
-            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 sm:px-4 py-2.5">Deal</th>
-            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5">Stage</th>
-            <th className="text-right text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5 hidden sm:table-cell">Value</th>
-            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5">Next action</th>
-            <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5 hidden md:table-cell">Last touch</th>
-            <th className="w-8" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(item => {
-            const lastAt = lastTouchMap[item.contactId]
-            const rot = rotCardClass(lastAt, item.lastTouch)
-            return (
-              <tr
-                key={item.id}
-                onClick={() => onSelect(item)}
-                tabIndex={0}
-                aria-label={`Open deal ${item.contactName}`}
-                onKeyDown={e => {
-                  if (e.target !== e.currentTarget) return
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    onSelect(item)
-                  }
-                }}
-                className={`border-b border-border cursor-pointer hover:bg-secondary/40 ${
-                  selectedId === item.id ? "bg-primary/5 ring-1 ring-inset ring-primary/20" : ""
-                } ${rot}`}
-              >
-                <td className="px-3 sm:px-4 py-2.5">
+    <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="px-3 sm:px-4 py-2 border-b border-border/60 bg-card/60 flex items-center gap-1.5 overflow-x-auto">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0 mr-1">Stage</span>
+        <button
+          ref={stageFilterAllRef}
+          type="button"
+          aria-pressed={stageFilter === "all"}
+          onClick={() => setStageFilter("all")}
+          className={`shrink-0 px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
+            stageFilter === "all" ? "bg-primary/10 text-primary ring-1 ring-primary/30" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+          }`}
+        >
+          All
+        </button>
+        {stages.map(stage => (
+          <button
+            key={stage}
+            type="button"
+            aria-pressed={stageFilter === stage}
+            onClick={() => setStageFilter(stage)}
+            className={`shrink-0 px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider ${
+              stageFilter === stage ? "bg-primary/10 text-primary ring-1 ring-primary/30" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            }`}
+          >
+            {STAGE_LABELS[stage]}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-auto">
+        {rows.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-center">
+            <p className="text-sm text-muted-foreground">No {STAGE_LABELS[stageFilter] || stageFilter} deals in {workspace}.</p>
+            <button type="button" className="text-xs text-primary underline" onClick={() => setStageFilter("all")}>Clear stage filter</button>
+          </div>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-card z-10 border-b border-border">
+              <tr>
+                <th scope="col" aria-sort={sortBy === "deal" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 sm:px-4 py-2.5">
+                  {sortLabel("deal", "Deal")}
+                </th>
+                <th scope="col" aria-sort={sortBy === "stage" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5">
+                  {sortLabel("stage", "Stage")}
+                </th>
+                <th scope="col" aria-sort={sortBy === "value" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="text-right text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5 hidden sm:table-cell">
+                  {sortLabel("value", "Value")}
+                </th>
+                <th scope="col" aria-sort={sortBy === "nextAction" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5">
+                  {sortLabel("nextAction", "Next action")}
+                </th>
+                <th scope="col" aria-sort={sortBy === "lastTouch" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2.5 hidden md:table-cell">
+                  {sortLabel("lastTouch", "Last touch")}
+                </th>
+                <th className="w-8" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item, index) => {
+                const lastAt = lastTouchMap[item.contactId]
+                const rot = rotCardClass(lastAt, item.lastTouch)
+                return (
+                  <tr
+                    key={item.id}
+                    ref={el => { rowRefs.current[item.id] = el }}
+                    onClick={() => onSelect(item)}
+                    tabIndex={0}
+                    aria-label={`Open deal ${item.contactName}`}
+                    onKeyDown={e => onRowKeyDown(e, index, item)}
+                    className={`border-b border-border cursor-pointer hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${
+                      selectedId === item.id ? "bg-primary/5 ring-1 ring-inset ring-primary/20" : ""
+                    } ${rot}`}
+                  >
+<td className="px-3 sm:px-4 py-2.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <CompanyLogo
                       domain={extractDomain(
@@ -1653,7 +1750,20 @@ function PipelineTable({
                     value={item.stage}
                     aria-label={`Stage for ${item.contactName}`}
                     onChange={async e => {
-                      await movePipelineItem(item.id, e.target.value)
+                      const nextStage = e.target.value
+                      const leavesFilter = stageFilter !== "all" && nextStage !== stageFilter
+                      const fallbackId = leavesFilter
+                        ? (rows[index + 1]?.id || rows[index - 1]?.id || null)
+                        : null
+                      await movePipelineItem(item.id, nextStage)
+                      if (!leavesFilter) return
+                      requestAnimationFrame(() => {
+                        if (fallbackId && rowRefs.current[fallbackId]) {
+                          focusRow(fallbackId)
+                        } else {
+                          stageFilterAllRef.current?.focus()
+                        }
+                      })
                     }}
                     className="max-w-[8.5rem] px-2 py-1 text-[11px] rounded-md bg-secondary/60 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   >
@@ -1677,8 +1787,10 @@ function PipelineTable({
               </tr>
             )
           })}
-        </tbody>
-      </table>
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   )
 }

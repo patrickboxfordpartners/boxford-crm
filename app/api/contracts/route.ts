@@ -14,11 +14,14 @@ export async function GET(request: Request) {
   const contactId = searchParams.get('contact_id')
 
   if (id) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
+    }
     const rows = await sql`
       SELECT c.*, ct.name AS contact_name, ct.email AS contact_email, ct.company AS contact_company
       FROM contracts c
       LEFT JOIN contacts ct ON ct.id = c.contact_id
-      WHERE c.id = ${id}
+      WHERE c.id = ${id}::uuid
       LIMIT 1
     `
     if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })
