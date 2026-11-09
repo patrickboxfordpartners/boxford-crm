@@ -430,14 +430,20 @@ export function ContractsView() {
     }
   }
 
+  // Reveal the deep-linked row only after loading has finished and the row is
+  // rendered: changing ?id= refires load(), which flips loading=true and hides
+  // the rows for a commit. Latching before the rows return would spend the one
+  // scroll attempt on the loading state, and the handled check would then skip
+  // every later attempt — the linked contract would stay off-screen.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (loading) return
     if (!contracts.some(c => c.id === deepLinkId)) return
     deepLinkHandled.current = deepLinkId
     requestAnimationFrame(() => {
       document.getElementById(`contract-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
     })
-  }, [deepLinkId, contracts])
+  }, [deepLinkId, contracts, loading])
 
   async function handleStatusChange(id: string, status: string) {
     const res = await fetch("/api/contracts", {

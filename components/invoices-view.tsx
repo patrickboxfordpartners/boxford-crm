@@ -511,14 +511,19 @@ export function InvoicesView() {
 
   useEffect(() => { fetchInvoices() }, [fetchInvoices])
 
+  // Reveal the deep-linked row only after loading has finished and the row is
+  // rendered: changing ?id= refires fetchInvoices, which hides the rows for a
+  // commit. Latching during that window would spend the one scroll attempt on
+  // the loading state; wait for the refreshed list instead.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (loading) return
     if (!invoices.some(inv => inv.id === deepLinkId)) return
     deepLinkHandled.current = deepLinkId
     requestAnimationFrame(() => {
       document.getElementById(`invoice-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
     })
-  }, [deepLinkId, invoices])
+  }, [deepLinkId, invoices, loading])
 
   const FILTERS = [
     { id: "all", label: "All" },
