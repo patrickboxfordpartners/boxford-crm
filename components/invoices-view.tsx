@@ -465,6 +465,7 @@ export function InvoicesView() {
   const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
   const [deepLinkFailed, setDeepLinkFailed] = useState(false)
   const deepLinkHandled = useRef<string | null>(null)
+  const loadInFlight = useRef(false)
   const loadGeneration = useRef(0)
 
   useEffect(() => {
@@ -473,6 +474,13 @@ export function InvoicesView() {
 
   const fetchInvoices = useCallback(async () => {
     const generation = ++loadGeneration.current
+    // Ref, not state: effects reading `loading` from the render closure see it
+    // one commit late, which is exactly the stale-false window that let the
+    // reveal effect below latch during an in-flight refetch. `loading` stays
+    // put during refetches on purpose: flipping it here would unmount every
+    // InvoiceRow, closing manually expanded rows and hiding the payment link
+    // of an invoice just sent. Only the initial load shows the loading branch.
+    loadInFlight.current = true
     try {
       let summaryPayload: Summary | null = null
       const request: typeof fetch = async (input, init) => {
@@ -505,19 +513,25 @@ export function InvoicesView() {
       if (generation !== loadGeneration.current) return
       setDeepLinkMiss("Could not load invoices.")
     } finally {
-      if (generation === loadGeneration.current) setLoading(false)
+      if (generation === loadGeneration.current) {
+        setLoading(false)
+        loadInFlight.current = false
+      }
     }
   }, [filter, deepLinkId])
 
   useEffect(() => { fetchInvoices() }, [fetchInvoices])
 
-  // Reveal the deep-linked row only after loading has finished and the row is
-  // rendered: changing ?id= refires fetchInvoices, which hides the rows for a
-  // commit. Latching during that window would spend the one scroll attempt on
-  // the loading state; wait for the refreshed list instead.
+  // Reveal the deep-linked row only once a settled list actually contains it.
+  // A refetch triggered by a new ?id= runs while rows stay mounted, so
+  // `loading` from the render closure is false and `invoices` is the old
+  // list — neither can be trusted to say "the row is rendered".
+  // The in-flight ref is set synchronously by fetchInvoices and cleared in
+  // its finally, so this effect holds the latch until the fresh list
+  // commits, then scrolls the rendered row exactly once.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
-    if (loading) return
+    if (loadInFlight.current) return
     if (!invoices.some(inv => inv.id === deepLinkId)) return
     deepLinkHandled.current = deepLinkId
     requestAnimationFrame(() => {
