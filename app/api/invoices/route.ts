@@ -15,6 +15,9 @@ export async function GET(request: NextRequest) {
   const contact_id = searchParams.get('contact_id')
 
   if (id) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
+    }
     const rows = await sql`
       SELECT
         i.*,
@@ -23,7 +26,7 @@ export async function GET(request: NextRequest) {
         c.company AS contact_company
       FROM invoices i
       LEFT JOIN contacts c ON c.id = i.contact_id
-      WHERE i.id = ${id}
+      WHERE i.id = ${id}::uuid
       LIMIT 1
     `
     if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })

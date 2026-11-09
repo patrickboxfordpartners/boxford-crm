@@ -511,6 +511,7 @@ export function InvoicesView() {
       }
     } catch {
       if (generation !== loadGeneration.current) return
+      setDeepLinkFailed(true)
       setDeepLinkMiss("Could not load invoices.")
     } finally {
       if (generation === loadGeneration.current) {

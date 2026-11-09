@@ -154,3 +154,16 @@ test('invoice exact lookup failure is inconclusive and keeps the filtered list',
   assert.equal(result.exactFailed, true)
   assert.equal(result.exactMissing, false)
 })
+
+
+test("invoice status 'all' is not sent as a filter; contactId is encoded when provided", async () => {
+  const m = mock([{ body: { invoices: [] } }])
+  await loadInvoicesWorkspace(m.request, { status: 'all', contactId: 'c&x=1', exactId: null })
+  assert.deepEqual(m.urls, ['/api/invoices?contact_id=c%26x%3D1'])
+})
+
+test('contract contactId and status compose into the list URL', async () => {
+  const m = mock([{ body: { contracts: [] } }])
+  await loadContractsWorkspace(m.request, { status: 'sent', contactId: 'abc', exactId: null })
+  assert.deepEqual(m.urls, ['/api/contracts?status=sent&contact_id=abc'])
+})
