@@ -145,7 +145,12 @@ function InboxViewInner() {
     let cancelled = false
     fetch(`/api/inbox?id=${encodeURIComponent(deepLinkId)}`)
       .then(async response => {
+        // If the reveal effect already opened this link (list arrived while the
+        // lookup was in flight), ignore the late response entirely: an error
+        // would resurrect the failure banner, and a success upsert could
+        // overwrite a newer handled/fields value with the older exact snapshot.
         if (cancelled || generation !== exactFetchGen.current) return
+        if (deepLinkHandled.current === deepLinkId) return
         if (response.status === 404) {
           setDeepLinkMiss("That inbox item is no longer available.")
           return
@@ -156,6 +161,7 @@ function InboxViewInner() {
         }
         const data = await response.json()
         if (cancelled || generation !== exactFetchGen.current) return
+        if (deepLinkHandled.current === deepLinkId) return
         if (!data?.item || data.item.id !== deepLinkId) {
           setDeepLinkMiss("That inbox item is no longer available.")
           return
@@ -170,6 +176,7 @@ function InboxViewInner() {
       })
       .catch(() => {
         if (cancelled || generation !== exactFetchGen.current) return
+        if (deepLinkHandled.current === deepLinkId) return
         setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
       })
     return () => { cancelled = true }

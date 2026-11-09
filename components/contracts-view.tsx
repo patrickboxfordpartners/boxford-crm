@@ -1,9 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { FileText, Plus, ExternalLink, ChevronDown, ChevronUp, Send, CheckCircle, XCircle, Clock } from "lucide-react"
+import { loadContractsWorkspace } from "@/lib/contracts-workspace"
 
 interface Recipient {
   email: string
@@ -75,12 +76,14 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
-function ContractRow({ contract, onStatusChange, onDelete }: {
+function ContractRow({ contract, onStatusChange, onDelete, forceOpen = false }: {
   contract: Contract
   onStatusChange: (id: string, status: string) => void
   onDelete: (id: string) => void
+  forceOpen?: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(forceOpen)
+  useEffect(() => { if (forceOpen) setExpanded(true) }, [forceOpen])
 
   const statusActions: Record<string, { label: string; next: string; icon: React.ReactNode }[]> = {
     draft:  [{ label: "Mark Sent", next: "sent", icon: <Send className="h-3 w-3" /> }],
@@ -94,7 +97,12 @@ function ContractRow({ contract, onStatusChange, onDelete }: {
   const actions = statusActions[contract.status] ?? []
 
   return (
-    <div className="rounded-lg border border-border bg-card overflow-hidden">
+    <div
+      id={`contract-row-${contract.id}`}
+      className={`rounded-lg border bg-card overflow-hidden ${
+        forceOpen ? "border-primary/60 ring-2 ring-primary/40" : "border-border"
+      }`}
+    >
       <div
         className="flex items-center gap-4 p-4 cursor-pointer hover:bg-gray-50"
         onClick={() => setExpanded(e => !e)}
@@ -357,6 +365,7 @@ const CONTRACT_STATUS_FILTERS = new Set(["", "draft", "sent", "signed", "complet
 export function ContractsView() {
   const searchParams = useSearchParams()
   const statusParam = searchParams.get("status") || ""
+  const deepLinkId = searchParams.get("id")
   const safeStatus = CONTRACT_STATUS_FILTERS.has(statusParam) ? statusParam : ""
   const [contracts, setContracts] = useState<Contract[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -364,6 +373,10 @@ export function ContractsView() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(false)
+  const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
+  const [deepLinkFailed, setDeepLinkFailed] = useState(false)
+  const deepLinkHandled = useRef<string | null>(null)
+  const loadGeneration = useRef(0)
 
   useEffect(() => {
     setFilter(CONTRACT_STATUS_FILTERS.has(statusParam) ? statusParam : "")
@@ -371,25 +384,66 @@ export function ContractsView() {
 
   useEffect(() => {
     load()
-  }, [filter])
+  }, [filter, deepLinkId])
 
   async function load() {
+    const generation = ++loadGeneration.current
     setLoading(true)
     setLoadError(null)
     try {
-      const qs = filter ? `?status=${filter}` : ""
-      const res = await fetch(`/api/contracts${qs}`)
-      if (!res.ok) throw new Error("Failed to load contracts")
-      const d = await res.json()
-      setContracts(d.contracts || [])
-      if (d.summary) setSummary(d.summary)
+      let summaryPayload: Summary | null = null
+      const request: typeof fetch = async (input, init) => {
+        const response = await fetch(input, init)
+        const url = String(input)
+        if (response.ok && url.includes('/api/contracts') && !url.includes('id=')) {
+          const clone = response.clone()
+          try {
+            const body = await clone.json()
+            if (body?.summary) summaryPayload = body.summary
+          } catch { /* ignore */ }
+        }
+        return response
+      }
+      const result = await loadContractsWorkspace(request, {
+        status: filter || null,
+        exactId: deepLinkId,
+      })
+      if (generation !== loadGeneration.current) return
+      setContracts(result.list as Contract[])
+      if (summaryPayload) setSummary(summaryPayload)
+      if (deepLinkId && result.exactFailed) {
+        setDeepLinkFailed(true)
+        setDeepLinkMiss("Could not confirm that contract. Retry, or clear the link and browse the list.")
+      } else if (deepLinkId && result.exactMissing) {
+        setDeepLinkFailed(false)
+        setDeepLinkMiss("That contract is no longer available.")
+      } else {
+        setDeepLinkFailed(false)
+        setDeepLinkMiss(null)
+      }
     } catch {
+      if (generation !== loadGeneration.current) return
       setLoadError("Could not load contracts. Retry or open Money desk.")
       setContracts([])
     } finally {
-      setLoading(false)
+      if (generation === loadGeneration.current) setLoading(false)
     }
   }
+
+  // Reveal the deep-linked row only after loading has finished and the row is
+  // rendered: changing ?id= refires load(), which flips loading=true and hides
+  // the rows for a commit. Latching before the rows return would spend the one
+  // scroll attempt on the loading state, and the handled check would then skip
+  // every later attempt — the linked contract would stay off-screen.
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
+    if (loading) return
+    if (!contracts.some(c => c.id === deepLinkId)) return
+    deepLinkHandled.current = deepLinkId
+    requestAnimationFrame(() => {
+      document.getElementById(`contract-row-${deepLinkId}`)?.scrollIntoView({ block: "center" })
+    })
+  }, [deepLinkId, contracts, loading])
 
   async function handleStatusChange(id: string, status: string) {
     const res = await fetch("/api/contracts", {
@@ -451,6 +505,15 @@ export function ContractsView() {
         </div>
       )}
 
+      {deepLinkMiss && (
+        <div role="status" className="rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground flex items-center justify-between gap-3">
+          <span>{deepLinkMiss}</span>
+          {deepLinkFailed && (
+            <button type="button" onClick={load} className="underline text-primary shrink-0">Retry</button>
+          )}
+        </div>
+      )}
+
       <div className="flex gap-1 border-b border-border">
         {FILTER_TABS.map(tab => (
           <button
@@ -483,6 +546,7 @@ export function ContractsView() {
               contract={c}
               onStatusChange={handleStatusChange}
               onDelete={handleDelete}
+              forceOpen={deepLinkId === c.id}
             />
           ))}
         </div>

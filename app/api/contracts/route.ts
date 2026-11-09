@@ -9,8 +9,21 @@ export async function GET(request: Request) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
+  const id = searchParams.get('id')
   const status = searchParams.get('status')
   const contactId = searchParams.get('contact_id')
+
+  if (id) {
+    const rows = await sql`
+      SELECT c.*, ct.name AS contact_name, ct.email AS contact_email, ct.company AS contact_company
+      FROM contracts c
+      LEFT JOIN contacts ct ON ct.id = c.contact_id
+      WHERE c.id = ${id}
+      LIMIT 1
+    `
+    if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json({ contract: rows[0] })
+  }
 
   let rows
   if (status && contactId) {
