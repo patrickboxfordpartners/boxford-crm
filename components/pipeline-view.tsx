@@ -1577,6 +1577,11 @@ function PipelineTable({
   const [stageFilter, setStageFilter] = useState<string>("all")
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
   const stageFilterAllRef = useRef<HTMLButtonElement | null>(null)
+  // Latest filter/workspace, read after an async stage save to skip stale focus moves.
+  const stageFilterRef = useRef(stageFilter)
+  stageFilterRef.current = stageFilter
+  const workspaceRef = useRef(workspace)
+  workspaceRef.current = workspace
 
   const workspaceRows = pipeline.filter(p => p.workspace === workspace)
   const filtered = stageFilter === "all"
@@ -1750,14 +1755,22 @@ function PipelineTable({
                     value={item.stage}
                     aria-label={`Stage for ${item.contactName}`}
                     onChange={async e => {
+                      const selectEl = e.currentTarget
                       const nextStage = e.target.value
+                      const filterAtChange = stageFilter
+                      const workspaceAtChange = workspace
                       const leavesFilter = stageFilter !== "all" && nextStage !== stageFilter
                       const fallbackId = leavesFilter
                         ? (rows[index + 1]?.id || rows[index - 1]?.id || null)
                         : null
                       await movePipelineItem(item.id, nextStage)
                       if (!leavesFilter) return
+                      // Skip if the user switched filter or workspace while the save was pending.
+                      if (stageFilterRef.current !== filterAtChange || workspaceRef.current !== workspaceAtChange) return
                       requestAnimationFrame(() => {
+                        // Only restore focus if it was lost with the removed row, not moved elsewhere by the user.
+                        const active = document.activeElement
+                        if (active && active !== document.body && active !== selectEl) return
                         if (fallbackId && rowRefs.current[fallbackId]) {
                           focusRow(fallbackId)
                         } else {
