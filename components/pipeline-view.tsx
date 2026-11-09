@@ -1576,6 +1576,7 @@ function PipelineTable({
   const [sortDir, setSortDir] = useState<PipelineTableSortDir>("asc")
   const [stageFilter, setStageFilter] = useState<string>("all")
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
+  const stageFilterAllRef = useRef<HTMLButtonElement | null>(null)
 
   const workspaceRows = pipeline.filter(p => p.workspace === workspace)
   const filtered = stageFilter === "all"
@@ -1657,6 +1658,7 @@ function PipelineTable({
       <div className="px-3 sm:px-4 py-2 border-b border-border/60 bg-card/60 flex items-center gap-1.5 overflow-x-auto">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0 mr-1">Stage</span>
         <button
+          ref={stageFilterAllRef}
           type="button"
           aria-pressed={stageFilter === "all"}
           onClick={() => setStageFilter("all")}
@@ -1748,7 +1750,20 @@ function PipelineTable({
                     value={item.stage}
                     aria-label={`Stage for ${item.contactName}`}
                     onChange={async e => {
-                      await movePipelineItem(item.id, e.target.value)
+                      const nextStage = e.target.value
+                      const leavesFilter = stageFilter !== "all" && nextStage !== stageFilter
+                      const fallbackId = leavesFilter
+                        ? (rows[index + 1]?.id || rows[index - 1]?.id || null)
+                        : null
+                      await movePipelineItem(item.id, nextStage)
+                      if (!leavesFilter) return
+                      requestAnimationFrame(() => {
+                        if (fallbackId && rowRefs.current[fallbackId]) {
+                          focusRow(fallbackId)
+                        } else {
+                          stageFilterAllRef.current?.focus()
+                        }
+                      })
                     }}
                     className="max-w-[8.5rem] px-2 py-1 text-[11px] rounded-md bg-secondary/60 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   >
