@@ -110,13 +110,18 @@ function InboxViewInner() {
   const searchParams = useSearchParams()
   const deepLinkId = searchParams.get("id")
   const deepLinkHandled = useRef<string | null>(null)
+  const deepLinkAttempted = useRef<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [deepLinkMiss, setDeepLinkMiss] = useState<string | null>(null)
   const exactFetchGen = useRef(0)
 
   // Deep-link from Today / Needs Attention: /inbox?id= — expand the clicked
   // item. If it is outside the currently loaded inbox (or still loading),
-  // fetch the exact record once and upsert it without wiping the list.
+  // fetch the exact record once per id and upsert it without wiping the list.
+  // Failures show the miss banner but do not latch: the attempt ref holds it
+  // to one fetch per id (so a changing `inbox` cannot loop refetches), and if
+  // the item later arrives in `inbox` (initial load, tab-focus reload), the
+  // match branch still expands and scrolls to it.
   useEffect(() => {
     if (!deepLinkId || deepLinkHandled.current === deepLinkId) return
     const match = inbox.find(item => item.id === deepLinkId)
@@ -130,25 +135,25 @@ function InboxViewInner() {
       return
     }
     if (crmLoading) return
+    if (deepLinkAttempted.current === deepLinkId) return
+    deepLinkAttempted.current = deepLinkId
+    setDeepLinkMiss(null)
     const generation = ++exactFetchGen.current
     let cancelled = false
     fetch(`/api/inbox?id=${encodeURIComponent(deepLinkId)}`)
       .then(async response => {
         if (cancelled || generation !== exactFetchGen.current) return
         if (response.status === 404) {
-          deepLinkHandled.current = deepLinkId
           setDeepLinkMiss("That inbox item is no longer available.")
           return
         }
         if (!response.ok) {
-          deepLinkHandled.current = deepLinkId
           setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
           return
         }
         const data = await response.json()
         if (cancelled || generation !== exactFetchGen.current) return
         if (!data?.item || data.item.id !== deepLinkId) {
-          deepLinkHandled.current = deepLinkId
           setDeepLinkMiss("That inbox item is no longer available.")
           return
         }
@@ -162,7 +167,6 @@ function InboxViewInner() {
       })
       .catch(() => {
         if (cancelled || generation !== exactFetchGen.current) return
-        deepLinkHandled.current = deepLinkId
         setDeepLinkMiss("Could not open that inbox item. Retry from Today.")
       })
     return () => { cancelled = true }
