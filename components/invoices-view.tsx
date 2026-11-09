@@ -476,9 +476,11 @@ export function InvoicesView() {
     const generation = ++loadGeneration.current
     // Ref, not state: effects reading `loading` from the render closure see it
     // one commit late, which is exactly the stale-false window that let the
-    // reveal effect below latch during an in-flight refetch.
+    // reveal effect below latch during an in-flight refetch. `loading` stays
+    // put during refetches on purpose: flipping it here would unmount every
+    // InvoiceRow, closing manually expanded rows and hiding the payment link
+    // of an invoice just sent. Only the initial load shows the loading branch.
     loadInFlight.current = true
-    setLoading(true)
     try {
       let summaryPayload: Summary | null = null
       const request: typeof fetch = async (input, init) => {
@@ -521,9 +523,9 @@ export function InvoicesView() {
   useEffect(() => { fetchInvoices() }, [fetchInvoices])
 
   // Reveal the deep-linked row only once a settled list actually contains it.
-  // A refetch triggered by a new ?id= flips the loading branch before effects
-  // run, so `loading` from the render closure is stale-false and `invoices`
-  // is the old list — neither can be trusted to say "the row is rendered".
+  // A refetch triggered by a new ?id= runs while rows stay mounted, so
+  // `loading` from the render closure is false and `invoices` is the old
+  // list — neither can be trusted to say "the row is rendered".
   // The in-flight ref is set synchronously by fetchInvoices and cleared in
   // its finally, so this effect holds the latch until the fresh list
   // commits, then scrolls the rendered row exactly once.
