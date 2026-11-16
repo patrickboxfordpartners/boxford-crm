@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { notifySignup } from '@/lib/notify-signup'
 import { verifySecret } from '@/lib/auth-helpers'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 const IDEMPOTENCY_TTL_HOURS = 2;
 
@@ -9,6 +10,11 @@ const IDEMPOTENCY_TTL_HOURS = 2;
 // Inbound endpoint for mailBOXFORD sync, external forms, webhooks
 // Secured with INTEGRATION_API_KEY
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request)
+  const rl = checkRateLimit(`leads:${ip}`, { limit: 30, windowMs: 60_000 })
+  if (!rl.allowed) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
+  }
   const apiKey = request.headers.get('x-api-key')
   if (!verifySecret(apiKey, process.env.INTEGRATION_API_KEY)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

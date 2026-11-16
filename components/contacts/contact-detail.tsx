@@ -37,6 +37,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
   const { updateContact, addToPipeline, pipeline, tasks } = useCRM()
   const [proposalCount, setProposalCount] = useState<number | null>(null)
   const [imessageOpen, setImessageOpen] = useState(false)
+  const [activityFilter, setActivityFilter] = useState<'all' | 'call' | 'email' | 'sms' | 'note'>('all')
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [editValues, setEditValues] = useState({
@@ -711,26 +712,63 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
 
         {/* Activity Timeline */}
         <section className="space-y-3">
-          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Activity Timeline</h4>
-          {contact.activities.length === 0 ? (
-            <p className="text-xs text-muted-foreground/50 text-center py-4">No activities yet</p>
-          ) : (
-            <div className="space-y-3">
-              {contact.activities.map((activity, idx) => (
-                <div key={activity.id} className="flex gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className={`w-6 h-6 rounded-md flex items-center justify-center mt-0.5 shrink-0 ${
-                      activity.type === 'gravitas' ? 'bg-primary/15 text-primary' :
-                      activity.type === 'call'     ? 'bg-blue-500/15 text-blue-400' :
-                      activity.type === 'email'    ? 'bg-violet-500/15 text-violet-400' :
-                      activity.type === 'meeting'  ? 'bg-amber-500/15 text-amber-400' :
-                      activity.type === 'system'   ? 'bg-secondary text-muted-foreground' :
-                      'bg-secondary text-muted-foreground'
-                    }`}>
-                      <ActivityIcon type={activity.type} />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Activity Timeline</h4>
+            {contact.activities.length > 0 && (
+              <div className="flex items-center gap-1 flex-wrap">
+                {([
+                  { key: 'all', label: 'All' },
+                  { key: 'call', label: 'Calls' },
+                  { key: 'email', label: 'Emails' },
+                  { key: 'sms', label: 'SMS' },
+                  { key: 'note', label: 'Notes' },
+                ] as const).map(({ key, label }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={activityFilter === key}
+                    onClick={() => setActivityFilter(key)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors ${
+                      activityFilter === key
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-secondary/60 text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {(() => {
+            const filteredActivities = activityFilter === 'all'
+              ? contact.activities
+              : contact.activities.filter((a) => a.type === activityFilter)
+            if (filteredActivities.length === 0) {
+              return (
+                <p className="text-xs text-muted-foreground/50 text-center py-4">
+                  {contact.activities.length === 0 ? 'No activities yet' : `No ${activityFilter} activities`}
+                </p>
+              )
+            }
+            return (
+              <div className="space-y-3">
+                {filteredActivities.map((activity, idx) => (
+                  <div key={activity.id} className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <div className={`w-6 h-6 rounded-md flex items-center justify-center mt-0.5 shrink-0 ${
+                        activity.type === 'gravitas' ? 'bg-primary/15 text-primary' :
+                        activity.type === 'call'     ? 'bg-blue-500/15 text-blue-400' :
+                        activity.type === 'email'    ? 'bg-violet-500/15 text-violet-400' :
+                        activity.type === 'sms'      ? 'bg-sky-500/15 text-sky-400' :
+                        activity.type === 'meeting'  ? 'bg-amber-500/15 text-amber-400' :
+                        activity.type === 'system'   ? 'bg-secondary text-muted-foreground' :
+                        'bg-secondary text-muted-foreground'
+                      }`}>
+                        <ActivityIcon type={activity.type} />
+                      </div>
+                      {idx < filteredActivities.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
                     </div>
-                    {idx < contact.activities.length - 1 && <div className="w-px flex-1 bg-border mt-1" />}
-                  </div>
                   <div className="pb-3 flex-1">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className={`text-[10px] px-2 py-1 rounded-md font-semibold uppercase tracking-wider ${
@@ -769,7 +807,8 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
                 </div>
               ))}
             </div>
-          )}
+            )
+          })()}
         </section>
       </div>
 

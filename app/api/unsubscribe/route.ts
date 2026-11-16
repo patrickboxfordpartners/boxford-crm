@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { verifyUnsubscribeToken } from '@/lib/prospecting/compliance'
 import { suppressEmail } from '@/lib/prospecting/suppression'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -113,6 +114,11 @@ export async function GET(request: NextRequest) {
 // header) and the confirmation form above. Browsers get a page; mail clients and other services
 // (such as drip-engine forwarding an opt-out) get JSON.
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request)
+  const rl = checkRateLimit(`unsubscribe:${ip}`, { limit: 20, windowMs: 60_000 })
+  if (!rl.allowed) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
+  }
   const token = new URL(request.url).searchParams.get('t')
   const outcome = await processUnsubscribe(token, 'post')
   const wantsHtml = (request.headers.get('accept') ?? '').includes('text/html')

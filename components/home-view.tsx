@@ -190,17 +190,54 @@ export function HomeView() {
 
   const attentionFeed = (
     <>
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border shrink-0 flex-wrap">
         <div>
           <h2 className="text-sm font-semibold text-foreground">Needs Attention</h2>
           <p className="text-[11px] text-muted-foreground mt-0.5">Capped queue samples, not totals. Dates shown in Pacific time. Open a record to act; Ask is read-only.</p>
         </div>
-        {!loading && !error && totalCount > 0 && (
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-destructive/80 text-destructive-foreground tabular-nums">
-            {totalCount} shown
-          </span>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/contacts" className="px-2.5 py-1 rounded-md text-xs font-medium bg-secondary/70 hover:bg-secondary text-foreground transition-colors">
+            Contacts
+          </Link>
+          <Link href="/proposals" className="px-2.5 py-1 rounded-md text-xs font-medium bg-secondary/70 hover:bg-secondary text-foreground transition-colors">
+            Proposals
+          </Link>
+          <Link href="/pipeline" className="px-2.5 py-1 rounded-md text-xs font-medium bg-secondary/70 hover:bg-secondary text-foreground transition-colors">
+            Pipeline
+          </Link>
+          <Link href="/inbox" className="px-2.5 py-1 rounded-md text-xs font-medium bg-secondary/70 hover:bg-secondary text-foreground transition-colors">
+            Inbox
+          </Link>
+          {!loading && !error && totalCount > 0 && (
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-destructive/80 text-destructive-foreground tabular-nums">
+              {totalCount} shown
+            </span>
+          )}
+        </div>
       </div>
+
+      {!loading && !error && data && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 px-3 pt-3 shrink-0">
+          {([
+            { key: 'viewedProposals', label: 'Viewed Proposals', href: ATTENTION_SOURCES.viewedProposals.href, count: data.viewedProposals.length },
+            { key: 'overdueTasks', label: 'Overdue Tasks', href: ATTENTION_SOURCES.overdueTasks.href, count: data.overdueTasks.length },
+            { key: 'unhandledInbox', label: 'Unhandled Inbox', href: ATTENTION_SOURCES.unhandledInbox.href, count: data.unhandledInbox.length },
+            { key: 'unmatchedPayments', label: 'Unmatched Payments', href: ATTENTION_SOURCES.unmatchedPayments.href, count: data.unmatchedPayments.length },
+          ] as const).map((card) => {
+            const failed = data.failedSources?.includes(card.key)
+            return (
+              <Link key={card.key} href={card.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
+                <p className="text-[11px] text-muted-foreground">{card.label}</p>
+                {failed ? (
+                  <p className="text-xs font-medium text-amber-500 mt-1.5">Unavailable</p>
+                ) : (
+                  <p className="text-lg font-semibold tabular-nums mt-0.5">{card.count}</p>
+                )}
+              </Link>
+            )
+          })}
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto px-2 py-2 space-y-3">
         {loading && (
