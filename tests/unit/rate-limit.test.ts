@@ -1,6 +1,10 @@
 import { describe, it, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkRateLimit, resetRateLimitBuckets } from '../../lib/rate-limit.ts'
+import {
+  checkRateLimit,
+  getRateLimitBucketCount,
+  resetRateLimitBuckets,
+} from '../../lib/rate-limit.ts'
 
 describe('checkRateLimit', () => {
   beforeEach(() => {
@@ -35,5 +39,17 @@ describe('checkRateLimit', () => {
     assert.equal(checkRateLimit('ip:a', opts, 1000).allowed, true)
     assert.equal(checkRateLimit('ip:a', opts, 2000).allowed, false)
     assert.equal(checkRateLimit('ip:b', opts, 2000).allowed, true)
+  })
+
+  it('prunes expired inactive keys', () => {
+    const opts = { limit: 2, windowMs: 10_000 }
+    for (let i = 0; i < 100; i++) {
+      checkRateLimit(`old:${i}`, opts, 1000)
+    }
+    assert.equal(getRateLimitBucketCount(), 100)
+
+    // Advance past windowMs so all 100 old keys are expired; next call triggers prune
+    checkRateLimit('new:1', opts, 20_000)
+    assert.equal(getRateLimitBucketCount(), 1)
   })
 })

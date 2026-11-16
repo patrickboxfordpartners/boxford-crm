@@ -15,9 +15,24 @@ export interface RateLimitResult {
 
 interface Bucket {
   timestamps: number[]
+  expiresAt: number
 }
 
+const MAX_BUCKETS = 10_000
 const buckets = new Map<string, Bucket>()
+
+function pruneExpiredBuckets(now: number): void {
+  for (const [k, bucket] of buckets) {
+    if (bucket.expiresAt <= now) {
+      buckets.delete(k)
+    }
+  }
+  while (buckets.size >= MAX_BUCKETS) {
+    const oldestKey = buckets.keys().next().value
+    if (oldestKey === undefined) break
+    buckets.delete(oldestKey)
+  }
+}
 
 /**
  * Extracts a best-effort client IP from standard proxy headers.
@@ -51,7 +66,7 @@ export function checkRateLimit(
 
   if (timestamps.length >= limit) {
     const oldest = timestamps[0] ?? now
-    buckets.set(key, { timestamps })
+    buckets.set(key, { timestamps, expiresAt: now + windowMs })
     return {
       allowed: false,
       remaining: 0,
@@ -59,13 +74,26 @@ export function checkRateLimit(
     }
   }
 
+  if (!existing && buckets.size >= MAX_BUCKETS) {
+    pruneExpiredBuckets(now)
+  } else if (buckets.size > 0 && buckets.size % 100 === 0) {
+    pruneExpiredBuckets(now)
+  }
+
   timestamps.push(now)
-  buckets.set(key, { timestamps })
+  buckets.set(key, { timestamps, expiresAt: now + windowMs })
   return {
     allowed: true,
     remaining: Math.max(0, limit - timestamps.length),
     resetAt: (timestamps[0] ?? now) + windowMs,
   }
+}
+
+/**
+ * Returns the current number of tracked buckets (useful for unit tests).
+ */
+export function getRateLimitBucketCount(): number {
+  return buckets.size
 }
 
 /**

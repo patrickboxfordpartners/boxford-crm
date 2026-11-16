@@ -19,4 +19,10 @@ describe('verifySecret', () => {
     assert.equal(verifySecret(null, null), false)
     assert.equal(verifySecret('', ''), false)
   })
+
+  it('returns false for non-string values without throwing', () => {
+    assert.equal(verifySecret(123, 'secret'), false)
+    assert.equal(verifySecret({ secret: 'x' }, 'secret'), false)
+    assert.equal(verifySecret(true, 'secret'), false)
+  })
 })

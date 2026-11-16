@@ -6,10 +6,17 @@ import { timingSafeEqual } from 'node:crypto'
  * preventing both undefined-env-var bypasses and timing attacks.
  */
 export function verifySecret(
-  provided: string | null | undefined,
-  expected: string | null | undefined
+  provided: unknown,
+  expected: unknown
 ): boolean {
-  if (!provided || !expected) return false
+  if (
+    typeof provided !== 'string' ||
+    typeof expected !== 'string' ||
+    !provided ||
+    !expected
+  ) {
+    return false
+  }
   const a = Buffer.from(provided, 'utf8')
   const b = Buffer.from(expected, 'utf8')
   if (a.length !== b.length) return false
