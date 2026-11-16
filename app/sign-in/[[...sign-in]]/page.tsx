@@ -7,11 +7,11 @@ export default function SignInPage() {
   const photo = useUnsplashPhoto();
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex bg-white text-gray-900">
       {/* Left */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-white">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-10 bg-white">
         <div className="w-full max-w-[400px]">
-          <div className="flex justify-center mb-14">
+          <div className="flex justify-center mb-10">
             <img src="/logo-dark.svg" alt="Boxford CRM" className="h-9 w-auto" />
           </div>
           <h1 className="text-[32px] font-bold text-gray-900 tracking-tight mb-2">
@@ -22,9 +22,23 @@ export default function SignInPage() {
           </p>
           <SignIn
             appearance={{
+              variables: {
+                colorBackground: "#ffffff",
+                colorText: "#111827",
+                colorTextSecondary: "#6b7280",
+                colorInputBackground: "#f9fafb",
+                colorInputText: "#111827",
+                colorPrimary: "#111827",
+              },
               elements: {
                 rootBox: { width: "100%" },
+                cardBox: {
+                  width: "100%",
+                  boxShadow: "none",
+                },
                 card: {
+                  width: "100%",
+                  maxWidth: "100%",
                   backgroundColor: "transparent",
                   boxShadow: "none",
                   padding: 0,
