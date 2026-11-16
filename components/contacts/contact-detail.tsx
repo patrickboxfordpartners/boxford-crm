@@ -8,10 +8,11 @@ import { extractDomain } from "@/lib/utils"
 import { CompanyLogo } from "@/components/company-logo"
 import {
   User, Phone, Mail, Tag, X, Calendar, Shield, Building2, Briefcase,
-  Trash2, Pencil, MessageSquare, GitBranch, PhoneCall, Copy, Zap, Check, Link, AlertCircle,
+  Trash2, Pencil, MessageSquare, MessageCircle, GitBranch, PhoneCall, Copy, Zap, Check, Link, AlertCircle,
   FileText, CheckSquare, Clock,
 } from "lucide-react"
 import { AiModeBadge } from "@/components/ai-mode-badge"
+import { ImessageModal } from "@/components/imessage-modal"
 import { ActivityIcon } from "./activity-icon"
 import { CommBadge } from "./comm-badge"
 import { DocumentsSection } from "./documents-section"
@@ -35,6 +36,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
   const router = useRouter()
   const { updateContact, addToPipeline, pipeline, tasks } = useCRM()
   const [proposalCount, setProposalCount] = useState<number | null>(null)
+  const [imessageOpen, setImessageOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [editValues, setEditValues] = useState({
@@ -404,8 +406,8 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
         </div>
       </div>
 
-      {/* One-tap quick actions — preserve Call / Email / Log */}
-      <div className="grid grid-cols-3 gap-2 px-5 pt-3">
+      {/* One-tap quick actions — preserve Call / iMessage / Email / Log */}
+      <div className="grid grid-cols-4 gap-2 px-5 pt-3">
         <a
           href={contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : undefined}
           aria-disabled={!contact.phone}
@@ -420,6 +422,15 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
           <Phone className="h-3.5 w-3.5" />
           Call
         </a>
+        <button
+          type="button"
+          onClick={() => setImessageOpen(true)}
+          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-md transition-colors border bg-sky-500/10 text-sky-400 border-sky-500/20 hover:bg-sky-500/20"
+          title={contact.phone ? `iMessage ${contact.phone}` : "Send iMessage / SMS"}
+        >
+          <MessageCircle className="h-3.5 w-3.5" />
+          iMessage
+        </button>
         <a
           href={contact.email ? `mailto:${contact.email}` : undefined}
           aria-disabled={!contact.email}
@@ -761,6 +772,17 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
           )}
         </section>
       </div>
+
+      <ImessageModal
+        open={imessageOpen}
+        onClose={() => setImessageOpen(false)}
+        contactId={contact.id}
+        contactName={contact.name}
+        companyName={contact.company}
+        initialPhone={contact.phone}
+        workspace={contact.workspace}
+        onLogged={() => onEdited?.(contact.id)}
+      />
     </div>
   )
 }

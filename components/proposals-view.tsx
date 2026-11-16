@@ -7,6 +7,7 @@ import { AiModeBadge } from "@/components/ai-mode-badge"
 import { useRouter, useSearchParams } from "next/navigation"
 import { FileText, ExternalLink, Trash2, Clock, CheckCircle2, Send, XCircle, Eye, Mail, DollarSign, RefreshCw, History, RotateCcw, TrendingUp, Copy, Check, MessageSquare, Plus, Search, FileSignature } from "lucide-react"
 import { toast } from "sonner"
+import { buildImessageHref, buildProposalSmsBody } from "@/lib/imessage"
 import { useCRM } from "@/lib/crm-context"
 
 interface Proposal {
@@ -592,11 +593,34 @@ export function ProposalsView() {
             </div>
             <div className="flex gap-3 px-6 pb-6">
               <button
+                type="button"
+                onClick={() => {
+                  const body = buildProposalSmsBody({
+                    contactName: smsModal.contactName,
+                    companyName: smsModal.companyName,
+                    customMessage: smsMessage,
+                  })
+                  const href = buildImessageHref(smsPhone, body)
+                  if (!href) {
+                    toast.error('Please enter a valid phone number (7–15 digits)')
+                    return
+                  }
+                  window.location.href = href
+                  toast.success('Opened Messages')
+                  setSmsModal(null)
+                }}
+                disabled={!smsPhone}
+                className="flex-1 px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-500 transition-colors disabled:opacity-50"
+              >
+                Open in Messages
+              </button>
+              <button
                 onClick={handleSmsSubmit}
                 disabled={smsLoading || !smsPhone}
-                className="flex-1 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                title="Send via Postmark SMS (requires Postmark SMS activation)"
               >
-                {smsLoading ? 'Sending...' : 'Send SMS'}
+                {smsLoading ? 'Sending...' : 'Postmark SMS'}
               </button>
               <button onClick={() => setSmsModal(null)} className="px-4 py-2 rounded-lg border border-border text-sm transition-colors">Cancel</button>
             </div>
