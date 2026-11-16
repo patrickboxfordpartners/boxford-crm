@@ -59,6 +59,13 @@ export default function SignInPage() {
                 },
                 headerTitle: { display: "none" },
                 headerSubtitle: { display: "none" },
+                footer: {
+                  background: "transparent",
+                  borderTop: "none",
+                },
+                footerAction: {
+                  background: "transparent",
+                },
                 footerActionLink: { color: "#111827" },
               },
             }}
