@@ -218,22 +218,24 @@ export function HomeView() {
 
       {!loading && !error && data && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 px-3 pt-3 shrink-0">
-          <Link href={ATTENTION_SOURCES.viewedProposals.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
-            <p className="text-[11px] text-muted-foreground">Viewed Proposals</p>
-            <p className="text-lg font-semibold tabular-nums mt-0.5">{data.viewedProposals.length}</p>
-          </Link>
-          <Link href={ATTENTION_SOURCES.overdueTasks.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
-            <p className="text-[11px] text-muted-foreground">Overdue Tasks</p>
-            <p className="text-lg font-semibold tabular-nums mt-0.5">{data.overdueTasks.length}</p>
-          </Link>
-          <Link href={ATTENTION_SOURCES.unhandledInbox.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
-            <p className="text-[11px] text-muted-foreground">Unhandled Inbox</p>
-            <p className="text-lg font-semibold tabular-nums mt-0.5">{data.unhandledInbox.length}</p>
-          </Link>
-          <Link href={ATTENTION_SOURCES.unmatchedPayments.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
-            <p className="text-[11px] text-muted-foreground">Unmatched Payments</p>
-            <p className="text-lg font-semibold tabular-nums mt-0.5">{data.unmatchedPayments.length}</p>
-          </Link>
+          {[
+            { key: 'viewedProposals', label: 'Viewed Proposals', href: ATTENTION_SOURCES.viewedProposals.href, count: data.viewedProposals.length },
+            { key: 'overdueTasks', label: 'Overdue Tasks', href: ATTENTION_SOURCES.overdueTasks.href, count: data.overdueTasks.length },
+            { key: 'unhandledInbox', label: 'Unhandled Inbox', href: ATTENTION_SOURCES.unhandledInbox.href, count: data.unhandledInbox.length },
+            { key: 'unmatchedPayments', label: 'Unmatched Payments', href: ATTENTION_SOURCES.unmatchedPayments.href, count: data.unmatchedPayments.length },
+          ].map((card) => {
+            const failed = data.failedSources?.includes(card.key)
+            return (
+              <Link key={card.key} href={card.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
+                <p className="text-[11px] text-muted-foreground">{card.label}</p>
+                {failed ? (
+                  <p className="text-xs font-medium text-amber-500 mt-1.5">Unavailable</p>
+                ) : (
+                  <p className="text-lg font-semibold tabular-nums mt-0.5">{card.count}</p>
+                )}
+              </Link>
+            )
+          })}
         </div>
       )}
 

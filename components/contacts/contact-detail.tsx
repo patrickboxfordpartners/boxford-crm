@@ -726,6 +726,7 @@ export function ContactDetail({ contact, onClose, onDelete, onLogActivity, onEdi
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={activityFilter === key}
                     onClick={() => setActivityFilter(key)}
                     className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors ${
                       activityFilter === key
