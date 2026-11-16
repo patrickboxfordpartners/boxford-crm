@@ -595,9 +595,11 @@ export function ProposalsView() {
               <button
                 type="button"
                 onClick={() => {
+                  const trackingUrl = `${window.location.origin}/api/proposals/view/${smsModal.id}`
                   const body = buildProposalSmsBody({
                     contactName: smsModal.contactName,
                     companyName: smsModal.companyName,
+                    trackingUrl,
                     customMessage: smsMessage,
                   })
                   const href = buildImessageHref(smsPhone, body)

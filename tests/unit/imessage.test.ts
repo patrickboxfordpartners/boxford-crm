@@ -24,6 +24,13 @@ describe('sanitizePhoneForSms', () => {
   it('returns empty string for too-long numbers', () => {
     assert.equal(sanitizePhoneForSms('1234567890123456'), '')
   })
+
+  it('strips trailing phone extensions before extracting digits', () => {
+    assert.equal(sanitizePhoneForSms('+1 (603) 555-1234 x45'), '+16035551234')
+    assert.equal(sanitizePhoneForSms('603-555-1234 ext. 102'), '6035551234')
+    assert.equal(sanitizePhoneForSms('+1 603 555 1234, extension 9'), '+16035551234')
+    assert.equal(sanitizePhoneForSms('603-555-1234 #12'), '6035551234')
+  })
 })
 
 describe('buildImessageHref', () => {

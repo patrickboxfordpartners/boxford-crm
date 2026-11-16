@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { MessageCircle, X, ExternalLink } from "lucide-react"
 import { toast } from "sonner"
 import { buildImessageHref, sanitizePhoneForSms } from "@/lib/imessage"
+import { useCRM } from "@/lib/crm-context"
 
 interface ImessageModalProps {
   open: boolean
@@ -30,8 +31,9 @@ export function ImessageModal({
 }: ImessageModalProps) {
   const [phone, setPhone] = useState(initialPhone ?? "")
   const [message, setMessage] = useState(initialMessage ?? "")
-  const [logActivity, setLogActivity] = useState(true)
+  const [logActivityEnabled, setLogActivityEnabled] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const { logActivity } = useCRM()
 
   useEffect(() => {
     if (open) {
@@ -56,25 +58,16 @@ export function ImessageModal({
       // Launch native Messages app (iMessage / SMS)
       window.location.href = href
 
-      if (logActivity && contactId) {
+      if (logActivityEnabled && contactId) {
         const preview = message.trim()
           ? message.trim().slice(0, 140) + (message.trim().length > 140 ? "…" : "")
           : "Opened iMessage / SMS"
-        const res = await fetch("/api/activities", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contact_id: contactId,
-            type: "sms",
-            description: `iMessage / SMS to ${sanitizedPhone}: ${preview}`,
-            workspace: workspace ?? undefined,
-          }),
-        })
-        if (!res.ok) {
-          toast.warning("Opened Messages, but failed to log activity to CRM")
-        } else {
+        try {
+          await logActivity(contactId, "sms", `iMessage / SMS to ${sanitizedPhone}: ${preview}`)
           toast.success("Opened Messages & logged to timeline")
           onLogged?.()
+        } catch {
+          toast.warning("Opened Messages, but failed to log activity to CRM")
         }
       } else {
         toast.success("Opened Messages")
@@ -161,8 +154,8 @@ export function ImessageModal({
             <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
               <input
                 type="checkbox"
-                checked={logActivity}
-                onChange={(e) => setLogActivity(e.target.checked)}
+                checked={logActivityEnabled}
+                onChange={(e) => setLogActivityEnabled(e.target.checked)}
                 className="rounded border-border"
               />
               Log this message to contact&apos;s activity timeline

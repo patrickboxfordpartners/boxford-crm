@@ -13,7 +13,9 @@ const MAX_PHONE_DIGITS = 15
  */
 export function sanitizePhoneForSms(phone: string | null | undefined): string {
   if (!phone) return ''
-  const trimmed = phone.trim()
+  // Strip trailing extensions (e.g. "x45", "ext 45", "ext. 45", "extension 45", "#45")
+  const withoutExtension = phone.replace(/(?:\s*(?:,|;)?\s*(?:ext\.?|extension|x|#)\s*\d+)\s*$/i, '')
+  const trimmed = withoutExtension.trim()
   const hasLeadingPlus = trimmed.startsWith('+')
   const digits = trimmed.replace(/\D/g, '')
   if (digits.length < MIN_PHONE_DIGITS || digits.length > MAX_PHONE_DIGITS) {
