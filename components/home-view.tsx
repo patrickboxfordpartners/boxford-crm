@@ -218,12 +218,12 @@ export function HomeView() {
 
       {!loading && !error && data && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 px-3 pt-3 shrink-0">
-          {[
+          {([
             { key: 'viewedProposals', label: 'Viewed Proposals', href: ATTENTION_SOURCES.viewedProposals.href, count: data.viewedProposals.length },
             { key: 'overdueTasks', label: 'Overdue Tasks', href: ATTENTION_SOURCES.overdueTasks.href, count: data.overdueTasks.length },
             { key: 'unhandledInbox', label: 'Unhandled Inbox', href: ATTENTION_SOURCES.unhandledInbox.href, count: data.unhandledInbox.length },
             { key: 'unmatchedPayments', label: 'Unmatched Payments', href: ATTENTION_SOURCES.unmatchedPayments.href, count: data.unmatchedPayments.length },
-          ].map((card) => {
+          ] as const).map((card) => {
             const failed = data.failedSources?.includes(card.key)
             return (
               <Link key={card.key} href={card.href} className="rounded-lg border border-border bg-card/60 px-3 py-2 hover:bg-secondary/40 transition-colors">
