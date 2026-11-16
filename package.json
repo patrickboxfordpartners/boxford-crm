@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test:db-config": "node --experimental-strip-types --test tests/unit/db-config.test.ts",
     "test:brightdata-source": "node --experimental-strip-types --test tests/unit/brightdata-source.test.ts tests/unit/prospecting-source-route.test.ts",
     "test:outreach-compliance": "node --experimental-strip-types --test tests/unit/outreach-compliance.test.ts tests/unit/outreach-routes.test.ts tests/unit/drip-enrollment.test.ts tests/unit/failure-diagnostics.test.ts",
