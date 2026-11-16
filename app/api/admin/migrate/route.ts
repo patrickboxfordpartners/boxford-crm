@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { verifySecret } from '@/lib/auth-helpers'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const { secret } = await request.json()
-    if (secret !== adminSecret) {
+    if (!verifySecret(secret, adminSecret)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

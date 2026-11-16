@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { notifySignup } from '@/lib/notify-signup'
+import { verifySecret } from '@/lib/auth-helpers'
 
 const IDEMPOTENCY_TTL_HOURS = 2;
 
@@ -9,7 +10,7 @@ const IDEMPOTENCY_TTL_HOURS = 2;
 // Secured with INTEGRATION_API_KEY
 export async function POST(request: NextRequest) {
   const apiKey = request.headers.get('x-api-key')
-  if (apiKey !== process.env.INTEGRATION_API_KEY) {
+  if (!verifySecret(apiKey, process.env.INTEGRATION_API_KEY)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

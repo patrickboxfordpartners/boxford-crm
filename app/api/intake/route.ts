@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { scoreContactIcp } from '@/lib/auto-actions'
+import { verifySecret } from '@/lib/auth-helpers'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,8 +23,7 @@ interface IntakePayload {
 
 function validateKey(request: NextRequest): boolean {
   const key = request.headers.get('x-integration-key')
-  const expected = process.env.INTEGRATION_API_KEY
-  return !!expected && key === expected
+  return verifySecret(key, process.env.INTEGRATION_API_KEY)
 }
 
 function pushToSdr(payload: IntakePayload): void {

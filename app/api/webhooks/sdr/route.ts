@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { verifySecret } from '@/lib/auth-helpers'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest) {
   const apiKey = request.headers.get('x-api-key')
-  if (apiKey !== process.env.INTEGRATION_API_KEY) {
+  if (!verifySecret(apiKey, process.env.INTEGRATION_API_KEY)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
